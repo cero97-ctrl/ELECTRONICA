@@ -156,7 +156,31 @@ def test_offset_persistido_sobrevive_a_reinicio(tmp_path=None):
             telegram_api.OFFSET_PATH = anterior
 
 
+def test_despachar_valida_y_ejecuta_en_un_punto():
+    """El gateway sólo llama a despachar: valida antes de ejecutar."""
+    vistos = []
+
+    def falso(orden):
+        vistos.append(orden)
+        return {"code": 0, "archivos": [{"archivo": "rol_rojo_alumno.html"}]}
+
+    orden, resultado = T.despachar(
+        8671067338, "/publicar s02", CONFIG, SECRETO, AHORA, ejecutar=falso
+    )
+    assert orden.accion == "preparar"
+    assert vistos == [orden]
+    assert resultado["code"] == 0
+
+    rechazada, resultado = T.despachar(
+        8671067338, "/publicar s01", CONFIG, SECRETO, AHORA, ejecutar=falso
+    )
+    assert rechazada.codigo == 2
+    assert resultado["code"] == 2
+    assert len(vistos) == 1  # una orden inválida NUNCA ejecuta
+
+
 def test_puente_reenvia_comando_fijo_con_idempotencia():
+    """Compatibilidad con el puente v2 (el gateway ya no lo usa)."""
     capturado = {}
 
     def falso(session_id, payload):
@@ -229,6 +253,7 @@ def test_puente_construye_argv_sin_shell_y_parses_respuesta():
 
 
 def test_mensaje_puente_entrega_token_sin_afirmar_publicacion():
+    """Compatibilidad con el puente v2 (el gateway ya no lo usa)."""
     orden = T.preparar(8671067338, "/publicar s02", CONFIG, SECRETO, AHORA)
     mensaje = T.mensaje_puente(orden, {"code": 0})
     assert "Orden enviada a tu sesión" in mensaje
@@ -237,21 +262,55 @@ def test_mensaje_puente_entrega_token_sin_afirmar_publicacion():
     assert "const CLAVE" not in mensaje
 
 
-def test_gateway_reenvia_y_no_llama_al_publicador():
-    """El gateway despacha al puente; nunca llama a ejecutar_orden."""
+def test_resumen_de_publicacion_no_filtra_clave_ni_rutas():
+    token = T.preparar(8671067338, "/publicar s02", CONFIG, SECRETO, AHORA).token
+    orden = T.preparar(
+        8671067338,
+        f"/confirmar s02 {token}",
+        CONFIG,
+        SECRETO,
+        AHORA,
+    )
+    mensaje = T.resumen_telegram(
+        orden,
+        {
+            "code": 0,
+            "visibilidad": "public",
+            "url": "https://cero97-ctrl.github.io/cuestionarios-ciberseguridad-s02/",
+        },
+    )
+    assert "Publicado" in mensaje
+    assert "public" in mensaje
+    assert "https://" in mensaje
+    assert "fuentes" not in mensaje
+    assert "const CLAVE" not in mensaje
+
+
+def _importar_gateway():
     import importlib
 
     raiz = str(Path(__file__).resolve().parent.parent)
     if raiz not in sys.path:
         sys.path.insert(0, raiz)
-    G = importlib.import_module("flujo_telegram")
+    return importlib.import_module("flujo_telegram")
+
+
+def test_gateway_ejecuta_directamente_y_no_usa_el_puente():
+    """Regresión v3: modo directo, sin reenviar a ninguna sesión."""
+    G = _importar_gateway()
+    assert not hasattr(G, "reenviar_a_sesion")  # el gateway no importa el puente
 
     enviados = []
-    reenviados = []
-    originales = (G.send_message, G.reenviar_a_sesion)
-    G.send_message = lambda chat, texto, **kw: enviados.append((chat, texto))
-    G.reenviar_a_sesion = lambda texto, sesion, idem: (
-        reenviados.append((texto, sesion, idem)) or {"code": 0}
+    despachos = []
+    originales = (G.send_message, G.despachar)
+
+    G.send_message = lambda chat, texto, **kw: enviados.append((chat, texto, kw))
+    G.despachar = lambda chat, texto, config, secreto: (
+        despachos.append((chat, texto, secreto))
+        or (
+            T.preparar(chat, texto, config, secreto, AHORA),
+            {"code": 0, "archivos": [{"archivo": "rol_rojo_alumno.html"}]},
+        )
     )
     try:
         G.process_message(
@@ -260,12 +319,53 @@ def test_gateway_reenvia_y_no_llama_al_publicador():
             idempotencia="123",
         )
     finally:
-        G.send_message, G.reenviar_a_sesion = originales
-    assert len(reenviados) == 1
-    assert reenviados[0][0] == "/publicar s02"
-    assert reenviados[0][2] == "123"
-    assert any("Orden enviada a tu sesión" in t for _, t in enviados)
-    assert not any("Publicado" in t for _, t in enviados)
+        G.send_message, G.despachar = originales
+
+    assert len(despachos) == 1
+    assert despachos[0][0] == 8671067338
+    assert despachos[0][1] == "/publicar s02"
+    assert despachos[0][2]  # secreto derivado del .env
+    assert len(enviados) == 1
+    assert "Dry-run listo" in enviados[0][1]
+    assert "rol_rojo_alumno.html" in enviados[0][1]
+    assert enviados[0][2] == {"parse_mode": None}
+    assert "sesión" not in enviados[0][1].lower()
+
+
+def test_gateway_no_exige_session_id():
+    """El fallo v2 «Falta OPENCODE_SESSION_ID» ya no puede ocurrir."""
+    G = _importar_gateway()
+
+    secreto_gateway = os.getenv("TELEGRAM_PUBLISH_SECRET") or os.getenv("TELEGRAM_BOT_TOKEN") or ""
+    token = T.preparar(8671067338, "/publicar s02", CONFIG, secreto_gateway, AHORA).token
+    texto = f"/confirmar s02 {token}"
+    enviados = []
+    llamados = []
+    originales = (G.send_message, G.despachar)
+    anterior = os.environ.pop("OPENCODE_SESSION_ID", None)
+
+    G.send_message = lambda chat, mensaje, **kw: enviados.append((chat, mensaje))
+    G.despachar = lambda chat, recibido, config, secreto: (
+        llamados.append((chat, recibido))
+        or (
+            T.preparar(chat, recibido, config, secreto, AHORA),
+            {"code": 0, "visibilidad": "public", "url": "https://ejemplo.invalid/"},
+        )
+    )
+    try:
+        G.process_message(
+            {"chat": {"id": 8671067338, "username": "u"}, "text": texto},
+            CONFIG,
+        )
+    finally:
+        G.send_message, G.despachar = originales
+        if anterior is not None:
+            os.environ["OPENCODE_SESSION_ID"] = anterior
+
+    assert llamados == [(8671067338, texto)]
+    assert len(enviados) == 1
+    assert "OPENCODE_SESSION_ID" not in enviados[0][1]
+    assert "Publicado" in enviados[0][1]
 
 
 def main() -> int:

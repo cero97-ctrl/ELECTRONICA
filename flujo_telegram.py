@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 from execution.telegram_api import get_updates, send_message, leer_offset, guardar_offset
 from execution.mcp_client import call_mcp_tool
-from execution.telegram_publicar import preparar, reenviar_a_sesion, mensaje_puente
+from execution.telegram_publicar import despachar, resumen_telegram
 
 def load_config():
     directive_path = os.path.join("directives", "telegram_gateway.yaml")
@@ -51,23 +51,19 @@ def process_message(message, config, idempotencia=""):
         send_message(chat_id, "🏓 Pong! El Gateway está activo y escuchando.")
         return
 
-    # 2b. Puente a la sesión de OpenCode (comando fijo, doble confirmación).
-    # El bot NO publica: valida la orden y la deposita en mi sesión. La decisión
-    # vive en execution/telegram_publicar.py, no en el chat ni en un prompt.
+    # 2b. Modo directo (comando fijo, doble confirmación).
+    # El gateway NO interpreta lenguaje natural ni depende de una sesión abierta:
+    # valida el comando y ejecuta el publicador oficial desde el propio servicio.
+    # La decisión vive en execution/telegram_publicar.py, no en el chat ni en un
+    # prompt; la barrera anti-fuga sigue en execution/publicar_cuestionario.py.
     if text.startswith("/publicar ") or text.startswith("/confirmar "):
         secreto = os.getenv("TELEGRAM_PUBLISH_SECRET") or os.getenv("TELEGRAM_BOT_TOKEN") or ""
-        orden = preparar(chat_id, text, config, secreto)
-        if orden.codigo:
-            send_message(chat_id, f"❌ {orden.motivo}", parse_mode=None)
-            return
-        session_id = os.getenv("OPENCODE_SESSION_ID", "")
-        if not session_id:
-            send_message(chat_id, "❌ Falta OPENCODE_SESSION_ID en .env", parse_mode=None)
-            return
-        reenvio = reenviar_a_sesion(
-            text, session_id, idempotencia or str(int(time.time()))
+        orden, resultado = despachar(chat_id, text, config, secreto)
+        print(
+            f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] update {idempotencia or '-'} "
+            f"-> {orden.accion or 'rechazada'} code={resultado.get('code')}"
         )
-        send_message(chat_id, mensaje_puente(orden, reenvio), parse_mode=None)
+        send_message(chat_id, resumen_telegram(orden, resultado), parse_mode=None)
         return
         
     # 3. Routing to MCP Servers

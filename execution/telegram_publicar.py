@@ -2,8 +2,8 @@
 """Capa 3: resuelve y ejecuta las órdenes de publicación recibidas por Telegram.
 
 El gateway (capa 2) NO interpreta lenguaje natural: recibe un comando fijo y
-llama a este módulo. Aquí vive toda la lógica de decisión, con un vocabulario
-cerrado y funciones puras verificables sin red:
+llama a `despachar()` de este módulo. Aquí vive toda la lógica de decisión, con
+un vocabulario cerrado y funciones puras verificables sin red:
 
     preparar(chat_id, token, "/publicar s02")  -> orden de dry-run
     preparar(chat_id, token, "/confirmar s02") -> orden de push
@@ -16,6 +16,11 @@ dry-run evita que un `/confirmar` aislado publique algo que nadie revisó.
 `flujo_publicar_cuestionario.py` (capa 2 de publicación) y, en última instancia,
 en `execution/publicar_cuestionario.py` (barrera anti-fuga). Esta capa no
 reimplementa esa barrera; sólo valida la orden y reporta el resultado.
+
+Desde 2026-11-28 el modo operativo es **directo**: el propio servicio de
+Telegram ejecuta la orden, sin requerir una sesión de OpenCode abierta. Las
+funciones del puente (`reenviar_a_sesion`, `mensaje_puente`) se conservan como
+compatibilidad/opción, pero el gateway ya no las usa.
 
 Códigos de salida (CLI): 0 ok · 2 comando/token inválido · 3 chat no autorizado ·
 4 fallo del publicador.
@@ -210,6 +215,31 @@ def ejecutar_orden(orden: Orden, timeout: int = 900) -> dict:
     return datos
 
 
+def despachar(
+    chat_id: int,
+    texto: str,
+    config: dict,
+    secreto: str,
+    ahora: float | None = None,
+    *,
+    ejecutar=None,
+) -> tuple[Orden, dict]:
+    """Valida y ejecuta una orden en un solo punto (modo directo del gateway).
+
+    Es la única función que debe llamar el orquestador de Telegram: concentra
+    el parser y el efecto externo para que el gateway siga siendo delgado.
+    `ejecutar` permite inyectar un executor falso en las pruebas (sin red).
+    """
+    orden = preparar(chat_id, texto, config, secreto, ahora=ahora)
+    if orden.codigo:
+        return orden, {
+            "status": "error",
+            "code": orden.codigo,
+            "message": orden.motivo,
+        }
+    return orden, (ejecutar or ejecutar_orden)(orden)
+
+
 def ruta_opencode() -> str:
     """Resuelve el binario del CLI sin depender del PATH del servicio systemd."""
     hallado = shutil.which("opencode")
@@ -231,6 +261,9 @@ def reenviar_a_sesion(
     enviar=None,
 ) -> dict:
     """Deposita un comando fijo en la sesión de OpenCode del orquestador.
+
+    LEGADO / opcional desde el cambio a modo directo (2026-11-28): el gateway
+    ya no la llama. Se conserva para quien quiera volver al puente.
 
     No interpreta el texto: lo valida contra el mismo vocabulario que
     `preparar()` antes de enviarlo. Usa `POST /api/session/{id}/prompt` vía el
@@ -289,7 +322,7 @@ def reenviar_a_sesion(
 
 
 def mensaje_puente(orden: Orden, reenvio: dict) -> str:
-    """Confirmación determinista para Telegram (el token lo calcula este módulo)."""
+    """Confirmación del puente LEGADO (modo directo usa `resumen_telegram`)."""
     if orden.codigo:
         return f"❌ {orden.motivo}"
     if reenvio.get("code", 1) != 0:
@@ -347,11 +380,9 @@ def main() -> int:
     secreto = os.getenv("TELEGRAM_PUBLISH_SECRET") or os.getenv("TELEGRAM_BOT_TOKEN") or ""
     ahora = datetime.now(timezone.utc).timestamp()
 
-    orden = preparar(args.chat_id, args.texto, config, secreto, ahora=ahora)
-    if orden.codigo:
-        print(json.dumps({"status": "error", "code": orden.codigo, "message": orden.motivo}))
-        return orden.codigo
-    resultado = ejecutar_orden(orden)
+    orden, resultado = despachar(
+        args.chat_id, args.texto, config, secreto, ahora=ahora
+    )
     print(json.dumps(resultado, ensure_ascii=False, indent=2))
     return int(resultado.get("code", 1))
 
