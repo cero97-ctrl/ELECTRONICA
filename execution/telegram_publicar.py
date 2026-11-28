@@ -7,10 +7,13 @@ un vocabulario cerrado y funciones puras verificables sin red:
 
     preparar(chat_id, token, "/publicar s02")  -> orden de dry-run
     preparar(chat_id, token, "/confirmar s02") -> orden de push
+    preparar(chat_id, token, "/ocultar s02")   -> orden de visibilidad private
 
-El flujo es siempre de dos pasos: `/publicar <curso>` sólo prepara y muestra el
+Publicar es siempre de dos pasos: `/publicar <curso>` sólo prepara y muestra el
 payload; `/confirmar <curso>` lo publica. Un token de confirmación ligado al
 dry-run evita que un `/confirmar` aislado publique algo que nadie revisó.
+`/ocultar <curso>` es de un solo paso: cambia la visibilidad a `private` sin
+subir contenido. Es un interruptor de emergencia; no hay payload que revisar.
 
 `ejecutar_orden()` es el único punto con efectos externos: delega en
 `flujo_publicar_cuestionario.py` (capa 2 de publicación) y, en última instancia,
@@ -62,7 +65,7 @@ CURSOS: dict[str, dict[str, str]] = {
 class Orden:
     """Orden ya validada, lista para ejecutar."""
 
-    accion: str  # "preparar" | "confirmar"
+    accion: str  # "preparar" | "confirmar" | "ocultar"
     curso: str
     web_dir: str
     repo: str
@@ -100,17 +103,21 @@ def preparar(
     Formatos aceptados (sin argumentos extra, sin texto libre):
         /publicar s02
         /confirmar s02 <token>
+        /ocultar s02
     """
     ahora = time.time() if ahora is None else ahora
     if not _chat_autorizado(chat_id, config):
         return Orden("", "", "", "", "", codigo=3, motivo="chat no autorizado")
 
     partes = (texto or "").strip().split()
-    if len(partes) < 2 or partes[0] not in ("/publicar", "/confirmar"):
+    if len(partes) < 2 or partes[0] not in ("/publicar", "/confirmar", "/ocultar"):
         return Orden(
             "", "", "", "", "",
             codigo=2,
-            motivo="comando no reconocido; usa /publicar s02 o /confirmar s02 <token>",
+            motivo=(
+                "comando no reconocido; usa /publicar s02, "
+                "/confirmar s02 <token> o /ocultar s02"
+            ),
         )
     comando, curso = partes[0], partes[1]
     datos = CURSOS.get(curso)
@@ -136,6 +143,19 @@ def preparar(
             datos["repo"],
             datos["etiqueta"],
             token=_token_esperado(chat_id, curso, nonce, secreto),
+        )
+
+    # /ocultar: un solo paso, sin token. Sólo cambia visibilidad; NO hace push
+    # ni toca el contenido, así que no hay dry-run que revisar.
+    if comando == "/ocultar":
+        if len(partes) != 2:
+            return Orden(
+                "", "", "", "", "",
+                codigo=2,
+                motivo="uso: /ocultar s02 (sin argumentos adicionales)",
+            )
+        return Orden(
+            "ocultar", curso, datos["web_dir"], datos["repo"], datos["etiqueta"]
         )
 
     # /confirmar: exige exactamente el token del dry-run y dentro de la ventana.
@@ -186,6 +206,9 @@ def comando_publicar(orden: Orden) -> list[str]:
     ]
     if orden.accion == "preparar":
         return base + ["--dry-run"]
+    if orden.accion == "ocultar":
+        # Sin --push: sólo cambia la visibilidad. Nunca se sube contenido.
+        return base + ["--visibilidad", "private"]
     return base + ["--push", "--visibilidad", "public"]
 
 
@@ -278,11 +301,15 @@ def reenviar_a_sesion(
     if not (
         re.fullmatch(r"/publicar s02", texto)
         or re.fullmatch(r"/confirmar s02 [0-9a-f]{16}", texto)
+        or re.fullmatch(r"/ocultar s02", texto)
     ):
         return {
             "status": "error",
             "code": 2,
-            "message": "solo se reenvían /publicar s02 o /confirmar s02 <token>",
+            "message": (
+                "solo se reenvían /publicar s02, /confirmar s02 <token> "
+                "o /ocultar s02"
+            ),
         }
     payload = {
         # Session.Message.ID exige el prefijo msg_ (OpenAPI de v2.4.2).
@@ -334,6 +361,11 @@ def mensaje_puente(orden: Orden, reenvio: dict) -> str:
             "La respuesta del dry-run la verás en OpenCode. "
             f"Para publicar: `/confirmar s02 {orden.token}`"
         )
+    if orden.accion == "ocultar":
+        return (
+            "✅ Orden enviada a tu sesión de OpenCode: `/ocultar s02`.\n"
+            "La ejecución y su resultado los verás en OpenCode."
+        )
     return (
         "✅ Orden de confirmación enviada a tu sesión de OpenCode: "
         f"`/confirmar s02 {orden.token}`.\n"
@@ -354,6 +386,12 @@ def resumen_telegram(orden: Orden, resultado: dict) -> str:
             f"✅ *Dry-run listo* — {orden.etiqueta}\n"
             f"Archivos (solo alumno): {nombres or 'ninguno'}\n"
             f"Para publicar: `/confirmar {orden.curso} {orden.token}`"
+        )
+    if orden.accion == "ocultar":
+        return (
+            f"✅ *Oculto* — {orden.etiqueta}\n"
+            f"Repo: {orden.repo} · visibilidad: private\n"
+            "La URL responde 404. No se subió contenido."
         )
     visibilidad = resultado.get("visibilidad", "?")
     return (

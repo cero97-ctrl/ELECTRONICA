@@ -68,6 +68,52 @@ def test_confirmar_con_token_valido():
     assert "--dry-run" not in argv
 
 
+def test_ocultar_valida_y_nunca_hace_push():
+    """Regresión crítica: ocultar cambia visibilidad, no sube contenido."""
+    orden = T.preparar(8671067338, "/ocultar s02", CONFIG, SECRETO, AHORA)
+    assert orden.codigo == 0
+    assert orden.accion == "ocultar"
+    assert orden.curso == "s02"
+    assert orden.repo == "cero97-ctrl/cuestionarios-ciberseguridad-s02"
+    assert orden.token == ""  # no hay token: no hay dry-run que confirmar
+
+    argv = T.comando_publicar(orden)
+    assert str(T.FLUJO_PUBLICAR) in argv
+    assert "--visibilidad" in argv and "private" in argv
+    assert "--push" not in argv
+    assert "--dry-run" not in argv
+    assert ";" not in " ".join(argv)
+
+
+def test_ocultar_rechaza_argumentos_extra_y_chat_no_autorizado():
+    for texto in ("/ocultar", "/ocultar s02 extra", "/ocultar s01", "/ocultar ../secreto"):
+        orden = T.preparar(8671067338, texto, CONFIG, SECRETO, AHORA)
+        assert orden.codigo == 2, texto
+        assert orden.accion == ""
+    ajena = T.preparar(999, "/ocultar s02", CONFIG, SECRETO, AHORA)
+    assert ajena.codigo == 3
+    assert ajena.accion == ""
+
+
+def test_despachar_ocultar_no_llama_al_publicador_con_push():
+    """Ni una orden válida de ocultar puede terminar en push."""
+    vistos = []
+
+    def falso(orden):
+        argv = T.comando_publicar(orden)
+        vistos.append(argv)
+        return {"code": 0, "visibilidad": "private", "publicado": False}
+
+    orden, resultado = T.despachar(
+        8671067338, "/ocultar s02", CONFIG, SECRETO, AHORA, ejecutar=falso
+    )
+    assert orden.accion == "ocultar"
+    assert resultado["code"] == 0
+    assert len(vistos) == 1
+    assert "--push" not in vistos[0]
+    assert "private" in vistos[0]
+
+
 def test_token_valido_en_segundo_no_multiplo_de_30():
     """Regresión: el nonce se genera en un segundo arbitrario, no en saltos de 30."""
     preparada = T.preparar(8671067338, "/publicar s02", CONFIG, SECRETO, AHORA)
@@ -286,6 +332,18 @@ def test_resumen_de_publicacion_no_filtra_clave_ni_rutas():
     assert "const CLAVE" not in mensaje
 
 
+def test_resumen_de_ocultar_no_dice_publicado_ni_filtra_rutas():
+    orden = T.preparar(8671067338, "/ocultar s02", CONFIG, SECRETO, AHORA)
+    mensaje = T.resumen_telegram(
+        orden, {"code": 0, "visibilidad": "private", "publicado": False}
+    )
+    assert "Oculto" in mensaje
+    assert "404" in mensaje
+    assert "Publicado" not in mensaje
+    assert "fuentes" not in mensaje
+    assert "const CLAVE" not in mensaje
+
+
 def _importar_gateway():
     import importlib
 
@@ -366,6 +424,38 @@ def test_gateway_no_exige_session_id():
     assert len(enviados) == 1
     assert "OPENCODE_SESSION_ID" not in enviados[0][1]
     assert "Publicado" in enviados[0][1]
+
+
+def test_gateway_despacha_ocultar():
+    """El gateway reconoce /ocultar y envía el resumen al chat autorizado."""
+    G = _importar_gateway()
+
+    enviados = []
+    despachos = []
+    originales = (G.send_message, G.despachar)
+
+    G.send_message = lambda chat, texto, **kw: enviados.append((chat, texto, kw))
+    G.despachar = lambda chat, texto, config, secreto: (
+        despachos.append((chat, texto))
+        or (
+            T.preparar(chat, texto, config, secreto, AHORA),
+            {"code": 0, "visibilidad": "private", "publicado": False},
+        )
+    )
+    try:
+        G.process_message(
+            {"chat": {"id": 8671067338, "username": "u"}, "text": "/ocultar s02"},
+            CONFIG,
+            idempotencia="999",
+        )
+    finally:
+        G.send_message, G.despachar = originales
+
+    assert despachos == [(8671067338, "/ocultar s02")]
+    assert len(enviados) == 1
+    assert "Oculto" in enviados[0][1]
+    assert "404" in enviados[0][1]
+    assert enviados[0][2] == {"parse_mode": None}
 
 
 def main() -> int:

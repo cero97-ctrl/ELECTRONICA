@@ -42,6 +42,7 @@ def process_message(message, config, idempotencia=""):
             "`/latex <código>` - Compila código LaTeX\n"
             "`/publicar s02` - Prepara los cuestionarios (dry-run)\n"
             "`/confirmar s02 <token>` - Publica tras revisar el dry-run\n"
+            "`/ocultar s02` - Deja la página en 404 sin borrar contenido\n"
             "*(Otros comandos en desarrollo)*"
         )
         send_message(chat_id, help_text)
@@ -51,12 +52,13 @@ def process_message(message, config, idempotencia=""):
         send_message(chat_id, "🏓 Pong! El Gateway está activo y escuchando.")
         return
 
-    # 2b. Modo directo (comando fijo, doble confirmación).
+    # 2b. Modo directo (comando fijo). Publicar exige doble confirmación;
+    # /ocultar es un interruptor de un solo paso que no sube contenido.
     # El gateway NO interpreta lenguaje natural ni depende de una sesión abierta:
     # valida el comando y ejecuta el publicador oficial desde el propio servicio.
     # La decisión vive en execution/telegram_publicar.py, no en el chat ni en un
     # prompt; la barrera anti-fuga sigue en execution/publicar_cuestionario.py.
-    if text.startswith("/publicar ") or text.startswith("/confirmar "):
+    if text.startswith(("/publicar ", "/confirmar ", "/ocultar ")):
         secreto = os.getenv("TELEGRAM_PUBLISH_SECRET") or os.getenv("TELEGRAM_BOT_TOKEN") or ""
         orden, resultado = despachar(chat_id, text, config, secreto)
         print(

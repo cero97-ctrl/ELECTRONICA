@@ -11,8 +11,9 @@ Cambio del puente Telegram→OpenCode a modo directo: el gateway ejecuta él mis
 ## Decisiones (usuario)
 1. Publicar desde Telegram sin depender de OpenCode: el servicio systemd ejecuta el publicador por su cuenta.
 2. Se conservan el comando fijo y la doble confirmación; `/confirmar` aislado sigue sin publicar.
-3. No se toca el sitio: sigue oculto. El cambio es sólo del despacho de órdenes.
+3. No se toca el sitio: sigue oculto **en ese momento**. El cambio inicial es sólo del despacho de órdenes; después el usuario ordenó publicar y el sitio quedó público.
 4. No se tocan los archivos ajenos del usuario sin versionar (`cursos/LABORATORIO_I_FISICA/practicas/web/`, `publicar_lab1_practicas_web.sh`).
+5. El usuario preguntó si también se podía ocultar desde Telegram. Se acordó añadir `/ocultar s02` con el mismo chat autorizado y vocabulario cerrado; sin token porque no hay contenido que revisar, y sin `--push` porque no se sube nada. Se implementó, pero **no se ejecutó**: el sitio sigue público.
 
 ## Actividades
 - **Capa 3** `execution/telegram_publicar.py`: nueva función `despachar()` como punto único (parser + ejecución), usada por el gateway y por el CLI; `main()` delegado en ella. `ejecutar_orden()` queda intacto. `reenviar_a_sesion()`/`mensaje_puente()` se conservan marcados como LEGADO/opcionales, pero ya no los llama nadie en el flujo activo.
@@ -23,8 +24,11 @@ Cambio del puente Telegram→OpenCode a modo directo: el gateway ejecuta él mis
 - **Servicio**: no hay sudo interactivo, así que se revivió el proceso con `kill <PID>` y `Restart=always` (PID 851 → 9718, `active (running)` desde 15:37:31). Comprobación real por el camino del gateway: `process_message(..., "/publicar s02")` → `update verificacion-directa -> preparar code=0` y mensaje enviado a Telegram con los 4 archivos y el token. Sin publicación, sin cambio de visibilidad.
 - Estado del sitio tras el cambio: intacto, privado, HTTP 404; no se envió ningún `/confirmar`.
 - **Prueba real desde el celular (usuario, ~15:42)**: `/publicar s02` → dry-run recibido en Telegram; `/confirmar s02 <token>` → respuesta «Publicado» y sitio visible. Verificación posterior: repo `private: false`, `has_pages: true`, HTTP 200, raíz con `.nojekyll`, `index.html` y los 4 `*_alumno.html` (ningún `_docente`). Los 4 HTML servidos son byte-idénticos a los locales (SHAs `fe6d8c8…`, `323ee39…`, `3b91f6b…`, `d35cb16…`) y 0 coincidencias de `const CLAVE`/`**Answer:**`/`Modo docente`. Modo directo confirmado end-to-end sin OpenCode.
+- **Extensión `/ocultar s02` (misma sesión, ~15:51)**: se añadió una tercera acción al vocabulario cerrado en `execution/telegram_publicar.py` (`accion="ocultar"`, sin token, argv `--visibilidad private` sin `--push` ni `--dry-run`), se actualizó `resumen_telegram()` («Oculto», URL 404, sin «Publicado»), la barrera legada del puente y `flujo_telegram.py` (despacho y `/help`). SOP → v3.1.0 y directiva del gateway → v1.2.0 (clave `ocultar`). No es una nueva capa: reutiliza descriptor + orquestador + script existentes.
+- Pruebas de la extensión: `test_telegram_publicar.py` **25/25** sin red; nuevos casos fijan que `/ocultar s02` nunca incluye `--push`, rechaza argumentos extra y chats no autorizados, y que el gateway lo despacha y responde «Oculto». `py_compile` OK y ambos YAML parsean.
+- Servicio reiniciado (PID 9718 → 16091, `active (running)` desde 15:51:35). Verificación inofensiva: `/help` enviado por el camino del gateway mostrando el nuevo comando; **no se envió `/ocultar`**. Sitio verificado de nuevo: `private: false`, `has_pages: true`, HTTP 200 — sin cambios de estado.
 
 ## Pendientes
-- El sitio quedó **público a petición del usuario**; ocultarlo con `flujo_publicar_cuestionario.py --web-dir cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_02 --repo cero97-ctrl/cuestionarios-ciberseguridad-s02 --visibilidad private --json --no-alert` **solo cuando el usuario lo pida** (no se ocultó automáticamente).
+- El sitio quedó **público a petición del usuario**. Ahora se puede ocultar desde el celular con `/ocultar s02` (o desde la terminal con `flujo_publicar_cuestionario.py --web-dir cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_02 --repo cero97-ctrl/cuestionarios-ciberseguridad-s02 --visibilidad private --json --no-alert`) **solo cuando el usuario lo pida**; no se ocultó automáticamente.
 - Mejora menor opcional: los `print()` del gateway están bufferizados en journald (stdout no tty), así que las líneas `update <id> -> ...` no aparecen hasta que se vacía el buffer. Añadir `flush=True` o `PYTHONUNBUFFERED=1` en el unit si se quiere traza inmediata. No afecta la ejecución (el offset y los mensajes de Telegram sí son la traza real).
 - Mantener el sitio publicado hasta nueva orden explícita del usuario.

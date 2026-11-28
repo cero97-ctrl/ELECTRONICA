@@ -1,6 +1,6 @@
 name: Telegram Gateway Orchestrator
 description: SOP and configuration for the Telegram Long Polling Bot acting as an MCP Gateway
-version: 1.1.0
+version: 1.2.0
 
 configuration:
   telegram:
@@ -24,14 +24,16 @@ configuration:
     diagnostico: mcp_diagnostico_server.py
     sistema: mcp_sistema_server.py
 
-  # Publicación de cuestionarios: comando fijo + doble confirmación.
-  # SOP completo en directives/telegram_publicar_cuestionario.yaml (v3.0.0).
+  # Publicación de cuestionarios: comando fijo. Publicar exige doble
+  # confirmación; ocultar es un interruptor de un solo paso sin push.
+  # SOP completo en directives/telegram_publicar_cuestionario.yaml (v3.1.0).
   # Modo directo: el servicio ejecuta el publicador; NO depende de una sesión
   # de OpenCode ni de OPENCODE_SESSION_ID.
   publicar_cuestionario:
     modo: directo
     preparar: /publicar s02
     confirmar: "/confirmar s02 <token>"
+    ocultar: /ocultar s02
     script: execution/telegram_publicar.py
     timeout_seconds: 900
 
