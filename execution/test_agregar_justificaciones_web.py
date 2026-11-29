@@ -67,6 +67,16 @@ RESP = """# Prueba — respuestas
 
 
 def main() -> None:
+    comprobar(
+        "instrucción canónica v2",
+        A.INSTRUCCION.endswith("en los conceptos señalados en el repositorio."),
+        A.INSTRUCCION,
+    )
+    comprobar(
+        "sin instrucción v1",
+        "conceptos vistos en clase" not in A.INSTRUCCION,
+        A.INSTRUCCION,
+    )
     cabecera, cuerpo = A.dividir_front(FUENTE)
     items = A.numeros_de(cuerpo)
     comprobar("dos preguntas", items == [1, 2], str(items))
