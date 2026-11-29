@@ -49,15 +49,16 @@ está en el **repositorio del curso**, mientras que los repositorios que el
   (`a3983d751fdb`, `9e0cf45a2d52`, `8a7c477990ed`, `449a9b97ea19`).
 - Dry-run del publicador → `code: 0`, `publicado: false`, payload con 4
   `*_alumno.html` y esos mismos sha256. Sin créditos OpenRouter.
+- [HECHO 2026-11-29] Commit `05f5e6d` pusheado con el cambio v3 y las bitácoras.
+- [HECHO 2026-11-29] El usuario ejecutó desde Telegram `/publicar s02` y
+  `/confirmar s02 <token>` con éxito. Verificación final: `private: false`,
+  `has_pages: true`; índice y 4 URLs en HTTP 200 con headers `no-cache`;
+  v3 = 10 por página y 0 de v2/v1; aviso nuevo = 1 por página; cero
+  `const CLAVE`/`**Answer:**`/`Modo docente`. Árbol remoto: `.nojekyll`,
+  `index.html` y los 4 `*_alumno.html`, sin variante docente.
 
 ## Pendientes
-- Hacer commit/push de `execution/agregar_justificaciones_web.py`,
-  `execution/test_agregar_justificaciones_web.py`,
-  `directives/agregar_justificaciones_web.yaml`, esta bitácora y la v2
-  actualizada. Fuentes/HTML siguen gitignorados.
-- El usuario debe ejecutar desde Telegram `/publicar s02` y luego
-  `/confirmar s02 <token>` (token fresco) para que Pages sirva la v3. Si quiere
-  cerrar después: `/ocultar s02`.
+- Ninguno de la sesión. El usuario pidió una pausa; nos conectamos más tarde.
 - No tocar `cursos/LABORATORIO_I_FISICA/practicas/web/` ni
   `publicar_lab1_practicas_web.sh` (trabajo ajeno, untracked).
-- Al cerrar: `python3 execution/bitacoras.py check`.
+- Al cerrar: `python3 execution/bitacoras.py check` (ejecutado sin anomalías).
