@@ -252,6 +252,7 @@ replicar manualmente en la PC destino:
 | **Skills externos** | `~/.claude/skills/`, `~/.agents/skills/` | No | auto-cargados (cloudflare, agents-sdk, etc.) |
 | **Config global opencode** | `~/.config/opencode/opencode.json(c)`, plugins/agentes globales | No | `default_agent`, permisos, MCP globales |
 | **`.env` (claves API)** | `.env` (raíz del repo) | No (gitignored a propósito) | `OPENROUTER_API_KEY`, `GOOGLE_API_KEY`, etc. |
+| **Auth de `gh` (publicación GitHub)** | `~/.config/gh/hosts.yml` (modo 0600) | No | token de `cero97-ctrl` guardado con `gh auth login --insecure-storage`: el servicio systemd publica sin depender del keyring de la sesión gráfica (fallo real 2026-11-28, ver `Sessions/2026-11-28_telegram_publicar_gh_auth_401.md`). No rehacer el login sin `--insecure-storage` |
 | `.groq_api_key` | raíz del repo | No (gitignored) | clave Groq — **opcional**: solo para la rama legacy `--api-backend groq`, que exige VPN. No es necesaria para ningún flujo por defecto |
 | **Project skills/plugins/agentes** | `.opencode/skills/`, `.opencode/plugin(s)/`, `.opencode/agent(s)/` | **Sí** | viajan con el repo |
 | **Deps de los plugins locales** | `.opencode/package.json` + `package-lock.json` (conservados); `.opencode/node_modules/` (borrado) | No (gitignored) | **Opcional en v2**: el runtime provee `@opencode/plugin` (verificado con `node_modules` ausente: el plugin carga igual). Se conservan `package.json`/`lock` para reinstalar con `npm install` si se quieren tipos en el editor; el pin debe coincidir con `opencode --version`. `node_modules` se borró (434 MB) por innecesario |
@@ -261,9 +262,10 @@ replicar manualmente en la PC destino:
 1. Copiar `~/.config/opencode/` completa (skills globales + config + plugins globales).
 2. Copiar `~/.claude/skills/` (y `~/.agents/skills/` si existe) — skills externos auto-cargados.
 3. Recrear `.env` en el repo destino (nunca viaja por git). `.groq_api_key` es **opcional** y solo aplica si se va a usar la rama legacy `groq` (que exige VPN).
-4. Entorno conda `elect_env` + `node` vía nvm (ver plugins `.opencode/plugins/conda-env.js` y `nvm-env.js`).
-5. **Opcional:** `.opencode/package.json` con `@opencode/plugin` en la versión del runtime + `npm install` dentro de `.opencode/` si se quieren tipos/autocompletado en el editor. **No es requisito de funcionamiento en v2**: el runtime provee ese módulo (probado con `node_modules` ausente).
-6. Dependencias del proyecto (ver AGENTS.md "Know before you act": `requirements.txt` es mínimo).
+4. Reproducir la auth de `gh` en `~/.config/gh/hosts.yml` con `gh auth login --hostname github.com --git-protocol ssh --with-token --insecure-storage` (modo 0600). Sin esto, el gateway de Telegram publica bien desde una sesión gráfica pero falla con HTTP 401 tras un arranque en frío.
+5. Entorno conda `elect_env` + `node` vía nvm (ver plugins `.opencode/plugins/conda-env.js` y `nvm-env.js`).
+6. **Opcional:** `.opencode/package.json` con `@opencode/plugin` en la versión del runtime + `npm install` dentro de `.opencode/` si se quieren tipos/autocompletado en el editor. **No es requisito de funcionamiento en v2**: el runtime provee ese módulo (probado con `node_modules` ausente).
+7. Dependencias del proyecto (ver AGENTS.md "Know before you act": `requirements.txt` es mínimo).
 
 > Pendiente: implementar un script de respaldo/exportación de estos elementos cuando se vaya a
 > migrar de verdad (acordado 2026-08-27).

@@ -4,7 +4,7 @@ description: >-
   cuestionarios SEMANA_02 de Ciberseguridad sin depender de que OpenCode esté
   abierto, con comando fijo. Publicar exige doble confirmación; ocultar es un
   interruptor de emergencia de un solo paso que no sube contenido.
-version: 3.1.0
+version: 3.2.0
 
 goal: >-
   Que el servicio `telegram_gateway.service` valide un comando fijo y ejecute
@@ -21,6 +21,11 @@ history: >-
   pero el gateway ya no los invoca. v3.1.0 (2026-11-28) añade `/ocultar s02`:
   mismo chat autorizado y mismo vocabulario cerrado, sin token porque no hay
   contenido que revisar; el argv omite `--push` y fija `--visibilidad private`.
+  v3.2.0 (2026-11-28) documenta el fallo de autenticación tras arranque en frío:
+  el token de `gh` vivía en el keyring de la sesión gráfica y el servicio systemd
+  no tiene bus de sesión, así que `/confirmar` devolvía HTTP 401 de GraphQL.
+  La solución fue configurar `gh` con `--insecure-storage` (token en
+  `~/.config/gh/hosts.yml`, modo 0600). No cambió el publicador ni la barrera.
 
 security:
   chat_ids: [8671067338]   # procede de telegram_gateway.yaml (fuente única)
@@ -149,3 +154,16 @@ edge_cases:
       nunca sube ni borra contenido, y es reversible con `/publicar s02` +
       `/confirmar s02 <token>`. Cualquier argumento adicional se rechaza con
       código 2 antes de ejecutar.
+  - id: gh_auth_tras_arranque_en_frio
+    protocol: >-
+      si `/confirmar s02 <token>` responde `HTTP 401: Requires authentication
+      (https://api.github.com/graphql)`, NO reintentar ni cambiar el token:
+      verificar primero que el repo siga oculto. Es el token de `gh` en el
+      keyring de la sesión gráfica, inalcanzable para el servicio systemd.
+      Comprobar `gh auth status` con el entorno del servicio; si marca
+      `(keyring)`, reconfigurar con
+      `gh auth login --hostname github.com --git-protocol ssh --with-token
+      --insecure-storage` (archivo `~/.config/gh/hosts.yml`, modo 0600) y
+      repetir `/publicar s02` + `/confirmar s02 <token>`. El `GITHUB_TOKEN` de
+      `.env` está caducado y `execution/publicar_github.py::entorno_git()` lo
+      retira deliberadamente: nunca usarlo como respaldo.
