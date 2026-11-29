@@ -56,13 +56,12 @@ el repositorio».
   con la instrucción anterior). Sin créditos OpenRouter.
 
 ## Pendientes
-- Hacer commit/push de `execution/agregar_justificaciones_web.py`,
-  `execution/test_agregar_justificaciones_web.py`,
-  `directives/agregar_justificaciones_web.yaml` y esta bitácora. Las fuentes y
-  los HTML de `evaluaciones/web/` siguen gitignorados a propósito.
-- Decidir si se alinea el `aviso` («NO consulten sus repositorios GitHub…») con
-  la nueva mención a «los conceptos señalados en el repositorio». No se tocó
-  sin orden explícita.
+- [HECHO 2026-11-29] Commit `ae2fb9a` pusheado con `git add` explícito. Las
+  fuentes y los HTML de `evaluaciones/web/` siguen gitignorados a propósito.
+- [HECHO 2026-11-29] El usuario aclaró que «sus repositorios» del aviso son los
+  de los estudiantes (informes) y que el material de estudio vive en el repo
+  del curso. El aviso se alineó en la v3; detalle en
+  `Sessions/2026-11-29_justificacion_repo_curso_v3_s02.md`.
 - Si se quiere ver el cambio en Pages: `/publicar s02` → `/confirmar s02
   <token>` desde Telegram; `/ocultar s02` sigue siendo el interruptor de un paso.
 - No tocar `cursos/LABORATORIO_I_FISICA/practicas/web/` ni

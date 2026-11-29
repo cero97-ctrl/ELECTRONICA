@@ -24,15 +24,16 @@ required_inputs:
 
 contract:
   instruccion: |
-    Texto canónico (v2, 2026-11-29): «Explica con tus propias palabras por qué
+    Texto canónico (v3, 2026-11-29): «Explica con tus propias palabras por qué
     elegiste esa opción, apoyándote en el enunciado y en los conceptos señalados
-    en el repositorio.»
+    en el repositorio del curso.»
     Se escribe como `**Justificación:** <texto>` después de la última opción.
-    La mención al repositorio es conceptual: NO pide citar archivos, fragmentos
-    ni evidencias allí, y el `aviso` del encabezado sigue vigente (no consultar
-    los repositorios para responder). Cambiar esta instrucción no altera la
-    huella de la página (que solo cubre enunciado y opciones), pero sí hay que
-    regenerar el HTML y volver a publicarlo.
+    «Repositorio del curso» es el material de estudio que el docente repasa en
+    clase; NO pide citar archivos ni abrirlo durante el examen. El `aviso` del
+    encabezado nombra lo contrario: los repositorios de los estudiantes, donde
+    guardan sus informes, NO se consultan para responder. Cambiar esta
+    instrucción no altera la huella de la página (que solo cubre enunciado y
+    opciones), pero sí hay que regenerar el HTML y volver a publicarlo.
   front_matter: |
     `justificacion_items: [1, 2, ..., 10]` y `grupos: 4`. El primero lo consume
     `md_a_html._items_justificacion` y lo sube el flujo del Worker como secreto
@@ -67,3 +68,8 @@ edge_cases:
     respuesta: Falla con código 3 en esa pregunta; no se inserta una instrucción huérfana.
   - caso: "Se vuelve a ejecutar el flujo"
     respuesta: No duplica instrucciones; `--forzar` sí las reemplaza por la canónica.
+  - caso: "Confundir el repositorio del curso con el repo de entregas"
+    respuesta: >-
+      la justificación apunta al material de estudio del curso; el `aviso`
+      prohíbe consultar los repositorios de los estudiantes, donde guardan sus
+      informes. Si se cambia uno, cambiar los dos juntos y regenerar el HTML.

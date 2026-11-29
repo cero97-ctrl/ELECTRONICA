@@ -68,8 +68,15 @@ RESP = """# Prueba — respuestas
 
 def main() -> None:
     comprobar(
-        "instrucción canónica v2",
-        A.INSTRUCCION.endswith("en los conceptos señalados en el repositorio."),
+        "instrucción canónica v3",
+        A.INSTRUCCION.endswith(
+            "en los conceptos señalados en el repositorio del curso."
+        ),
+        A.INSTRUCCION,
+    )
+    comprobar(
+        "sin instrucción v2",
+        "señalados en el repositorio." not in A.INSTRUCCION,
         A.INSTRUCCION,
     )
     comprobar(

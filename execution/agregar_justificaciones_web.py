@@ -30,7 +30,7 @@ import md_a_html as M  # noqa: E402  (validador único de la fuente y la clave)
 
 INSTRUCCION = (
     "Explica con tus propias palabras por qué elegiste esa opción, apoyándote "
-    "en el enunciado y en los conceptos señalados en el repositorio."
+    "en el enunciado y en los conceptos señalados en el repositorio del curso."
 )
 PREGUNTA = re.compile(r"(?m)^## Pregunta (\d+)\s*$")
 OPCION = re.compile(r"^- [A-Z]\.\s")
