@@ -22,6 +22,9 @@ Contrato:
     y `_docente.html` (con clave).
   - Determinismo: el mismo .md produce exactamente los mismos bytes. No hay
     timestamps, aleatoriedad ni orden dependiente del sistema de ficheros.
+  - Presentación opcional: `presentacion: secuencial` en el front matter muestra
+    una pregunta por pantalla en la variante alumno y revela la siguiente solo
+    con respuesta y justificación válida. La variante docente no cambia.
 
 Reglas de seguridad:
   - Solo escribe dentro de `cursos/<CURSO>/evaluaciones/web/` o de su
@@ -85,6 +88,10 @@ MIN_OPCIONES = 2
 # navegador del alumno y horas tras las que se descarta (dato personal en un PC
 # que puede ser prestado). Cambiar la versión invalida los borradores viejos.
 BORRADOR_VERSION = 1
+# El modo secuencial guarda además la pregunta actual, así que sus borradores
+# usan otra versión: un registro v1 no se aplica sobre una página que ahora
+# empieza por la pregunta 1. No se mezclan formatos distintos de borrador.
+BORRADOR_VERSION_SECUENCIAL = BORRADOR_VERSION + 1
 BORRADOR_CADUCIDAD_HORAS = 24
 
 CSS = Template(
@@ -312,6 +319,15 @@ button {
 }
 button.secundario { background: var(--marca); }
 button.terciario { background: #e6ecf5; color: var(--azul); }
+.navegacion-secuencial {
+  margin: 1.2rem 0 0;
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  flex-wrap: wrap;
+}
+.navegacion-secuencial button:disabled { opacity: .55; cursor: not-allowed; }
+.progreso-texto { font-weight: 600; color: var(--azul); }
 .retro {
   margin: .8rem 0 0;
   padding: .7rem .85rem;
@@ -367,6 +383,8 @@ footer {
   }
   .datos .aviso-datos, .entrega { display: none; }
   button { display: none; }
+  /* Al imprimir se ven las 10 preguntas aunque en pantalla vayan de una en una. */
+  .pregunta[hidden] { display: block !important; }
 }
 """
 )
@@ -833,6 +851,12 @@ def validar(preguntas: list[dict], meta: dict) -> tuple[list[str], dict[int, str
         problemas.append("no se encontró ninguna pregunta (`## Question N` / `## Pregunta N`)")
     if "aviso" in meta and not isinstance(meta["aviso"], str):
         problemas.append("`aviso` debe ser texto para el encabezado")
+    presentacion = meta.get("presentacion")
+    if presentacion is not None and presentacion != "secuencial":
+        problemas.append(
+            "`presentacion` debe ser 'secuencial' o estar ausente, no "
+            f"{presentacion!r}"
+        )
 
     numeros = [p["numero"] for p in preguntas]
     if len(set(numeros)) != len(numeros):
@@ -906,6 +930,10 @@ def validar(preguntas: list[dict], meta: dict) -> tuple[list[str], dict[int, str
             problemas.append(
                 f"`entrega_url` debe ser una URL https:// sin espacios: {entrega_url!r}"
             )
+    if presentacion == "secuencial" and not isinstance(entrega_url, str):
+        # La navegación y el borrador con `actual` viven en la rama JS que solo
+        # se emite con entrega_url. Sin ella el botón quedaría muerto.
+        problemas.append("`presentacion: secuencial` requiere `entrega_url:`")
 
     puntos, problemas_puntos = _normalizar_puntos(meta.get("puntos"), total, numeros)
     problemas.extend(problemas_puntos)
@@ -1039,6 +1067,7 @@ def _preguntas_html(
     puntos: dict[int, float],
     retro: dict[int, str] | None,
     fijable: bool = False,
+    secuencial: bool = False,
 ) -> str:
     bloques = []
     for pregunta in preguntas:
@@ -1066,8 +1095,9 @@ def _preguntas_html(
                 "trabajo; una respuesta genérica no cuenta.</p>"
                 "</div>"
             )
+        oculta = " hidden" if secuencial and numero != 1 else ""
         bloques.append(
-            f'<section class="pregunta" id="p{numero}" data-numero="{numero}">'
+            f'<section class="pregunta" id="p{numero}" data-numero="{numero}"{oculta}>'
             f'<h2><span class="num">{numero}</span> Pregunta {numero}'
             f'<span class="puntos">({_formato_punto(valor)} pto)</span></h2>'
             f'{_enunciado_html(pregunta["enunciado"])}'
@@ -1090,6 +1120,7 @@ def _js_alumno(
     justificar: list[int] | None = None,
     min_justificacion: int = MIN_JUSTIFICACION,
     huella: str = "",
+    secuencial: bool = False,
 ) -> str:
     base = (
         "const total = " + str(total) + ";\n"
@@ -1158,12 +1189,23 @@ def _js_alumno(
         + "const JUSTIFICAR = " + json.dumps(sorted(justificar or [])) + ";\n"
         + "const MIN_JUSTIFICACION = " + str(int(min_justificacion)) + ";\n"
         + "const HUELLA = " + json.dumps(huella) + ";\n"
-        + "const BORRADOR_VERSION = " + str(int(BORRADOR_VERSION)) + ";\n"
+        + "const BORRADOR_VERSION = "
+        + str(int(BORRADOR_VERSION_SECUENCIAL if secuencial else BORRADOR_VERSION))
+        + ";\n"
         + "const BORRADOR_HORAS = " + str(int(BORRADOR_CADUCIDAD_HORAS)) + ";\n"
         + "const BORRADOR_CADUCIDAD_MS = BORRADOR_HORAS * 3600 * 1000;\n"
         + "const BORRADOR_KEY = 'cuestionario.v' + BORRADOR_VERSION + '.'\n"
         + "  + CUESTIONARIO + '.' + HUELLA;\n"
-        "const botonEnviar = document.getElementById('enviar');\n"
+        + (
+            "const SECUENCIAL = true;\n"
+            "const botonSiguiente = document.getElementById('siguiente');\n"
+            "const seccionEntrega = document.getElementById('entrega');\n"
+            "const textoProgreso = document.getElementById('progreso-texto');\n"
+            "let actual = 1;\n"
+            if secuencial
+            else ""
+        )
+        + "const botonEnviar = document.getElementById('enviar');\n"
         "const estadoEntrega = document.getElementById('estado-entrega');\n"
         "const estadoBorrador = document.getElementById('borrador-estado');\n"
         "let inicio = Date.now();\n"
@@ -1199,14 +1241,72 @@ def _js_alumno(
         "      campo.value.trim().length < MIN_JUSTIFICACION);\n"
         "  });\n"
         "}\n"
-        "function puedeEnviar(){\n"
-        "  return !!botonEnviar && !enviando && !enviado && datosCompletos()\n"
-        "    && Object.keys(respuestas()).length === total\n"
-        "    && justificacionesOk();\n"
-        "}\n"
-        "function refrescarBoton(){\n"
-        "  if (botonEnviar) botonEnviar.disabled = !puedeEnviar();\n"
-        "}\n"
+        + (
+            "function respondida(n){\n"
+            "  const seccion = document.getElementById('p' + n);\n"
+            "  return !!seccion && !!seccion.querySelector('input:checked');\n"
+            "}\n"
+            "function justificacionOk(n){\n"
+            "  if (JUSTIFICAR.indexOf(n) === -1) return true;\n"
+            "  const campo = document.getElementById('j' + n);\n"
+            "  return !!campo && campo.value.trim().length >= MIN_JUSTIFICACION;\n"
+            "}\n"
+            "function puedeAvanzar(){\n"
+            "  return !!botonSiguiente && !enviando && !enviado && actual < total\n"
+            "    && datosCompletos() && respondida(actual) && justificacionOk(actual);\n"
+            "}\n"
+            "function primeraPendiente(){\n"
+            "  for (let i = 1; i < total; i++) {\n"
+            "    if (!respondida(i) || !justificacionOk(i)) return i;\n"
+            "  }\n"
+            "  return total;\n"
+            "}\n"
+            "function mostrar(n){\n"
+            "  actual = Math.min(Math.max(1, n), total);\n"
+            "  for (let i = 1; i <= total; i++) {\n"
+            "    const seccion = document.getElementById('p' + i);\n"
+            "    if (seccion) seccion.hidden = i !== actual;\n"
+            "  }\n"
+            "  if (seccionEntrega) seccionEntrega.hidden = actual !== total;\n"
+            "  if (botonSiguiente) botonSiguiente.hidden = actual === total;\n"
+            "  if (textoProgreso) textoProgreso.textContent =\n"
+            "    'Pregunta ' + actual + ' de ' + total;\n"
+            "  refrescarBoton();\n"
+            "  const visible = document.getElementById('p' + actual);\n"
+            "  if (visible && visible.scrollIntoView) {\n"
+            "    visible.scrollIntoView({block: 'start'});\n"
+            "  }\n"
+            "}\n"
+            "function siguiente(){\n"
+            "  if (!puedeAvanzar()) return;\n"
+            "  guardar();\n"
+            "  mostrar(actual + 1);\n"
+            "  guardar();\n"
+            "}\n"
+            if secuencial
+            else ""
+        )
+        + "function puedeEnviar(){\n"
+        + (
+            "  return !!botonEnviar && !enviando && !enviado && datosCompletos()\n"
+            "    && Object.keys(respuestas()).length === total\n"
+            "    && justificacionesOk() && actual === total;\n"
+            if secuencial
+            else
+            "  return !!botonEnviar && !enviando && !enviado && datosCompletos()\n"
+            "    && Object.keys(respuestas()).length === total\n"
+            "    && justificacionesOk();\n"
+        )
+        + "}\n"
+        + "function refrescarBoton(){\n"
+        + (
+            "  if (botonEnviar) botonEnviar.disabled = !puedeEnviar() || actual < total;\n"
+            "  if (botonSiguiente) botonSiguiente.disabled = !puedeAvanzar();\n"
+            if secuencial
+            else
+            "  if (botonEnviar) botonEnviar.disabled = !puedeEnviar();\n"
+        )
+        + "}\n"
         "function decirBorrador(texto){\n"
         "  if (!estadoBorrador) return;\n"
         "  estadoBorrador.textContent = texto;\n"
@@ -1232,7 +1332,8 @@ def _js_alumno(
         "    datos: datosActuales(),\n"
         "    respuestas: respuestas(),\n"
         "    justificaciones: justificaciones(),\n"
-        "    pegas: pegas,\n"
+        + ("    actual: actual,\n" if secuencial else "")
+        + "    pegas: pegas,\n"
         "    guardado_en: Date.now()\n"
         "  };\n"
         "  try {\n"
@@ -1336,7 +1437,13 @@ def _js_alumno(
         "  }\n"
         "  if (typeof datos.pegas === 'number') pegas = datos.pegas;\n"
         "  if (typeof datos.inicio === 'number') inicio = datos.inicio;\n"
-        "  marcarJustificaciones();\n"
+        + (
+            "  mostrar(typeof datos.actual === 'number'\n"
+            "    ? datos.actual : primeraPendiente());\n"
+            if secuencial
+            else ""
+        )
+        + "  marcarJustificaciones();\n"
         "  marcarFaltantes();\n"
         "  if (typeof datos.guardado_en === 'number') {\n"
         "    decirBorrador('Borrador restaurado (guardado a las '\n"
@@ -1404,13 +1511,16 @@ def _js_alumno(
         "  }\n"
         "}\n"
         "if (botonEnviar) botonEnviar.addEventListener('click', enviar);\n"
-        "window.addEventListener('beforeunload', (evento) => {\n"
+        + ("if (botonSiguiente) botonSiguiente.addEventListener('click', siguiente);\n"
+           if secuencial else "")
+        + "window.addEventListener('beforeunload', (evento) => {\n"
         "  if (enviado || !hayBorrador()) return;\n"
         "  evento.preventDefault();\n"
         "  evento.returnValue = '';\n"
         "});\n"
         "restaurar();\n"
-        "actualizar();\n"
+        + ("mostrar(actual);\n" if secuencial else "")
+        + "actualizar();\n"
     )
 
 
@@ -1610,9 +1720,11 @@ def _aviso_material() -> str:
     )
 
 
-def _entrega_alumno(total: int) -> str:
+def _entrega_alumno(total: int, oculta: bool = False) -> str:
+    atributo = " hidden" if oculta else ""
     return (
-        '<section class="entrega" id="entrega" aria-labelledby="entrega-titulo">'
+        f'<section class="entrega" id="entrega"{atributo} '
+        'aria-labelledby="entrega-titulo">'
         '<h2 id="entrega-titulo">Enviar mis respuestas</h2>'
         f"<p>Cuando hayas respondido las {total} preguntas podrás enviar. "
         "Las preguntas con «Justificación» exigen citar tu propia evidencia. "
@@ -1631,19 +1743,34 @@ def _render_alumno(
     puntos: dict[int, float],
     entrega_url: str | None = None,
     cuestionario_id: str = "",
+    secuencial: bool = False,
 ) -> str:
     aviso = _aviso_material() if entrega_url else ""
-    cuerpo = (
+    progreso = (
         '<div class="progreso">Respondidas: <strong><span id="contador">0</span></strong>'
+        f" de {len(preguntas)}. "
+        '<span class="progreso-texto" id="progreso-texto" role="status" '
+        f"aria-live=\"polite\">Pregunta 1 de {len(preguntas)}</span></div>\n"
+        if secuencial
+        else '<div class="progreso">Respondidas: <strong><span id="contador">0</span></strong>'
         f" de {len(preguntas)}.</div>\n"
+    )
+    cuerpo = (
+        progreso
         + aviso
         + '<form id="cuestionario">\n'
         + _datos_alumno(_grupos_declarados(meta))
-        + _preguntas_html(preguntas, puntos, None, fijable=True)
+        + _preguntas_html(preguntas, puntos, None, fijable=True, secuencial=secuencial)
         + "\n</form>"
     )
+    if secuencial:
+        cuerpo += (
+            '\n<div class="navegacion-secuencial">'
+            '<button type="button" id="siguiente" disabled>Siguiente &rarr;</button>'
+            "</div>"
+        )
     if entrega_url:
-        cuerpo += "\n" + _entrega_alumno(len(preguntas))
+        cuerpo += "\n" + _entrega_alumno(len(preguntas), oculta=secuencial)
     justificar = [p["numero"] for p in preguntas if p.get("justificacion")]
     huella = _huella_cuestionario(preguntas) if entrega_url else ""
     return _documento(
@@ -1651,7 +1778,12 @@ def _render_alumno(
         meta,
         cuerpo,
         _js_alumno(
-            len(preguntas), entrega_url, cuestionario_id, justificar, huella=huella
+            len(preguntas),
+            entrega_url,
+            cuestionario_id,
+            justificar,
+            huella=huella,
+            secuencial=secuencial,
         ),
     )
 
@@ -1980,6 +2112,7 @@ def main() -> int:
         "tiene_clave": bool(clave),
         "respuestas": str(ruta_respuestas) if ruta_respuestas else None,
         "entrega_url": meta.get("entrega_url"),
+        "presentacion": meta.get("presentacion", "clasica"),
         "variantes": variantes,
         "salidas": {k: str(v) for k, v in plan.items()},
     }
@@ -2029,6 +2162,7 @@ def main() -> int:
                     puntos,
                     meta.get("entrega_url"),
                     slug,
+                    secuencial=meta.get("presentacion") == "secuencial",
                 ),
             )
             generados["alumno"] = str(ruta)

@@ -1,3 +1,5 @@
+version: 1.1  # 1.1 añade `presentacion: secuencial` (una pregunta por pantalla)
+
 goal: |
   Convertir los cuestionarios de examen del curso (Markdown privado) en HTML
   autocontenido para publicarlos a los estudiantes, sin filtrar la clave de
@@ -65,6 +67,7 @@ contract:
     variante: 1                # opcional
     grupos: 4                  # opcional; nº de grupos del curso (1..20) para el selector del alumno
     entrega_url: https://...   # opcional; URL https del Worker que recibe y califica la entrega
+    presentacion: secuencial   # opcional; una pregunta por pantalla en la variante alumno
     puntaje_total: 10          # opcional; por defecto, número de preguntas
     puntos: {1: 1.5, 2: 0.5}   # opcional; debe sumar puntaje_total
     clave: {1: B, 2: A}        # alternativa a --respuestas; si se dan las dos, deben coincidir
@@ -86,6 +89,25 @@ contract:
     el repositorio del grupo, solo explica el borrador local, la caducidad y
     que cada pregunta se fija al primer clic. Si el aviso prohíbe consultar el
     repo, las dos instrucciones deben apuntar en el mismo sentido.
+  presentacion: |
+    `presentacion: secuencial` cambia SOLO la variante alumno: abre en la pregunta
+    1, las preguntas 2..N nacen con el atributo `hidden`, y un botón «Siguiente»
+    revela la siguiente. El botón nace deshabilitado y se habilita únicamente con
+    los datos del estudiante completos, una opción marcada en la pregunta actual
+    y —si esa pregunta exige justificación— el mínimo de `MIN_JUSTIFICACION` (40)
+    caracteres. No hay botón «Volver»: la decisión es deliberada, la respuesta ya
+    quedó fijada al primer clic y no se puede cambiar. La sección «Enviar mis
+    respuestas» nace oculta y aparece al llegar a la última pregunta; «Enviar»
+    sigue exigiendo las 10 respuestas y todas las justificaciones.
+
+    La variante docente NO cambia: muestra las N preguntas juntas, sin atributos
+    `hidden` ni navegación. Ausente, el campo deja el comportamiento clásico
+    (todas las preguntas visibles a la vez). Cualquier valor distinto de
+    `secuencial` se rechaza con código 3 antes de escribir HTML; el modo también
+    exige `entrega_url:`, porque la navegación y el borrador con la pregunta
+    actual viven en la rama JS que solo se emite con entrega remota. Al imprimir,
+    una regla `@media print` muestra las N preguntas aunque en pantalla vayan de
+    una en una.
   respuestas: |
     Archivo hermano opcional `fuentes/<fuente>_respuestas.md` con la misma
     estructura de preguntas y opciones, más una línea `**Answer:** X. ...` por
@@ -126,7 +148,14 @@ contract:
     un corte de luz o de conexión no puede costar el examen. Guarda datos del
     estudiante, respuestas marcadas, texto de las justificaciones, `pegas` e
     `inicio` (para que `duracion_s` se mida desde la primera carga, no desde la
-    última).
+    última). En modo secuencial guarda además `actual`, el número de pregunta en
+    que iba el alumno, y al recargar vuelve a esa misma pregunta en vez de
+    obligarlo a empezar de nuevo.
+
+    El registro incluye la versión del formato. El modo secuencial usa
+    `BORRADOR_VERSION_SECUENCIAL = BORRADOR_VERSION + 1`: un borrador escrito por
+    la página clásica no se aplica sobre una página que ahora empieza por la
+    pregunta 1. Los dos formatos nunca se mezclan.
 
     La clave del registro es `cuestionario.v<BORRADOR_VERSION>.<id>.<huella>`,
     donde `huella` son 12 hexadecimales de SHA-256 sobre número, enunciado y
@@ -210,6 +239,7 @@ expected_outputs:
     alguno, no se puede responder**: el clic en una opción se revierte, los campos
     vacíos se resaltan y aparece un aviso. La variante docente no lo lleva.
   - "Con `entrega_url`, `_alumno.html` añade el botón «Enviar mis respuestas»: nace deshabilitado y se habilita solo con los datos completos y todas las preguntas respondidas; envía un POST con nombre, cédula, grupo y respuestas, y muestra la nota devuelta. Sin `entrega_url` no hay botón ni peticiones de entrega (MathJax sigue siendo la única URL externa)."
+  - "Con `presentacion: secuencial`, `_alumno.html` muestra una pregunta por pantalla con un botón «Siguiente» condicionado a la respuesta y la justificación válidas de esa pregunta, y revela la entrega en la última. `_docente.html` no cambia."
   - "`index.html` determinista, ordenado por nombre de fuente."
   - "Código de salida 0; 3 fuente inválida; 4 falta la clave; 5 ruta rechazada."
 
@@ -241,6 +271,14 @@ edge_cases:
     respuesta: "Se renderiza literal y se advierte; no se simula Matemáticas. La fase MathML es un trabajo aparte."
   - caso: "Se pide sobrescribir un HTML existente"
     respuesta: "Se sobrescribe: el HTML es derivado y regenerable; la fuente nunca se toca."
+  - caso: "`presentacion` trae un valor inventado"
+    respuesta: "Código 3 con el valor recibido y la única alternativa válida. No se genera un HTML con preguntas ocultas y un botón muerto."
+  - caso: "`presentacion: secuencial` sin `entrega_url`"
+    respuesta: "Código 3: la navegación y el borrador con la pregunta actual solo se emiten con entrega remota; sin ella el botón no funcionaría."
+  - caso: "El alumno vuelve a abrir el cuestionario a mitad"
+    respuesta: "El borrador v2 restaura datos, respuestas, justificaciones y el número de pregunta. No hay «Volver»: las respuestas ya fijadas no se pueden cambiar y se retoma donde se iba."
+  - caso: "Hay que imprimir el cuestionario secuencial"
+    respuesta: "`@media print` anula el `hidden` de las preguntas: el PDF papel muestra las N juntas. Los botones y el progreso no se imprimen."
 
   - caso: "Se va la luz o se cae la conexión a mitad del examen"
     respuesta: |

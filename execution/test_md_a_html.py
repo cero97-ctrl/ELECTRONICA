@@ -17,6 +17,8 @@ import contextlib
 import importlib.util
 import io
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -990,6 +992,236 @@ def test_huella_determinista():
     comprobar("la huella llega al HTML", f'const HUELLA = "{una}";' in remoto)
     laboratorio = M._render_alumno("Cuestionario de prueba", META, preguntas, puntos)
     comprobar("sin entrega no hay huella", "const HUELLA" not in laboratorio)
+
+
+def _fuente_diez() -> str:
+    """Fuente de 10 preguntas con justificación, tal como SEMANA_02."""
+    lineas = [
+        "---",
+        "curso: CYBERSEGURIDAD",
+        "tipo: cuestionario",
+        "titulo: Cuestionario de diez",
+        "puntaje_total: 10",
+        "entrega_url: https://cuestionarios-worker.example.workers.dev",
+        "justificacion_items: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]",
+        "presentacion: secuencial",
+        "---",
+        "",
+        "# Cuestionario de diez",
+        "",
+    ]
+    for n in range(1, 11):
+        lineas += [
+            f"## Pregunta {n}",
+            "",
+            f"Enunciado de la pregunta {n}.",
+            "",
+            "- A. Opción A.",
+            "- B. Opción B.",
+            "",
+            "**Justificación:** Cita tu evidencia con el comando que ejecutaste y su salida.",
+            "",
+        ]
+    return "\n".join(lineas)
+
+
+def test_presentacion_secuencial():
+    """Una pregunta por pantalla, con «Siguiente» condicionado a la respuesta."""
+    meta, cuerpo = M._leer_front_matter(_fuente_diez())
+    preguntas = M._parsear_cuestionario(cuerpo)
+    problemas, _, puntos, _ = M.validar(preguntas, meta)
+    comprobar("10 preguntas válidas en modo secuencial", not problemas, str(problemas))
+    comprobar("el front matter pide secuencial", meta["presentacion"] == "secuencial")
+
+    # La opción ausente conserva el comportamiento de siempre; un valor inventado
+    # falla antes de escribir cualquier HTML.
+    _, _, puntos_clasico, _ = M.validar(preguntas, {k: v for k, v in meta.items() if k != "presentacion"})
+    comprobar("sin `presentacion` sigue siendo clásico", not problemas)
+    mal, _, _, _ = M.validar(preguntas, {**meta, "presentacion": " simultanea "})
+    comprobar(
+        "`presentacion` inválida falla",
+        any("'secuencial'" in p for p in mal),
+        str(mal),
+    )
+    sin_url, _, _, _ = M.validar(preguntas, {k: v for k, v in meta.items() if k != "entrega_url"})
+    comprobar(
+        "secuencial sin entrega_url falla (botón muerto)",
+        any("requiere `entrega_url:`" in p for p in sin_url),
+        str(sin_url),
+    )
+
+    alumno = M._render_alumno(
+        "Cuestionario de diez", meta, preguntas, puntos,
+        meta["entrega_url"], "cuestionario_diez", secuencial=True,
+    )
+    clasico = M._render_alumno(
+        "Cuestionario de diez", meta, preguntas, puntos_clasico,
+        meta["entrega_url"], "cuestionario_diez",
+    )
+    docente = M._render_docente(
+        "Cuestionario de diez", meta, preguntas, puntos,
+        10.0, {n: "A" for n in range(1, 11)}, None,
+    )
+
+    comprobar("el alumno trae las 10 secciones", alumno.count('class="pregunta"') == 10)
+    comprobar(
+        "solo la pregunta 1 está visible al abrir",
+        'id="p1" data-numero="1">' in alumno and 'id="p2" data-numero="2" hidden>' in alumno,
+    )
+    for n in range(2, 11):
+        comprobar(f"p{n} empieza oculta", f'id="p{n}" data-numero="{n}" hidden>' in alumno)
+    comprobar("el clásico no oculta ninguna pregunta",
+              'data-numero="2" hidden>' not in clasico
+              and 'data-numero="10" hidden>' not in clasico)
+    comprobar("el docente no oculta ninguna pregunta",
+              'data-numero="2" hidden>' not in docente
+              and 'data-numero="10" hidden>' not in docente)
+
+    comprobar("hay botón Siguiente", 'id="siguiente"' in alumno)
+    comprobar("Siguiente empieza deshabilitado", 'id="siguiente" disabled' in alumno)
+    comprobar("Siguiente es type=button (no envía el form)", '<button type="button" id="siguiente"' in alumno)
+    comprobar("hay indicador de progreso", 'id="progreso-texto"' in alumno)
+    comprobar("el progreso anuncia la primera", "Pregunta 1 de 10" in alumno)
+    comprobar("la entrega empieza oculta", 'id="entrega" hidden' in alumno)
+    comprobar("no hay botón Volver", "Volver" not in alumno)
+    comprobar("el clásico no tiene Siguiente", 'id="siguiente"' not in clasico)
+    comprobar("el docente no tiene Siguiente", 'id="siguiente"' not in docente)
+    comprobar("el docente sigue con su clave", "const CLAVE" in docente)
+    comprobar("el alumno no filtra la clave", "const CLAVE" not in alumno)
+    comprobar("alumno sin marcas de fuga", "**Answer:**" not in alumno and "Modo docente" not in alumno)
+    comprobar(
+        "no añade URLs externas respecto al modo clásico",
+        _red_externa(alumno) == _red_externa(clasico),
+        str(_red_externa(alumno))[:200],
+    )
+    comprobar("mismo modo -> mismos bytes", alumno == M._render_alumno(
+        "Cuestionario de diez", meta, preguntas, puntos,
+        meta["entrega_url"], "cuestionario_diez", secuencial=True,
+    ))
+    comprobar("al imprimir se ven todas", ".pregunta[hidden] { display: block !important; }" in alumno)
+
+    js = M._js_alumno(10, meta["entrega_url"], "cuestionario_diez", list(range(1, 11)),
+                      huella="abc123def456", secuencial=True)
+    js_clasico = M._js_alumno(10, meta["entrega_url"], "cuestionario_diez", list(range(1, 11)),
+                              huella="abc123def456")
+    comprobar("la JS activa el modo", "const SECUENCIAL = true;" in js)
+    comprobar("la JS del clásico no lo activa", "SECUENCIAL" not in js_clasico)
+    comprobar("empieza en la pregunta 1", "let actual = 1;" in js)
+    comprobar("define puedeAvanzar()", "function puedeAvanzar()" in js)
+    comprobar("define respondida()", "function respondida(n)" in js)
+    comprobar("define justificacionOk()", "function justificacionOk(n)" in js)
+    comprobar("define mostrar()", "function mostrar(n)" in js)
+    comprobar("define siguiente()", "function siguiente()" in js)
+    comprobar(
+        "Siguiente exige respuesta y justificación de la pregunta actual",
+        "respondida(actual) && justificacionOk(actual)" in js,
+    )
+    comprobar("Siguiente exige no irse más allá de la 10", "actual < total" in js)
+    comprobar("Siguiente exige los datos del estudiante", "datosCompletos() && respondida(actual)" in js)
+    comprobar("Enviar exige estar en la última", "justificacionesOk() && actual === total" in js)
+    comprobar("Siguiente enlaza su clic", "botonSiguiente.addEventListener('click', siguiente)" in js)
+    comprobar("al avanzar se guarda la posición", "mostrar(actual + 1);" in js)
+    comprobar("el borrador secuencial usa otra versión",
+              f"const BORRADOR_VERSION = {M.BORRADOR_VERSION_SECUENCIAL};" in js)
+    comprobar("la versión secuencial no es la clásica",
+              M.BORRADOR_VERSION_SECUENCIAL != M.BORRADOR_VERSION)
+    comprobar("el clásico mantiene su versión",
+              f"const BORRADOR_VERSION = {M.BORRADOR_VERSION};" in js_clasico)
+    guardar = js[js.index("function guardar()"):js.index("function leerBorrador()")]
+    comprobar("el borrador guarda la pregunta actual", "actual: actual," in guardar)
+    comprobar("restaurar vuelve a la pregunta guardada", "datos.actual" in js)
+    comprobar("al cargar se muestra la pregunta actual", js.rstrip().endswith("restaurar();\nmostrar(actual);\nactualizar();"))
+
+    # Barrera de entrada: ni un valor inventado ni un modo sin entrega llegan a
+    # escribir un HTML con un botón que no funciona. La escritura solo se permite
+    # en cursos/<CURSO>/evaluaciones/web/SEMANA_NN/ y gitignorada, así que se usa
+    # una semana de prueba que se borra al terminar.
+    destino = RAIZ / "cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_99"
+    if destino.exists():
+        comprobar("semana de prueba disponible", False, f"ya existe {destino}")
+        return
+    destino.mkdir(parents=True)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = Path(tmp) / "ROL_ROJO_CUESTIONARIO_S2.md"
+            ruta.write_text(_fuente_diez(), encoding="utf-8")
+            codigo, salida = _ejecutar_main(["--fuente", str(ruta), "--variantes", "alumno",
+                                             "--salida-dir", str(destino)])
+            comprobar("CLI acepta el modo secuencial", codigo == 0, str(salida))
+            html = destino / "rol_rojo_cuestionario_s2_alumno.html"
+            generado = html.read_text(encoding="utf-8")
+            comprobar("CLI escribe 10 preguntas", generado.count('class="pregunta"') == 10)
+            comprobar("CLI informa del modo", salida.get("presentacion") == "secuencial")
+            primera = html.read_bytes()
+            _ejecutar_main(["--fuente", str(ruta), "--variantes", "alumno", "--salida-dir", str(destino)])
+            comprobar("CLI regenera los mismos bytes", primera == html.read_bytes())
+            ruta.write_text(
+                _fuente_diez().replace("presentacion: secuencial", "presentacion: simultanea"),
+                encoding="utf-8",
+            )
+            codigo, salida = _ejecutar_main(["--fuente", str(ruta), "--variantes", "alumno",
+                                             "--salida-dir", str(destino)])
+            comprobar("CLI rechaza valor inválido con código 3", codigo == 3, str(salida))
+            comprobar("CLI no sobrescribe el HTML bueno", primera == html.read_bytes())
+    finally:
+        shutil.rmtree(destino, ignore_errors=True)
+
+
+def test_archivos_reales_semana_02():
+    """Los cuatro HTML de alumno ya generados cumplen el modo secuencial."""
+    base = RAIZ / "cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_02"
+    archivos = sorted(base.glob("*_alumno.html"))
+    comprobar("hay cuatro HTML de alumno en SEMANA_02", len(archivos) == 4, str(archivos))
+    for html_path in archivos:
+        nombre = html_path.name
+        texto = html_path.read_text(encoding="utf-8")
+        comprobar(f"{nombre}: diez preguntas", texto.count('class="pregunta"') == 10)
+        comprobar(f"{nombre}: abre en la 1", 'id="p1" data-numero="1">' in texto)
+        ocultas = sum(
+            f'id="p{n}" data-numero="{n}" hidden>' in texto for n in range(2, 11)
+        )
+        comprobar(f"{nombre}: 2..10 ocultas", ocultas == 9, str(ocultas))
+        comprobar(f"{nombre}: botón Siguiente", 'id="siguiente"' in texto)
+        comprobar(f"{nombre}: Siguiente deshabilitado", 'id="siguiente" disabled' in texto)
+        comprobar(f"{nombre}: entrega oculta", 'id="entrega" hidden' in texto)
+        comprobar(f"{nombre}: sin clave", "const CLAVE" not in texto)
+        comprobar(f"{nombre}: sin respuestas", "**Answer:**" not in texto)
+        comprobar(f"{nombre}: sin modo docente", "Modo docente" not in texto)
+        externas = [u for u in _red_externa(texto) if "workers.dev" not in u]
+        comprobar(f"{nombre}: sin URLs nuevas", not externas, str(externas)[:200])
+    docentes = sorted(base.glob("*_docente.html"))
+    comprobar("hay cuatro HTML de docente", len(docentes) == 4, str(docentes))
+    for html_path in docentes:
+        texto = html_path.read_text(encoding="utf-8")
+        comprobar(f"{html_path.name}: sigue mostrando las 10", texto.count('class="pregunta"') == 10)
+        comprobar(f"{html_path.name}: sin navegación", 'id="siguiente"' not in texto)
+        comprobar(f"{html_path.name}: conserva la clave", "const CLAVE" in texto)
+
+
+def test_maquina_estados_secuencial():
+    """La JS generada se ejecuta de verdad, sin navegador y sin red."""
+    node = shutil.which("node")
+    if node is None:
+        print("  aviso: node no está disponible; se omite la máquina JS")
+        return
+    meta, cuerpo = M._leer_front_matter(_fuente_diez())
+    preguntas = M._parsear_cuestionario(cuerpo)
+    problemas, _, puntos, _ = M.validar(preguntas, meta)
+    comprobar("fuente válida para la máquina JS", not problemas, str(problemas))
+    html = M._render_alumno(
+        "Cuestionario de diez", meta, preguntas, puntos,
+        meta["entrega_url"], "cuestionario_diez", secuencial=True,
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "alumno.html"
+        ruta.write_text(html, encoding="utf-8")
+        proc = subprocess.run(
+            [node, str(RAIZ / "execution/harness_secuencial.js"), str(ruta)],
+            capture_output=True, text=True,
+        )
+    comprobar("la máquina JS termina sin errores", proc.returncode == 0, proc.stderr.strip())
+    datos = json.loads(proc.stdout)
+    comprobar("la máquina JS comprobó los 24 estados", datos["comprobaciones"] >= 24, str(datos))
 
 
 def main() -> int:
