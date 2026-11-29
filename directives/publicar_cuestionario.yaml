@@ -209,8 +209,15 @@ edge_cases:
       con `gh api repos/<repo>/pages` (debe dar 404) y `gh api repos/<repo>
       --jq .visibility` (debe decir `private`); si ambos están bien, solo queda
       esperar el vaciado. Medido el 2026-11-11: aún respondía 200 con `age: 197`
-      dos minutos después del cambio. **Consecuencia operativa: ocultar con
-      horas de antelación, no minutos antes de la clase.**
+      dos minutos después del cambio. Medido de nuevo el 2026-11-29: el comando
+      `/ocultar` terminó en 2,45 s (`push: false`, `exit_code: 0`) y el repo
+      quedó `private: true`/`has_pages: false` en ese instante, mientras una
+      página concreta seguía en 200 con `age: 519` (~7 min después). El índice
+      sí daba 404 inmediato (`age: 0`, `x-cache: MISS`). **Consecuencia
+      operativa: ocultar con horas de antelación, no minutos antes de la
+      clase.** Si se hace una verificación final con `Cache-Control: no-cache`
+      justo antes de ocultar, el borde puede volver a cachear esa respuesta 200
+      y el TTL cuenta desde ahí: verificar con `gh api`, no con la URL.
   - caso: "La URL sigue en 404 después de poner el repo público (el 404 quedó cacheado)"
     respuesta: |
       No se queda pegado: medido el 2026-11-15 en un repo desechable, con tres
