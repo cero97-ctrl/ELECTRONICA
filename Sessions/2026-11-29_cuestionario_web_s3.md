@@ -159,19 +159,31 @@ Generación local de la web de los cuatro cuestionarios de Ciberseguridad SEMANA
   `/ocultar s02`. El cambio de visibilidad tarda unos minutos en propagarse
   por el CDN de GitHub Pages (retardo ya documentado).
 
+## Fase 6 — commit + push (autorizado por el usuario)
+- El usuario autorizó «commit+push si consideras necesario». Se consideró
+  necesario para no perder el trabajo: había 19 ficheros modificados y 14 nuevos.
+- **No se usó `update_repo.sh`**: hace `git add -A` y habría arrastrado los dos
+  untracked ajenos a esta sesión (`cursos/LABORATORIO_I_FISICA/practicas/web/`
+  y `publicar_lab1_practicas_web.sh`), que el usuario pidió no tocar. Se hizo
+  staging selectivo con rutas explícitas.
+- Comprobación previa al push: `git fetch` + `git rev-list --left-right --count
+  origin/master...HEAD` → `0 0`, sin divergencia, así que no hizo falta rebase
+  ni `--force`.
+- Antes de marcar se verificó que el repo es público y que no se filtraba
+  contenido de control: los HTML, los solucionarios y el banco privado están
+  gitignored (`cursos/*/evaluaciones/web/**`, `banco_preguntas.yaml`) y el
+  `curso.yaml` añadido no contiene `enunciado`/`respuesta`. `PAQUETE_SEMANA_03`
+  sigue el mismo patrón que el de S02.
+- Commit `279b0ac` (33 ficheros, +1768/-46) pusheado a `origin/master`
+  (`389a51f..279b0ac`). Tras el push quedan sin marcar SOLO los dos untracked
+  de Laboratorio I.
+
 ## Pendientes
 - Mañana: publicar S02 con doble confirmación y ocultarlo al terminar. S03 se
   queda oculto salvo orden nueva.
-- Sin commit/push.
-- Publicación futura: solo `*_alumno.html`, con `/publicar s03` →
-  `/confirmar s03 <token>`; `/ocultar` es de un paso. Sin autorización no
+- Publicación futura: solo `*_alumno.html`, con `/publicar <curso>` →
+  `/confirmar <curso> <token>`; `/ocultar` es de un paso. Sin autorización no
   publicar.
-- Sin commit/push: cambios versionados son
-  `execution/agregar_justificaciones_web.py` + su test,
-  `Proyectos/cuestionarios-worker/wrangler.jsonc`,
-  `execution/telegram_publicar.py`, `directives/telegram_publicar_cuestionario.yaml`,
-  `execution/test_telegram_publicar.py`, `flujo_telegram.py` y esta bitácora;
-  la web S03 está ignorada por git (`cursos/*/evaluaciones/web/**`).
-- Publicar, cuando el usuario lo autorice: `/publicar s03` desde el celular →
-  revisar el dry-run con los 4 archivos y el token → `/confirmar s03 <token>`.
-  `/ocultar s03` deja la URL en 404 sin borrar contenido.
+- Estado final: commit `279b0ac` ya en el remoto. Los dos untracked de
+  Laboratorio I siguen intactos y sin marcar, a la espera de decisión del
+  usuario.
