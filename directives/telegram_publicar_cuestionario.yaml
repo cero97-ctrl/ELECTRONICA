@@ -167,3 +167,16 @@ edge_cases:
       repetir `/publicar s02` + `/confirmar s02 <token>`. El `GITHUB_TOKEN` de
       `.env` está caducado y `execution/publicar_github.py::entorno_git()` lo
       retira deliberadamente: nunca usarlo como respaldo.
+  - id: pages_json_vacio
+    protocol: >-
+      si `/confirmar s02 <token>` responde `Falló la publicación: unexpected end
+      of JSON input`, es el cuerpo vacío de `gh api -X POST repos/<repo>/pages`
+      (gh decodea con `encoding/json`, mensaje de Go), no la barrera anti-fuga.
+      El repo puede quedar público con `has_pages: false` y contenido ya subido:
+      verificar `gh api repos/<repo> --jq '{private,has_pages}'` y el árbol
+      remoto antes de decidir. La capa 3 ya reintenta ese paso hasta 3 veces; si
+      aun así falla, repetir `/publicar s02` + `/confirmar s02 <token>` con un
+      token fresco. Verificado 2026-11-29: reintento del comando canónico →
+      `code: 0`, `pages_visible: true`, cuatro URLs en 200 y cero marcas de
+      clave. NO aplicar este protocolo al `HTTP 401 ... graphql`: ese es de
+      autenticación y se arregla con `gh auth login --insecure-storage`.

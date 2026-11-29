@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -43,6 +44,16 @@ def _cargar():
 
 
 P = _cargar()
+
+
+def _cargar_github():
+    spec = importlib.util.spec_from_file_location(
+        "publicar_github_bajo_test", RAIZ / "execution/publicar_github.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["publicar_github_bajo_test"] = mod
+    spec.loader.exec_module(mod)
+    return mod
 
 ALUMNO = (
     "<!doctype html><html><head><title>Cuestionario de prueba</title></head><body>"
@@ -344,12 +355,7 @@ def test_transicion_visibilidad():
 
 
 def test_entorno_git_no_arrastra_token_viejo_de_env():
-    spec = importlib.util.spec_from_file_location(
-        "publicar_github_bajo_test", RAIZ / "execution/publicar_github.py"
-    )
-    modulog = importlib.util.module_from_spec(spec)
-    sys.modules["publicar_github_bajo_test"] = modulog
-    spec.loader.exec_module(modulog)
+    modulog = _cargar_github()
 
     anteriores = {
         k: os.environ.get(k)
@@ -373,6 +379,84 @@ def test_entorno_git_no_arrastra_token_viejo_de_env():
         entorno.get("GITHUB_TOKEN_RESULTADOS_TEST") == "conservar",
     )
     comprobar("identidad y fecha fijas intactas", entorno["GIT_AUTHOR_DATE"] == modulog.FECHA_FIJA)
+
+
+def test_reintento_pages_respuesta_vacia():
+    """La respuesta JSON vacía de `gh` se reintenta; el comando no cambia."""
+    G = _cargar_github()
+    comprobar(
+        "detecta el error de Go",
+        G.es_respuesta_vacia_gh("gh: unexpected end of JSON input"),
+    )
+    comprobar(
+        "no confunde otro error",
+        not G.es_respuesta_vacia_gh("gh: HTTP 401 Bad credentials"),
+    )
+
+    llamadas: list[list[str]] = []
+
+    def falla_dos_veces(cmd):
+        llamadas.append(list(cmd))
+        if len(llamadas) < 3:
+            return subprocess.CompletedProcess(
+                cmd, 1, "", "gh: unexpected end of JSON input"
+            )
+        return subprocess.CompletedProcess(cmd, 0, '{"status": "built"}', "")
+
+    error = G.habilitar_pages("o/r", ejecutar_fn=falla_dos_veces)
+    comprobar("reintenta hasta que Pages responde", error is None, str(error))
+    comprobar("3 intentos, no 4", len(llamadas) == 3, str(len(llamadas)))
+    comprobar("mismo comando en cada intento", all(c == llamadas[0] for c in llamadas))
+    comprobar(
+        "POST a repos/o/r/pages",
+        "repos/o/r/pages" in llamadas[0] and "-X" in llamadas[0],
+        str(llamadas[0]),
+    )
+
+
+def test_reintento_pages_no_tap_otros_errores():
+    """Sólo se reintenta la respuesta vacía: 401 se propaga, 409 ya está."""
+    G = _cargar_github()
+    llamadas: list[list[str]] = []
+
+    def siempre_401(cmd):
+        llamadas.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 1, "", "gh: HTTP 401 Bad credentials")
+
+    error = G.habilitar_pages("o/r", ejecutar_fn=siempre_401)
+    comprobar("401: un solo intento", len(llamadas) == 1, str(len(llamadas)))
+    comprobar("401: propaga el motivo", "401" in error, str(error))
+
+    llamadas.clear()
+
+    def ya_existe(cmd):
+        llamadas.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 1, "", "gh: 409 Conflict (already)")
+
+    comprobar(
+        "409 ya habilitado no es error",
+        G.habilitar_pages("o/r", ejecutar_fn=ya_existe) is None,
+    )
+    comprobar("409: un solo intento", len(llamadas) == 1, str(len(llamadas)))
+
+
+def test_reintento_pages_agota_budget():
+    """Si la API sigue respondiendo vacío, se agota el budget y se reporta."""
+    G = _cargar_github()
+    llamadas: list[list[str]] = []
+
+    def siempre_vacio(cmd):
+        llamadas.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, 1, "", "unexpected end of JSON input")
+
+    error = G.habilitar_pages("o/r", ejecutar_fn=siempre_vacio)
+    comprobar("agota los 3 intentos", len(llamadas) == 3, str(len(llamadas)))
+    comprobar("devuelve el último motivo", "JSON input" in error, str(error))
+    try:
+        G.habilitar_pages("o/r", ejecutar_fn=siempre_vacio, intentos=0)
+        comprobar("intentos=0 se rechaza", False)
+    except ValueError:
+        comprobar("intentos=0 se rechaza", True)
 
 
 def main() -> int:

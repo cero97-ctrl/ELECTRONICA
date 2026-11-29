@@ -79,14 +79,13 @@ Ciberseguridad SEMANA_02, sin publicar el sitio.
   anti-fuga intacta: solo `*_alumno.html` puede publicarse).
 
 ## Pendientes
-- Hacer commit y push de los cambios versionados (`execution/md_a_html.py`,
-  `execution/test_md_a_html.py`, `execution/harness_secuencial.js`,
-  `directives/evaluacion_web.yaml`, esta bitácora) con `git add` explícito. Las
-  fuentes y los HTML de `evaluaciones/web/` están gitignorados a propósito.
-- Revisar los cuatro HTML en privado (ya pasaron las comprobaciones
-  deterministas; falta el visto bueno visual del usuario si lo desea).
-- **No publicar** hasta orden nueva desde Telegram. Si llega:
-  `/publicar s02` (dry-run) → `/confirmar s02 <token>`; verificar HTTP 200,
-  solo `*_alumno.html` y cero marcas de clave. `/ocultar s02` sigue siendo el
-  interruptor de emergencia de un paso.
+- [HECHO 2026-11-29] Commit `a6ad09e` pusheado con `git add` explícito de los
+  cambios versionados. Las fuentes y los HTML de `evaluaciones/web/` siguen
+  gitignorados a propósito.
+- Opcional: visto bueno visual de los cuatro HTML (ya pasaron las comprobaciones
+  deterministas).
+- [HECHO 2026-11-29] Llegó la orden nueva desde Telegram; la publicación se
+  completó tras un fallo transitorio de Pages. Detalle, estado final y verificación
+  en `Sessions/2026-11-29_publicacion_s02_pages_reintento.md`. `/ocultar s02`
+  sigue siendo el interruptor de emergencia de un paso.
 - Al cerrar: `python3 execution/bitacoras.py check`.

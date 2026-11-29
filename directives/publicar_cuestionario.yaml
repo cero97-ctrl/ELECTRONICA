@@ -154,6 +154,21 @@ edge_cases:
       Esperar hasta un minuto y reintentar la URL. Si sigue en 404, comprobar
       `gh api repos/<repo>/pages` (rama `main`, ruta `/`) y que el repo sea
       público.
+  - caso: "`gh api` devuelve `unexpected end of JSON input` al habilitar Pages"
+    respuesta: |
+      `gh` está escrito en Go: un cuerpo vacío de la API REST se reporta así y
+      es transitorio, no un fallo de permisos ni de la barrera. La capa 3
+      (`execution/publicar_github.py::habilitar_pages`) reintenta el MISMO
+      comando hasta 3 veces; cualquier otro error se propaga en el primer
+      intento. Ojo con el estado parcial: la visibilidad ya se aplicó y el
+      contenido ya se subió antes de este paso, así que el repo puede quedar
+      público con `has_pages: false` y URLs en 404. Verificar con
+      `gh api repos/<repo> --jq '{private,has_pages}'` y el árbol remoto, y
+      repetir el comando canónico (o `/publicar s02` + `/confirmar s02 <token>`).
+      Fallo real 2026-11-29: el reintento devolvió `code: 0`,
+      `pages_visible: true` y las cuatro URLs en 200 sin volver a tocar el HTML.
+      No confundir con el `HTTP 401 ... graphql` de arranque en frío, que NO se
+      reintenta (ver `directives/telegram_publicar_cuestionario.yaml`).
   - caso: "Hay cuestionarios en más de un curso o más de una semana"
     respuesta: |
       Una ejecución por curso/semana, con su `--web-dir` y su `--repo`:

@@ -157,26 +157,53 @@ def cambiar_visibilidad(repo: str, visibilidad: str) -> str | None:
     return None
 
 
-def habilitar_pages(repo: str) -> str | None:
-    proc = ejecutar(
-        [
-            "gh",
-            "api",
-            "-X",
-            "POST",
-            f"repos/{repo}/pages",
-            "-f",
-            "source[branch]=main",
-            "-f",
-            "source[path]=/",
-        ]
-    )
-    if proc.returncode == 0:
-        return None
-    salida = (proc.stderr or proc.stdout).lower()
-    if "already" in salida or "409" in salida:
-        return None
-    return (proc.stderr or proc.stdout or "no se pudo habilitar Pages")[-500:]
+def es_respuesta_vacia_gh(salida: str) -> bool:
+    """True cuando `gh` (Go) recibió un cuerpo JSON vacío de la API.
+
+    `gh api` parsea la respuesta con `encoding/json`, así que un 200/201 sin
+    cuerpo reporta `unexpected end of JSON input`. No es un fallo de permisos ni
+    de contenido: es transitorio y se reintenta (fallo real 2026-11-29).
+    """
+    return "unexpected end of json input" in (salida or "").lower()
+
+
+def habilitar_pages(
+    repo: str, *, ejecutar_fn=None, intentos: int = 3
+) -> str | None:
+    """Habilita Pages; reintenta SOLO la respuesta vacía de `gh`, máx 3 veces.
+
+    `ejecutar_fn` permite inyectar un executor falso en las pruebas (sin red).
+    Cualquier otro error se propaga en el primer intento: reintentar un 401, un
+    422 o un error de red no cambia la causa y sólo retrasa el diagnóstico.
+    """
+    if intentos < 1:
+        raise ValueError("intentos debe ser >= 1")
+    corr = ejecutar_fn or ejecutar
+    cmd = [
+        "gh",
+        "api",
+        "-X",
+        "POST",
+        f"repos/{repo}/pages",
+        "-f",
+        "source[branch]=main",
+        "-f",
+        "source[path]=/",
+    ]
+    ultima = ""
+    for intento in range(intentos):
+        proc = corr(cmd)
+        if proc.returncode == 0:
+            return None
+        salida = (proc.stderr or proc.stdout or "no se pudo habilitar Pages")[-500:]
+        bajo = salida.lower()
+        if "already" in bajo or "409" in bajo:
+            return None
+        if es_respuesta_vacia_gh(salida) and intento + 1 < intentos:
+            ultima = salida
+            continue
+        return salida
+    return ultima
 
 
 def esperar_pages(url: str, intentos: int = 18, espera: float = 5.0) -> bool:
