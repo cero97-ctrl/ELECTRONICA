@@ -1,0 +1,635 @@
+\documentclass[11pt,a4paper]{article}
+
+% ── Codificación, fuentes y lenguaje ───────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[default,scale=0.95]{sourcesanspro}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+
+% ── Geometría y espaciado ─────────────────────────────────────────────────────
+\usepackage[top=2.2cm, bottom=2.5cm, left=2.2cm, right=2.2cm, headheight=15pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.18}
+\usepackage{parskip}
+
+% ── Matemáticas y unidades ────────────────────────────────────────────────────
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{siunitx}
+
+% ── Circuitos ─────────────────────────────────────────────────────────────────
+\usepackage[european, straightvoltages]{circuitikz}
+
+% ── Tablas ────────────────────────────────────────────────────────────────────
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{needspace}
+\usepackage{colortbl}
+\usepackage{enumitem}
+
+% ── Colores, cajas e iconos ───────────────────────────────────────────────────
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+\usepackage{fontawesome5}
+\usepackage{graphicx}
+
+% ── Listados de código (dark-mode infográfico) ────────────────────────────────
+%   Estilo base: fondo oscuro con números de línea. Los bloques lstlisting se
+%   envuelven automáticamente en una caja tcolorbox redondeada.
+\usepackage{listings}
+
+% ── Secciones con barra de color (infografía) ────────────────────────────────
+\usepackage{titlesec}
+\titleformat{\section}
+  {\normalfont\LARGE\bfseries\color{azulNoche}}
+  {\colorbox{cyanNeon}{\color{fondoOscuro}\thesection}}{0.7em}{}
+  [\vspace{2pt}\color{cyanNeon}\rule{\linewidth}{1.8pt}]
+\titlespacing*{\section}{0pt}{24pt}{10pt}
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsection}}{0.7em}{}
+  [\vspace{1pt}\color{grisLinea}\rule{\linewidth}{0.6pt}]
+\titlespacing*{\subsection}{0pt}{14pt}{6pt}
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsubsection}}{0.7em}{}
+\titlespacing*{\subsubsection}{0pt}{10pt}{4pt}
+
+% ── Cabeceras y pies de página ────────────────────────────────────────────────
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[C]{%
+  \begin{minipage}{\linewidth}
+    \vspace{2pt}
+    \color{cyanNeon}\rule{\linewidth}{1.2pt}\\[2pt]
+    \centering\color{grisTexto}\footnotesize
+    Página \thepage\ de \pageref{LastPage}
+  \end{minipage}%
+}
+
+% ── Hiperenlaces ──────────────────────────────────────────────────────────────
+\usepackage[colorlinks=true, linkcolor=azulNoche, urlcolor=cyanNeon]{hyperref}
+\sloppy
+\emergencystretch 3em
+
+% ── Paleta de colores — tecnológico dark-mode ──────────────────────────────────
+\definecolor{fondoOscuro}{HTML}{0D1B2A}%             Dark navy — fondo banda título
+\definecolor{verdeTurquesa}{HTML}{004D40}%           Verde turquesa — bandas de marca
+\definecolor{azulNoche}{HTML}{1B3A6B}%               Midnight blue — secciones, marcos
+\definecolor{azulMedio}{HTML}{2A5298}%               Azul medio — variante de acento
+\definecolor{cyanNeon}{HTML}{00C8E0}%                Cyan eléctrico — acentos primarios
+\definecolor{verdeSignal}{HTML}{00B887}%             Verde señal — fortalezas, éxito
+\definecolor{naranjaVivo}{HTML}{FF7043}%             Naranja vivo — mejoras, advertencias
+\definecolor{rojoAlerta}{HTML}{E53935}%              Rojo alerta — errores
+\definecolor{grisPapel}{HTML}{F4F6FA}%               Fondo tarjetas claras
+\definecolor{grisLinea}{HTML}{C8D0E0}%               Bordes sutiles
+\definecolor{grisTexto}{HTML}{6B7A99}%               Texto secundario
+\definecolor{amarilloNota}{HTML}{FFB300}%            Notas / advertencias doradas
+\definecolor{codigoFondo}{HTML}{1E2D3D}%             Fondo del bloque de código
+\definecolor{codigoComentario}{HTML}{7A8FA6}%        Comentarios
+\definecolor{codigoCadena}{HTML}{FF9D5C}%            Cadenas / strings
+\definecolor{codigoKeyword}{HTML}{00C8E0}%           Palabras clave
+\definecolor{codigoNumero}{HTML}{00E5A0}%            Números
+
+% ── Banda de título: portada infográfica ──────────────────────────────────────
+%   Diseño en 2 capas: banda de color (por defecto fondo oscuro) + franja de
+%   acento cyan abajo. Uso: \bandaTitulo[color]{título}{subtítulo}.
+%   El icono se puede cambiar con \renewcommand{\iconoBanda}{...} (FontAwesome).
+\newcommand{\iconoBanda}{microchip}
+\newcommand{\bandaTitulo}[3][fondoOscuro]{%
+  \begin{tcolorbox}[
+    enhanced,
+    colback=#1, colframe=#1,
+    boxrule=0pt, arc=8pt, outer arc=8pt,
+    width=\linewidth,
+    top=18pt, bottom=6pt, left=14pt, right=14pt,
+    borderline south={3.5pt}{0pt}{cyanNeon},
+  ]
+    \begin{minipage}[c]{0.07\linewidth}
+      \centering
+      \textcolor{cyanNeon}{\fontsize{30}{30}\selectfont\faIcon{\iconoBanda}}
+    \end{minipage}%
+    \hspace{8pt}%
+    \begin{minipage}[c]{0.88\linewidth}
+      {\fontsize{20}{24}\selectfont\bfseries\color{white}#2}\par\vspace{5pt}%
+      \textcolor{cyanNeon!80!white}{\small\faIcon{angle-right}~#3}%
+    \end{minipage}
+    \vspace{4pt}
+  \end{tcolorbox}%
+  \vspace{8pt}%
+}
+
+% ── Tarjetas de datos (infografía) ────────────────────────────────────────────
+\tcbset{
+  tarjetaDato/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=grisPapel, colframe=azulNoche,
+    boxrule=1pt,
+    fonttitle=\bfseries\small, coltitle=white,
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={
+      colback=azulNoche, colframe=azulNoche,
+      arc=4pt, boxrule=0pt,
+    },
+    drop fuzzy shadow=azulNoche!30!white,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  tarjetaIcono/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=white, colframe=grisLinea, boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    borderline west={3pt}{0pt}{cyanNeon},
+    drop fuzzy shadow=azulNoche!25!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaTitulo/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulNoche!10!grisPapel, colframe=azulNoche,
+    boxrule=1pt,
+    fonttitle=\bfseries, coltitle=white,
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={
+      colback=azulNoche, colframe=azulNoche,
+      arc=4pt, boxrule=0pt,
+    },
+    drop fuzzy shadow=azulNoche!25!white,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  cajaContenido/.style={
+    enhanced, breakable,
+    arc=5pt, outer arc=5pt,
+    colback=grisPapel, colframe=grisLinea,
+    boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaFortaleza/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=verdeSignal!8!white, colframe=verdeSignal,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{verdeSignal},
+    fonttitle=\bfseries\small, coltitle=verdeSignal!70!black,
+    drop fuzzy shadow=verdeSignal!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaMejora/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=naranjaVivo!8!white, colframe=naranjaVivo,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{naranjaVivo},
+    fonttitle=\bfseries\small, coltitle=naranjaVivo!80!black,
+    drop fuzzy shadow=naranjaVivo!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaRecomendacion/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=cyanNeon!6!white, colframe=cyanNeon!60!azulNoche,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    drop fuzzy shadow=azulNoche!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+}
+
+% ── Ícono + texto (encabezados de sección y elementos) ────────────────────────
+\newcommand{\iconotexto}[2]{\textcolor{cyanNeon}{\faIcon{#1}}~#2}
+
+% ── Listados de código: estilo dark + auto-envoltura ─────────────────────────
+\lstdefinestyle{estiloCodigo}{
+    backgroundcolor=\color{codigoFondo},
+    basicstyle=\ttfamily\small\color{white},
+    commentstyle=\color{codigoComentario}\itshape,
+    stringstyle=\color{codigoCadena},
+    keywordstyle=\color{codigoKeyword}\bfseries,
+    numberstyle=\tiny\color{codigoComentario},
+    numbers=left,
+    numbersep=10pt,
+    showstringspaces=false,
+    breaklines=true,
+    breakatwhitespace=false,
+    tabsize=4,
+    frame=none,
+    captionpos=b,
+    aboveskip=6pt,
+    belowskip=4pt,
+    xleftmargin=14pt,
+    framexleftmargin=14pt,
+    literate=
+      {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+      {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+      {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {ü}{{\"u}}1 {Ü}{{\"U}}1
+      {¿}{{?`}}1 {¡}{{!`}}1
+}
+\lstdefinestyle{estiloPython}{
+    style=estiloCodigo,
+    language=Python,
+}
+\lstset{style=estiloCodigo}
+\BeforeBeginEnvironment{lstlisting}{%
+  \begin{tcolorbox}[
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=codigoFondo, colframe=azulNoche,
+    boxrule=1pt,
+    drop fuzzy shadow=azulNoche!25!white,
+    top=2pt, bottom=2pt, left=0pt, right=0pt,
+    colupper=white, coltext=white,
+  ]%
+}
+\AfterEndEnvironment{lstlisting}{\end{tcolorbox}}
+
+% ── Cajas de contenido temáticas ──────────────────────────────────────────────
+\newtcolorbox{cajaRecuerda}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulNoche!10!grisPapel,
+    colframe=azulNoche, boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{info-circle}~Recuerda},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=azulNoche, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!25!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaConcepto}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=verdeSignal!8!white,
+    colframe=verdeSignal, boxrule=1pt,
+    borderline west={4pt}{0pt}{verdeSignal},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{lightbulb}~Concepto clave},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=verdeSignal!80!black, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=verdeSignal!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaEjemplo}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=cyanNeon!5!white,
+    colframe=cyanNeon!70!azulNoche, boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small\color{fondoOscuro},
+    title={\faIcon{code}~Ejemplo},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=cyanNeon, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaEjercicio}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulMedio!7!white,
+    colframe=azulMedio, boxrule=1pt,
+    borderline west={4pt}{0pt}{azulMedio},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{pencil-alt}~Ejercicio},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=azulMedio, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaReto}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=naranjaVivo!6!white,
+    colframe=naranjaVivo, boxrule=1pt,
+    borderline west={4pt}{0pt}{naranjaVivo},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{fire}~Reto},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=naranjaVivo, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=naranjaVivo!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+% ── Indicadores de dificultad ─────────────────────────────────────────────────
+\newcommand{\facil}{\textcolor{verdeSignal}{\faIcon{circle}\,\textbf{Fácil}}}
+\newcommand{\intermedio}{\textcolor{naranjaVivo}{\faIcon{circle}\,\textbf{Intermedio}}}
+\newcommand{\dificil}{\textcolor{rojoAlerta}{\faIcon{circle}\,\textbf{Difícil}}}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\renewcommand{\iconoBanda}{shield-alt}
+\fancyhead[L]{\footnotesize\color{grisTexto}\faIcon{shield-alt}~CYBERSEGURIDAD}
+\fancyhead[R]{\footnotesize\color{grisTexto}Guía teórica}
+\hypersetup{pdftitle={Ciberseguridad Aplicada},pdfauthor={Prof. César Rodríguez}
+  pdfsubject={CYBERSEGURIDAD}}
+
+\begin{document}
+\bandaTitulo[fondoOscuro]{Guía teórica --- Semana 03}{Marco legal, ético y normativo --- material de estudio}
+
+\begin{center}\small\color{grisTexto}Prof. César Rodríguez \textbar{} ELECTRONICA \textbar{} 1 de noviembre de 2026\end{center}
+
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.6cm}X@{}}
+\toprule
+\textbf{Curso} & CYBERSEGURIDAD --- Ciberseguridad Aplicada \\
+\textbf{Semana} & 03 de 10 \\
+\textbf{Dedicación} & 4 horas de laboratorio + 2 horas de estudio independiente \\
+\textbf{Propósito} & Estudio y comprensión; la evaluación es aparte \\
+\bottomrule
+\end{tabularx}
+
+\section{\iconotexto{book-open}{Cómo usar esta guía}}
+
+Esta guía es material de estudio para la semana 03: explica qué obligaciones nacen antes de ejecutar cualquier técnica y cómo se convierten en una autorización escrita, unas reglas de enfrentamiento y una cadena de custodia. No es un examen ni sustituye a la práctica: los comandos son ejemplos para entender el mecanismo y la evidencia de la semana se produce en el repositorio del grupo, con las evaluaciones teóricas ya publicadas aparte.
+
+\begin{cajaConcepto}\textbf{No es un examen.} Aquí se explica el porqué de cada decisión. Las evaluaciones teóricas por grupo se emiten por separado; esta guía es el material para prepararlas y para entender la práctica de la semana.
+\end{cajaConcepto}
+
+\section{\iconotexto{bullseye}{Objetivo de la semana}}
+
+Identificar las obligaciones legales y normativas antes de auditar, y redactar un alcance autorizado con reglas de enfrentamiento.
+
+\section{\iconotexto{clipboard-list}{Contenidos que se estudian}}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item Ley Especial contra los Delitos Informáticos y tipos penales aplicables.
+  \item Autorización escrita, alcance, ventana de pruebas y reglas de enfrentamiento.
+  \item ISO IEC 27001, NIST CSF 2.0, ENS y GDPR como marcos de referencia.
+  \item OWASP ASVS y WSTG como estándares de verificación técnica.
+  \item Cadena de custodia, integridad de la evidencia y confidencialidad.
+  \item Código de ética del curso y consecuencias del uso indebido.
+\end{itemize}
+
+\section{\iconotexto{brain}{Desarrollo de los temas}}
+
+\needspace{6\baselineskip}
+
+\subsection{1. Tipificación de conductas y responsabilidad antes de auditar}
+
+La Ley Especial contra los Delitos Informáticos describe conductas como el acceso no autorizado, la interceptación de comunicaciones, la alteración de datos y el daño a sistemas. Para el curso importan dos consecuencias: que esas figuras existen aunque no haya ánimo de lucro, y que la autorización previa del dueño del sistema cambia por completo el marco. Un estudiante puede responder en tres ámbitos distintos por el mismo hecho: penal, civil y administrativo. Esta guía describe el marco general y no sustituye a un abogado: el caso de la práctica es ficticio y el objetivo es reconocer qué conducta encaja en cada tipo antes de actuar.
+
+\textbf{Ideas clave}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item La autorización se obtiene antes de la primera conexión, no después de encontrar el hallazgo.
+  \item Acceso no autorizado, interceptación y daño son figuras distintas con consecuencias distintas.
+  \item Un objetivo propio o del laboratorio no habilita a probar sistemas de terceros.
+  \item Tipificar es describir la conducta con precisión, no etiquetar a las personas.
+\end{itemize}
+
+\textbf{Comandos de ejemplo}
+
+\begin{lstlisting}[style=estiloCodigo]
+sha256sum carta_autorizacion.pdf
+stat -c '%n %y %s' carta_autorizacion.pdf
+python3 - <<'PY'
+import hashlib
+ruta = 'carta_autorizacion.pdf'
+print(hashlib.sha256(open(ruta, 'rb').read()).hexdigest())
+PY
+\end{lstlisting}
+
+\textbf{Errores frecuentes}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item Dar por buena una autorización verbal porque el laboratorio es local.
+  \item Copiar un tipo penal sin identificar la conducta concreta del caso.
+  \item Extender la autorización a otra máquina sin volver a pedirla por escrito.
+  \item Mezclar hechos comprobados con hipótesis en el análisis del caso.
+\end{itemize}
+
+\needspace{6\baselineskip}
+
+\subsection{2. Autorización escrita, alcance y ventana de pruebas}
+
+La autorización es el documento que convierte una intención en un permiso verificable. Debe nombrar a quien autoriza y a quien ejecuta, los activos incluidos y los excluidos, la ventana de fechas y horas, los datos que se pueden consultar y el destino de los informes. Un alcance vago es un alcance peligroso: si no aparece por escrito, no está permitido. La ventana importa tanto como la lista de activos, porque una prueba fuera de ese intervalo ya no está cubierta. El hash del documento sella la versión aprobada: si se cambia una línea después, el hash cambia y hace falta una autorización nueva.
+
+\textbf{Ideas clave}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item Incluidos y excluidos se enumeran por nombre, dirección o identificador, nunca por categoría genérica.
+  \item La ventana define días, horas y zona horaria; sin zona horaria hay ambigüedad.
+  \item El hash se calcula sobre la versión firmada y se guarda con su fecha.
+  \item Toda excepción durante la ejecución vuelve al documento, no se decide en el chat.
+\end{itemize}
+
+\textbf{Comandos de ejemplo}
+
+\begin{lstlisting}[style=estiloCodigo]
+date -u +%Y-%m-%dT%H:%M:%SZ
+find activos -maxdepth 2 -type f -name '*.txt' | sort
+sha256sum alcance.txt carta_autorizacion.pdf
+\end{lstlisting}
+
+\textbf{Errores frecuentes}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item Escribir incluidos, excluidos y fechas en prosa separada sin una lista verificable.
+  \item Dejar la ventana abierta hasta nuevo aviso.
+  \item Firmar una versión y ejecutar sobre otra sin recalcular el hash.
+  \item Incluir datos personales reales en el anexo cuando basta un identificador anonimizado.
+\end{itemize}
+
+\needspace{6\baselineskip}
+
+\subsection{3. Reglas de enfrentamiento y criterios de parada}
+
+Las reglas de enfrentamiento traducen el alcance a decisiones operativas: qué se puede ejecutar, con qué intensidad, a qué tasa y qué hacer cuando aparece un hallazgo crítico o un dato personal. No son una lista de buenas intenciones: cada regla lleva una condición observable y una acción concreta. La tasa evita caer un servicio; la parada evita seguir cuando el impacto ya supera lo autorizado; el escalado fija quién decide y en cuánto tiempo. Una regla que no se puede comprobar en una salida no es una regla, es una opinión.
+
+\textbf{Ideas clave}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item Cada límite lleva su verificación: número de peticiones, intervalo o tipo de dato.
+  \item Un hallazgo crítico se detiene, se registra y se escala antes de continuar.
+  \item Los datos personales que aparecen por sorpresa se anonimizan o se excluyen de la evidencia.
+  \item La vuelta atrás se planifica antes de empezar, no cuando ya hay un problema.
+\end{itemize}
+
+\textbf{Comandos de ejemplo}
+
+\begin{lstlisting}[style=estiloCodigo]
+python3 - <<'PY'
+umbral = 5
+peticiones_por_segundo = 7
+if peticiones_por_segundo >= umbral:
+    print('PARAR: tasa por encima del limite autorizado')
+else:
+    print('continuar: dentro del limite')
+PY
+\end{lstlisting}
+
+\textbf{Errores frecuentes}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item Escribir "no exceder el servicio" sin fijar una tasa medible.
+  \item Seguir ejecutando después del hallazgo crítico para completar la lista de pruebas.
+  \item Escalar sin plazo ni responsable, dejando la decisión pendiente.
+  \item Olvidar registrar la hora exacta en que se aplicó la parada.
+\end{itemize}
+
+\needspace{6\baselineskip}
+
+\subsection{4. ISO IEC 27001, NIST CSF 2.0, ENS y GDPR como marcos de referencia}
+
+Los marcos no sustituyen a la ley ni a la autorización: ordenan controles y riesgo. ISO IEC 27001 describe un sistema de gestión de seguridad con contexto, liderazgo, evaluación de riesgos y mejora continua. NIST CSF 2.0 organiza las capacidades en Gobernar, Identificar, Proteger, Detectar, Responder y Recuperar. El ENS aplica al sector público español y el GDPR al tratamiento de datos personales. En la práctica se usan como vocabulario para justificar por qué se pide una autorización, por qué se limita el alcance y por qué se anonimiza la evidencia. Mapear un control a un marco no significa cumplirlo ni estar certificado.
+
+\textbf{Ideas clave}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item Gobernar decide reglas y responsables; Identificar inventaría activos y riesgo.
+  \item Proteger, Detectar, Responder y Recuperar son capacidades, no una secuencia de compras.
+  \item ENS y GDPR pueden exigir más que el laboratorio, pero no autorizan por sí solos una prueba.
+  \item Un marco es referencia para argumentar, no un escudo frente a una conducta tipificada.
+\end{itemize}
+
+\textbf{Comandos de ejemplo}
+
+\begin{lstlisting}[style=estiloCodigo]
+grep -nE 'Gobernar|Identificar|Proteger|Detectar|Responder|Recuperar' mapa_controles.txt
+grep -n 'A.8' controles_iso.txt
+grep -n 'datos personales' politica_privacidad.txt
+\end{lstlisting}
+
+\textbf{Errores frecuentes}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item Afirmar que el curso cumple una norma sin una evaluación de riesgos detrás.
+  \item Confundir NIST CSF con una certificación.
+  \item Aplicar GDPR solo al informe final y no a la evidencia intermedia.
+  \item Inventar un control propio y presentarlo como requisito del marco.
+\end{itemize}
+
+\needspace{6\baselineskip}
+
+\subsection{5. OWASP ASVS y WSTG como estándares de verificación}
+
+ASVS es un estándar de verificación de requisitos de seguridad de aplicaciones: organiza controles por niveles y áreas, y sirve para decir qué se comprobó y con qué profundidad. WSTG es una guía de pruebas ordenada por categorías, con objetivos y métodos. La diferencia con una explotación es el propósito: verificar una propiedad no es demostrar que el sistema es inquebrantable. En la semana 03 estos estándares entran como lista de verificación técnica dentro del alcance autorizado: cada prueba que se planee debe aparecer en la carta y cada resultado debe dejar una salida reproducible. Una casilla marcada sin evidencia no cuenta.
+
+\textbf{Ideas clave}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item ASVS responde qué requisito se verifica; WSTG responde cómo se prueba.
+  \item El nivel elegido se justifica por el riesgo del activo, no por comodidad.
+  \item Toda prueba del estándar que se ejecute debe estar dentro de la ventana y del alcance.
+  \item El resultado se guarda con comando, salida y hash, igual que el resto de la evidencia.
+\end{itemize}
+
+\textbf{Comandos de ejemplo}
+
+\begin{lstlisting}[style=estiloCodigo]
+grep -nE 'V[0-9]+\.[0-9]+' asvs.md | head -20
+grep -nE 'WSTG-' wstg.md | head -20
+\end{lstlisting}
+
+\textbf{Errores frecuentes}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item Usar la guía como guion de ataque sobre un objetivo no autorizado.
+  \item Marcar un requisito como verificado sin guardar la salida que lo respalda.
+  \item Ejecutar todas las pruebas de la guía porque sí, sin relación con el caso.
+  \item Presentar una verificación parcial como auditoría completa.
+\end{itemize}
+
+\needspace{6\baselineskip}
+
+\subsection{6. Cadena de custodia, integridad de la evidencia y código de ética}
+
+La evidencia solo sirve si se puede recomponer su historia: quién la obtuvo, cuándo, con qué comando, desde qué activo y qué pasó con ella después. La cadena de custodia es ese registro y el hash es su sello: cualquier cambio en el archivo cambia el valor y obliga a explicar por qué. Anonimizar no es borrar pruebas, es sustituir datos personales por identificadores sin perder la relación con la salida original. El código de ética cierra el círculo: usar una técnica del curso fuera del laboratorio o sin autorización rompe la confianza del curso y puede tener consecuencias académicas y legales.
+
+\textbf{Ideas clave}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item Cada pieza lleva hash, fecha, origen y responsable de su custodia.
+  \item El hash se calcula sobre el archivo original antes de anonimizar copias.
+  \item La cadena es continua: un hueco en el registro convierte la pieza en dudosa.
+  \item El código de ética se firma de forma individual, aunque el informe sea del grupo.
+\end{itemize}
+
+\textbf{Comandos de ejemplo}
+
+\begin{lstlisting}[style=estiloCodigo]
+sha256sum evidencia/*.txt > hashes.txt
+stat -c '%n %y %s' evidencia/*
+cat hashes.txt
+\end{lstlisting}
+
+\textbf{Errores frecuentes}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item Rehacer una salida a mano para que se vea más clara y conservar el hash antiguo.
+  \item Compartir capturas con nombres, correos o tokens visibles.
+  \item Guardar la evidencia solo en el informe sin el archivo que la produjo.
+  \item Firmar el código de ética en nombre del grupo en vez de hacerlo cada estudiante.
+\end{itemize}
+
+\needspace{8\baselineskip}
+
+\section{\iconotexto{table}{Mapa rápido}}
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+{\footnotesize
+\textbf{Mapa rápido de la semana}\par\smallskip
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{2.30cm}>{\raggedright\arraybackslash}p{3.10cm}>{\raggedright\arraybackslash}p{4.30cm}>{\raggedright\arraybackslash}p{4.30cm}@{}}
+\toprule
+\textbf{Concepto} & \textbf{Qué responde} & \textbf{Qué no cubre} & \textbf{Uso en la práctica} \\
+\midrule
+Autorización escrita & Permite actuar sobre activos definidos & No habilita objetivos de terceros & Carta de autorización del laboratorio \\
+Reglas de enfrentamiento & Limita cómo, cuándo y a qué tasa & No sustituye al criterio humano & Parada ante hallazgo crítico \\
+ISO IEC 27001 y NIST CSF & Ordena riesgo, controles y capacidades & No certifica al grupo & Marco para justificar decisiones \\
+OWASP ASVS y WSTG & Verificación técnica sistemática & No prueba por sí sola la seguridad & Lista de pruebas dentro del alcance \\
+Cadena de custodia & Integridad y trazabilidad de la evidencia & No garantiza admisibilidad legal & Hashes y registro de la entrega \\
+\bottomrule
+\end{tabular}
+}
+\end{minipage}
+\end{center}
+
+\section{\iconotexto{clipboard-check}{Checklist antes de la práctica}}
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item Puedo explicar qué conducta del caso encaja en cada tipo penal sin etiquetar a las personas.
+  \item Mi alcance enumera incluidos, excluidos, ventana y zona horaria de forma verificable.
+  \item Cada regla de enfrentamiento tiene una condición observable y una acción concreta.
+  \item Sé distinguir un marco de referencia de una certificación o de una autorización.
+  \item Relaciono una prueba de ASVS o WSTG con su salida y con el alcance firmado.
+  \item Reconstruyo la historia de cada pieza de evidencia y sé por qué se anonimiza.
+\end{itemize}
+
+\clearpage
+
+\section{\iconotexto{book}{Glosario de la semana}}
+
+\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{\dimexpr\linewidth-4.2cm-12pt\relax}@{}}
+\toprule
+\textbf{Término} & \textbf{Definición}\\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\textbf{Autorización escrita} & Permiso firmado que delimita qué se puede probar, desde dónde y en qué ventana de tiempo. Sin ella no hay prueba técnica legítima.\\
+\textbf{Reglas de enfrentamiento} & Condiciones operativas de la prueba: alcance, ventana, sistemas excluidos, contacto y criterios de parada. Se acuerdan antes de empezar.\\
+\textbf{ISO/IEC 27001} & Norma de sistemas de gestión de seguridad de la información. Exige política, análisis de riesgos, controles y mejora continua.\\
+\textbf{NIST CSF} & Marco voluntario con las funciones identificar, proteger, detectar, responder y recuperar. Ordena el programa de seguridad sin prescribir productos.\\
+\textbf{OWASP ASVS} & Estándar de verificación de seguridad de aplicaciones con requisitos por nivel. Se usa como lista de comprobación técnica.\\
+\textbf{Cadena de custodia} & Registro que documenta quién tuvo la evidencia, cuándo, dónde y con qué integridad. Una rotura de la cadena le quita valor probatorio.\\
+\textbf{Código de ética} & Reglas de conducta del curso: solo objetivos autorizados, evidencia anonimizada, sin daño y con divulgación responsable.\\
+\end{longtable}
+
+\begin{cajaRecuerda}La práctica de esta semana pide demostrar que se puede actuar con límites: autorización, reglas de enfrentamiento, marcos de referencia y custodia de la evidencia. Esta guía da el vocabulario; el repositorio del grupo da la carta firmada, su hash y el registro de lo que ocurrió.
+\end{cajaRecuerda}
+\end{document}

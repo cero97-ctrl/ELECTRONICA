@@ -5,9 +5,9 @@ El gateway (capa 2) NO interpreta lenguaje natural: recibe un comando fijo y
 llama a `despachar()` de este módulo. Aquí vive toda la lógica de decisión, con
 un vocabulario cerrado y funciones puras verificables sin red:
 
-    preparar(chat_id, token, "/publicar s02")  -> orden de dry-run
-    preparar(chat_id, token, "/confirmar s02") -> orden de push
-    preparar(chat_id, token, "/ocultar s02")   -> orden de visibilidad private
+    preparar(chat_id, token, "/publicar s03")  -> orden de dry-run
+    preparar(chat_id, token, "/confirmar s03") -> orden de push
+    preparar(chat_id, token, "/ocultar s03")   -> orden de visibilidad private
 
 Publicar es siempre de dos pasos: `/publicar <curso>` sólo prepara y muestra el
 payload; `/confirmar <curso>` lo publica. Un token de confirmación ligado al
@@ -58,7 +58,17 @@ CURSOS: dict[str, dict[str, str]] = {
         "repo": "cero97-ctrl/cuestionarios-ciberseguridad-s02",
         "etiqueta": "Ciberseguridad SEMANA_02 (4 roles)",
     },
+    "s03": {
+        "web_dir": "cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_03",
+        "repo": "cero97-ctrl/cuestionarios-ciberseguridad-s03",
+        "etiqueta": "Ciberseguridad SEMANA_03 (4 roles)",
+    },
 }
+
+# Una sola definición del vocabulario para mensajes y para el puente legado:
+# añadir un curso aquí lo habilita en los tres sitios a la vez.
+CURSOS_ADMITIDOS = ", ".join(CURSOS)
+_CURSOS_REGEX = "(?:" + "|".join(re.escape(curso) for curso in CURSOS) + ")"
 
 
 @dataclass(frozen=True)
@@ -101,9 +111,11 @@ def preparar(
     """Parsea un comando fijo y devuelve una orden validada o un error.
 
     Formatos aceptados (sin argumentos extra, sin texto libre):
-        /publicar s02
-        /confirmar s02 <token>
-        /ocultar s02
+        /publicar <curso>
+        /confirmar <curso> <token>
+        /ocultar <curso>
+
+    El `<curso>` es una clave de CURSOS; hoy `s02` y `s03`.
     """
     ahora = time.time() if ahora is None else ahora
     if not _chat_autorizado(chat_id, config):
@@ -115,8 +127,8 @@ def preparar(
             "", "", "", "", "",
             codigo=2,
             motivo=(
-                "comando no reconocido; usa /publicar s02, "
-                "/confirmar s02 <token> o /ocultar s02"
+                f"comando no reconocido; usa /publicar {CURSOS_ADMITIDOS}, "
+                f"/confirmar <curso> <token> o /ocultar {CURSOS_ADMITIDOS}"
             ),
         )
     comando, curso = partes[0], partes[1]
@@ -133,7 +145,7 @@ def preparar(
             return Orden(
                 "", "", "", "", "",
                 codigo=2,
-                motivo="uso: /publicar s02 (sin argumentos adicionales)",
+                motivo=f"uso: /publicar {curso} (sin argumentos adicionales)",
             )
         nonce = str(int(ahora))
         return Orden(
@@ -152,7 +164,7 @@ def preparar(
             return Orden(
                 "", "", "", "", "",
                 codigo=2,
-                motivo="uso: /ocultar s02 (sin argumentos adicionales)",
+                motivo=f"uso: /ocultar {curso} (sin argumentos adicionales)",
             )
         return Orden(
             "ocultar", curso, datos["web_dir"], datos["repo"], datos["etiqueta"]
@@ -163,7 +175,7 @@ def preparar(
         return Orden(
             "", "", "", "", "",
             codigo=2,
-            motivo="uso: /confirmar s02 <token>",
+            motivo=f"uso: /confirmar {curso} <token>",
         )
     token = partes[2]
     try:
@@ -188,7 +200,7 @@ def preparar(
     return Orden(
         "", "", "", "", "",
         codigo=2,
-        motivo="token ausente, incorrecto o caducado; vuelve a /publicar s02",
+        motivo=f"token ausente, incorrecto o caducado; vuelve a /publicar {curso}",
     )
 
 
@@ -299,16 +311,16 @@ def reenviar_a_sesion(
         return {"status": "error", "code": 2, "message": "session_id inválido"}
     # Barrera: sólo se reenvían los dos comandos canónicos, nunca texto libre.
     if not (
-        re.fullmatch(r"/publicar s02", texto)
-        or re.fullmatch(r"/confirmar s02 [0-9a-f]{16}", texto)
-        or re.fullmatch(r"/ocultar s02", texto)
+        re.fullmatch(rf"/publicar {_CURSOS_REGEX}", texto)
+        or re.fullmatch(rf"/confirmar {_CURSOS_REGEX} [0-9a-f]{{16}}", texto)
+        or re.fullmatch(rf"/ocultar {_CURSOS_REGEX}", texto)
     ):
         return {
             "status": "error",
             "code": 2,
             "message": (
-                "solo se reenvían /publicar s02, /confirmar s02 <token> "
-                "o /ocultar s02"
+                f"solo se reenvían /publicar {CURSOS_ADMITIDOS}, "
+                f"/confirmar <curso> <token> o /ocultar {CURSOS_ADMITIDOS}"
             ),
         }
     payload = {

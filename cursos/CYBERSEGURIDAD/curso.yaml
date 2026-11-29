@@ -1142,6 +1142,198 @@ semanas:
   - OWASP ASVS
   - Cadena de custodia
   - Código de ética
+  teoria:
+    introduccion: >-
+      Esta guía es material de estudio para la semana 03: explica qué obligaciones
+      nacen antes de ejecutar cualquier técnica y cómo se convierten en una
+      autorización escrita, unas reglas de enfrentamiento y una cadena de custodia.
+      No es un examen ni sustituye a la práctica: los comandos son ejemplos para
+      entender el mecanismo y la evidencia de la semana se produce en el
+      repositorio del grupo, con las evaluaciones teóricas ya publicadas aparte.
+    temas:
+    - titulo: Tipificación de conductas y responsabilidad antes de auditar
+      explicacion: >-
+        La Ley Especial contra los Delitos Informáticos describe conductas como el
+        acceso no autorizado, la interceptación de comunicaciones, la alteración
+        de datos y el daño a sistemas. Para el curso importan dos consecuencias:
+        que esas figuras existen aunque no haya ánimo de lucro, y que la
+        autorización previa del dueño del sistema cambia por completo el marco.
+        Un estudiante puede responder en tres ámbitos distintos por el mismo hecho:
+        penal, civil y administrativo. Esta guía describe el marco general y no
+        sustituye a un abogado: el caso de la práctica es ficticio y el objetivo
+        es reconocer qué conducta encaja en cada tipo antes de actuar.
+      puntos:
+      - "La autorización se obtiene antes de la primera conexión, no después de encontrar el hallazgo."
+      - "Acceso no autorizado, interceptación y daño son figuras distintas con consecuencias distintas."
+      - "Un objetivo propio o del laboratorio no habilita a probar sistemas de terceros."
+      - "Tipificar es describir la conducta con precisión, no etiquetar a las personas."
+      comandos: |
+        sha256sum carta_autorizacion.pdf
+        stat -c '%n %y %s' carta_autorizacion.pdf
+        python3 - <<'PY'
+        import hashlib
+        ruta = 'carta_autorizacion.pdf'
+        print(hashlib.sha256(open(ruta, 'rb').read()).hexdigest())
+        PY
+      errores:
+      - "Dar por buena una autorización verbal porque el laboratorio es local."
+      - "Copiar un tipo penal sin identificar la conducta concreta del caso."
+      - "Extender la autorización a otra máquina sin volver a pedirla por escrito."
+      - "Mezclar hechos comprobados con hipótesis en el análisis del caso."
+    - titulo: Autorización escrita, alcance y ventana de pruebas
+      explicacion: >-
+        La autorización es el documento que convierte una intención en un permiso
+        verificable. Debe nombrar a quien autoriza y a quien ejecuta, los activos
+        incluidos y los excluidos, la ventana de fechas y horas, los datos que se
+        pueden consultar y el destino de los informes. Un alcance vago es un
+        alcance peligroso: si no aparece por escrito, no está permitido. La
+        ventana importa tanto como la lista de activos, porque una prueba fuera
+        de ese intervalo ya no está cubierta. El hash del documento sella la
+        versión aprobada: si se cambia una línea después, el hash cambia y hace
+        falta una autorización nueva.
+      puntos:
+      - "Incluidos y excluidos se enumeran por nombre, dirección o identificador, nunca por categoría genérica."
+      - "La ventana define días, horas y zona horaria; sin zona horaria hay ambigüedad."
+      - "El hash se calcula sobre la versión firmada y se guarda con su fecha."
+      - "Toda excepción durante la ejecución vuelve al documento, no se decide en el chat."
+      comandos: |
+        date -u +%Y-%m-%dT%H:%M:%SZ
+        find activos -maxdepth 2 -type f -name '*.txt' | sort
+        sha256sum alcance.txt carta_autorizacion.pdf
+      errores:
+      - "Escribir incluidos, excluidos y fechas en prosa separada sin una lista verificable."
+      - "Dejar la ventana abierta hasta nuevo aviso."
+      - "Firmar una versión y ejecutar sobre otra sin recalcular el hash."
+      - "Incluir datos personales reales en el anexo cuando basta un identificador anonimizado."
+    - titulo: Reglas de enfrentamiento y criterios de parada
+      explicacion: >-
+        Las reglas de enfrentamiento traducen el alcance a decisiones operativas:
+        qué se puede ejecutar, con qué intensidad, a qué tasa y qué hacer cuando
+        aparece un hallazgo crítico o un dato personal. No son una lista de buenas
+        intenciones: cada regla lleva una condición observable y una acción
+        concreta. La tasa evita caer un servicio; la parada evita seguir cuando el
+        impacto ya supera lo autorizado; el escalado fija quién decide y en cuánto
+        tiempo. Una regla que no se puede comprobar en una salida no es una regla,
+        es una opinión.
+      puntos:
+      - "Cada límite lleva su verificación: número de peticiones, intervalo o tipo de dato."
+      - "Un hallazgo crítico se detiene, se registra y se escala antes de continuar."
+      - "Los datos personales que aparecen por sorpresa se anonimizan o se excluyen de la evidencia."
+      - "La vuelta atrás se planifica antes de empezar, no cuando ya hay un problema."
+      comandos: |
+        python3 - <<'PY'
+        umbral = 5
+        peticiones_por_segundo = 7
+        if peticiones_por_segundo >= umbral:
+            print('PARAR: tasa por encima del limite autorizado')
+        else:
+            print('continuar: dentro del limite')
+        PY
+      errores:
+      - 'Escribir "no exceder el servicio" sin fijar una tasa medible.'
+      - "Seguir ejecutando después del hallazgo crítico para completar la lista de pruebas."
+      - "Escalar sin plazo ni responsable, dejando la decisión pendiente."
+      - "Olvidar registrar la hora exacta en que se aplicó la parada."
+    - titulo: ISO IEC 27001, NIST CSF 2.0, ENS y GDPR como marcos de referencia
+      explicacion: >-
+        Los marcos no sustituyen a la ley ni a la autorización: ordenan controles
+        y riesgo. ISO IEC 27001 describe un sistema de gestión de seguridad con
+        contexto, liderazgo, evaluación de riesgos y mejora continua. NIST CSF 2.0
+        organiza las capacidades en Gobernar, Identificar, Proteger, Detectar,
+        Responder y Recuperar. El ENS aplica al sector público español y el GDPR
+        al tratamiento de datos personales. En la práctica se usan como vocabulario
+        para justificar por qué se pide una autorización, por qué se limita el
+        alcance y por qué se anonimiza la evidencia. Mapear un control a un marco
+        no significa cumplirlo ni estar certificado.
+      puntos:
+      - "Gobernar decide reglas y responsables; Identificar inventaría activos y riesgo."
+      - "Proteger, Detectar, Responder y Recuperar son capacidades, no una secuencia de compras."
+      - "ENS y GDPR pueden exigir más que el laboratorio, pero no autorizan por sí solos una prueba."
+      - "Un marco es referencia para argumentar, no un escudo frente a una conducta tipificada."
+      comandos: |
+        grep -nE 'Gobernar|Identificar|Proteger|Detectar|Responder|Recuperar' mapa_controles.txt
+        grep -n 'A.8' controles_iso.txt
+        grep -n 'datos personales' politica_privacidad.txt
+      errores:
+      - "Afirmar que el curso cumple una norma sin una evaluación de riesgos detrás."
+      - "Confundir NIST CSF con una certificación."
+      - "Aplicar GDPR solo al informe final y no a la evidencia intermedia."
+      - "Inventar un control propio y presentarlo como requisito del marco."
+    - titulo: OWASP ASVS y WSTG como estándares de verificación
+      explicacion: >-
+        ASVS es un estándar de verificación de requisitos de seguridad de
+        aplicaciones: organiza controles por niveles y áreas, y sirve para decir
+        qué se comprobó y con qué profundidad. WSTG es una guía de pruebas
+        ordenada por categorías, con objetivos y métodos. La diferencia con una
+        explotación es el propósito: verificar una propiedad no es demostrar que
+        el sistema es inquebrantable. En la semana 03 estos estándares entran como
+        lista de verificación técnica dentro del alcance autorizado: cada prueba
+        que se planee debe aparecer en la carta y cada resultado debe dejar una
+        salida reproducible. Una casilla marcada sin evidencia no cuenta.
+      puntos:
+      - "ASVS responde qué requisito se verifica; WSTG responde cómo se prueba."
+      - "El nivel elegido se justifica por el riesgo del activo, no por comodidad."
+      - "Toda prueba del estándar que se ejecute debe estar dentro de la ventana y del alcance."
+      - "El resultado se guarda con comando, salida y hash, igual que el resto de la evidencia."
+      comandos: |
+        grep -nE 'V[0-9]+\.[0-9]+' asvs.md | head -20
+        grep -nE 'WSTG-' wstg.md | head -20
+      errores:
+      - "Usar la guía como guion de ataque sobre un objetivo no autorizado."
+      - "Marcar un requisito como verificado sin guardar la salida que lo respalda."
+      - "Ejecutar todas las pruebas de la guía porque sí, sin relación con el caso."
+      - "Presentar una verificación parcial como auditoría completa."
+    - titulo: Cadena de custodia, integridad de la evidencia y código de ética
+      explicacion: >-
+        La evidencia solo sirve si se puede recomponer su historia: quién la
+        obtuvo, cuándo, con qué comando, desde qué activo y qué pasó con ella
+        después. La cadena de custodia es ese registro y el hash es su sello:
+        cualquier cambio en el archivo cambia el valor y obliga a explicar por
+        qué. Anonimizar no es borrar pruebas, es sustituir datos personales por
+        identificadores sin perder la relación con la salida original. El código
+        de ética cierra el círculo: usar una técnica del curso fuera del
+        laboratorio o sin autorización rompe la confianza del curso y puede
+        tener consecuencias académicas y legales.
+      puntos:
+      - "Cada pieza lleva hash, fecha, origen y responsable de su custodia."
+      - "El hash se calcula sobre el archivo original antes de anonimizar copias."
+      - "La cadena es continua: un hueco en el registro convierte la pieza en dudosa."
+      - "El código de ética se firma de forma individual, aunque el informe sea del grupo."
+      comandos: |
+        sha256sum evidencia/*.txt > hashes.txt
+        stat -c '%n %y %s' evidencia/*
+        cat hashes.txt
+      errores:
+      - "Rehacer una salida a mano para que se vea más clara y conservar el hash antiguo."
+      - "Compartir capturas con nombres, correos o tokens visibles."
+      - "Guardar la evidencia solo en el informe sin el archivo que la produjo."
+      - "Firmar el código de ética en nombre del grupo en vez de hacerlo cada estudiante."
+    tabla:
+      titulo: Mapa rápido de la semana
+      columnas:
+      - Concepto
+      - Qué responde
+      - Qué no cubre
+      - Uso en la práctica
+      anchos: [2.3, 3.1, 4.3, 4.3]
+      filas:
+      - ["Autorización escrita", "Permite actuar sobre activos definidos", "No habilita objetivos de terceros", "Carta de autorización del laboratorio"]
+      - ["Reglas de enfrentamiento", "Limita cómo, cuándo y a qué tasa", "No sustituye al criterio humano", "Parada ante hallazgo crítico"]
+      - ["ISO IEC 27001 y NIST CSF", "Ordena riesgo, controles y capacidades", "No certifica al grupo", "Marco para justificar decisiones"]
+      - ["OWASP ASVS y WSTG", "Verificación técnica sistemática", "No prueba por sí sola la seguridad", "Lista de pruebas dentro del alcance"]
+      - ["Cadena de custodia", "Integridad y trazabilidad de la evidencia", "No garantiza admisibilidad legal", "Hashes y registro de la entrega"]
+    checklist:
+    - "Puedo explicar qué conducta del caso encaja en cada tipo penal sin etiquetar a las personas."
+    - "Mi alcance enumera incluidos, excluidos, ventana y zona horaria de forma verificable."
+    - "Cada regla de enfrentamiento tiene una condición observable y una acción concreta."
+    - "Sé distinguir un marco de referencia de una certificación o de una autorización."
+    - "Relaciono una prueba de ASVS o WSTG con su salida y con el alcance firmado."
+    - "Reconstruyo la historia de cada pieza de evidencia y sé por qué se anonimiza."
+    cierre: >-
+      La práctica de esta semana pide demostrar que se puede actuar con límites:
+      autorización, reglas de enfrentamiento, marcos de referencia y custodia de
+      la evidencia. Esta guía da el vocabulario; el repositorio del grupo da la
+      carta firmada, su hash y el registro de lo que ocurrió.
   practica:
     titulo: Carta de autorización y análisis de caso
     escenario: 'Cada grupo redacta la autorización de la auditoría de su objetivo del laboratorio y analiza un incidente ficticio, identificando qué normas se violaron y qué evidencia sería admisible.

@@ -1,10 +1,10 @@
 name: Publicar cuestionario desde Telegram (modo directo)
 description: >-
   SOP para que el usuario dé desde Telegram la orden de publicar u ocultar los
-  cuestionarios SEMANA_02 de Ciberseguridad sin depender de que OpenCode esté
-  abierto, con comando fijo. Publicar exige doble confirmación; ocultar es un
-  interruptor de emergencia de un solo paso que no sube contenido.
-version: 3.2.0
+  cuestionarios SEMANA_02 y SEMANA_03 de Ciberseguridad sin depender de que
+  OpenCode esté abierto, con comando fijo. Publicar exige doble confirmación;
+  ocultar es un interruptor de emergencia de un solo paso que no sube contenido.
+version: 3.3.0
 
 goal: >-
   Que el servicio `telegram_gateway.service` valide un comando fijo y ejecute
@@ -26,6 +26,9 @@ history: >-
   no tiene bus de sesión, así que `/confirmar` devolvía HTTP 401 de GraphQL.
   La solución fue configurar `gh` con `--insecure-storage` (token en
   `~/.config/gh/hosts.yml`, modo 0600). No cambió el publicador ni la barrera.
+  v3.3.0 (2026-11-29) añade `s03` al vocabulario cerrado, con su propio repo de
+  Pages. El curso ya entra en el mensaje HMAC `chat|curso|nonce`, así que un token
+  de `s02` nunca confirma `s03`.
 
 security:
   chat_ids: [8671067338]   # procede de telegram_gateway.yaml (fuente única)
@@ -59,18 +62,22 @@ execution_mode:
     publicaciones simultáneas nunca deben pelearse por el mismo repo.
 
 commands:
-  - name: /publicar s02
+  - name: "/publicar <curso>"
+    cursos: [s02, s03]
     effect: >-
       El bot valida el comando, calcula el token y ejecuta el DRY-RUN del
       publicador. Responde a Telegram con los archivos `*_alumno.html` y el
       token de confirmación. No hace push ni cambia visibilidad.
     delegate: execution/telegram_publicar.py -> despachar() -> ejecutar_orden()
-  - name: "/confirmar s02 <token>"
+  - name: "/confirmar <curso> <token>"
+    cursos: [s02, s03]
     effect: >-
       El bot valida el token contra la ventana de 900 s y ejecuta push +
-      visibilidad `public`. Responde con repo, visibilidad y URL.
+      visibilidad `public`. Responde con repo, visibilidad y URL. El token está
+      ligado al curso: uno de `s02` no sirve para `s03`.
     delegate: execution/telegram_publicar.py -> despachar() -> ejecutar_orden()
-  - name: /ocultar s02
+  - name: "/ocultar <curso>"
+    cursos: [s02, s03]
     effect: >-
       El bot valida el chat y el vocabulario y ejecuta el publicador con
       `--visibilidad private` SIN `--push`: la URL pasa a 404, el contenido
@@ -85,12 +92,16 @@ allowed_courses:
     web_dir: cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_02
     repo: cero97-ctrl/cuestionarios-ciberseguridad-s02
     label: Ciberseguridad SEMANA_02 (4 roles)
+  s03:
+    web_dir: cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_03
+    repo: cero97-ctrl/cuestionarios-ciberseguridad-s03
+    label: Ciberseguridad SEMANA_03 (4 roles)
 
 steps:
   - step: 1
     action: >-
-      El usuario escribe `/publicar s02`, `/confirmar s02 <token>` o
-      `/ocultar s02`. El gateway verifica el chat_id contra
+      El usuario escribe `/publicar <curso>`, `/confirmar <curso> <token>` o
+      `/ocultar <curso>`, con curso en `s02` o `s03`. El gateway verifica el chat_id contra
       `directives/telegram_gateway.yaml`.
     layer: orchestration (flujo_telegram.py)
   - step: 2
@@ -117,9 +128,9 @@ steps:
     layer: execution + orchestration
 
 expected_outputs:
-  - Mensaje de Telegram con el dry-run (4 archivos de alumno) y el token de 16 hex.
+  - Mensaje de Telegram con el dry-run (4 archivos de alumno por curso) y el token de 16 hex.
   - Mensaje de Telegram con repo, visibilidad y URL tras `/confirmar`.
-  - Mensaje de Telegram con repo y `visibilidad: private` tras `/ocultar s02`.
+  - Mensaje de Telegram con repo y `visibilidad: private` tras `/ocultar <curso>`.
   - Publicación con la barrera anti-fuga intacta (solo `*_alumno.html`).
   - Trazabilidad en el log del servicio systemd y en la bitácora de sesión.
 
@@ -131,11 +142,11 @@ edge_cases:
       rechazar con código 2. No se interpreta texto libre: eso metería decisión
       en el orquestador y violaría el guardrail determinista del proyecto.
   - id: token_caducado_o_equivocado
-    protocol: rechazar con código 2 y pedir un nuevo `/publicar s02`.
+    protocol: rechazar con código 2 y pedir un nuevo `/publicar <curso>`.
   - id: curso_desconocido_o_ruta_inyectada
     protocol: >-
-      el vocabulario es cerrado (sólo `s02`); nunca se acepta una ruta ni un
-      nombre de repo desde Telegram. Cualquier argumento extra se rechaza.
+      el vocabulario es cerrado (sólo `s02` y `s03`); nunca se acepta una ruta
+      ni un nombre de repo desde Telegram. Cualquier argumento extra se rechaza.
   - id: publicador_lento_o_caido
     protocol: >-
       `ejecutar_orden()` tiene timeout de 900 s y reporta código 4 sin publicar.
@@ -150,13 +161,13 @@ edge_cases:
       push ya confirmado sin una orden nueva del usuario.
   - id: ocultar_sin_confirmacion
     protocol: >-
-      es intencional: `/ocultar s02` no pide token. Sólo cambia visibilidad,
-      nunca sube ni borra contenido, y es reversible con `/publicar s02` +
-      `/confirmar s02 <token>`. Cualquier argumento adicional se rechaza con
+      es intencional: `/ocultar <curso>` no pide token. Sólo cambia visibilidad,
+      nunca sube ni borra contenido, y es reversible con `/publicar <curso>` +
+      `/confirmar <curso> <token>`. Cualquier argumento adicional se rechaza con
       código 2 antes de ejecutar.
   - id: gh_auth_tras_arranque_en_frio
     protocol: >-
-      si `/confirmar s02 <token>` responde `HTTP 401: Requires authentication
+      si `/confirmar <curso> <token>` responde `HTTP 401: Requires authentication
       (https://api.github.com/graphql)`, NO reintentar ni cambiar el token:
       verificar primero que el repo siga oculto. Es el token de `gh` en el
       keyring de la sesión gráfica, inalcanzable para el servicio systemd.
@@ -164,19 +175,19 @@ edge_cases:
       `(keyring)`, reconfigurar con
       `gh auth login --hostname github.com --git-protocol ssh --with-token
       --insecure-storage` (archivo `~/.config/gh/hosts.yml`, modo 0600) y
-      repetir `/publicar s02` + `/confirmar s02 <token>`. El `GITHUB_TOKEN` de
+      repetir `/publicar <curso>` + `/confirmar <curso> <token>`. El `GITHUB_TOKEN` de
       `.env` está caducado y `execution/publicar_github.py::entorno_git()` lo
       retira deliberadamente: nunca usarlo como respaldo.
   - id: pages_json_vacio
     protocol: >-
-      si `/confirmar s02 <token>` responde `Falló la publicación: unexpected end
+      si `/confirmar <curso> <token>` responde `Falló la publicación: unexpected end
       of JSON input`, es el cuerpo vacío de `gh api -X POST repos/<repo>/pages`
       (gh decodea con `encoding/json`, mensaje de Go), no la barrera anti-fuga.
       El repo puede quedar público con `has_pages: false` y contenido ya subido:
       verificar `gh api repos/<repo> --jq '{private,has_pages}'` y el árbol
       remoto antes de decidir. La capa 3 ya reintenta ese paso hasta 3 veces; si
-      aun así falla, repetir `/publicar s02` + `/confirmar s02 <token>` con un
-      token fresco. Verificado 2026-11-29: reintento del comando canónico →
+      aun así falla, repetir `/publicar <curso>` + `/confirmar <curso> <token>`
+      con un token fresco. Verificado 2026-11-29: reintento del comando canónico →
       `code: 0`, `pages_visible: true`, cuatro URLs en 200 y cero marcas de
       clave. NO aplicar este protocolo al `HTTP 401 ... graphql`: ese es de
       autenticación y se arregla con `gh auth login --insecure-storage`.

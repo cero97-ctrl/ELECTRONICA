@@ -43,6 +43,46 @@ def test_publicar_solo_prepara():
     assert len(orden.token) == 16
 
 
+def test_publicar_s03_prepara_y_apunta_a_su_propio_repo():
+    """s03 es un curso más del vocabulario cerrado, con su repo de Pages."""
+    orden = T.preparar(8671067338, "/publicar s03", CONFIG, SECRETO, AHORA)
+    assert orden.codigo == 0
+    assert orden.accion == "preparar"
+    assert orden.curso == "s03"
+    assert orden.web_dir.endswith("SEMANA_03")
+    assert orden.repo == "cero97-ctrl/cuestionarios-ciberseguridad-s03"
+    assert len(orden.token) == 16
+    assert "--dry-run" in T.comando_publicar(orden)
+    assert "--push" not in T.comando_publicar(orden)
+
+
+def test_token_de_s03_no_confirma_s02():
+    """El curso entra en el HMAC: un token nunca cruza de semana."""
+    de_s03 = T.preparar(8671067338, "/publicar s03", CONFIG, SECRETO, AHORA)
+    de_s02 = T.preparar(8671067338, "/publicar s02", CONFIG, SECRETO, AHORA)
+    assert de_s03.token != de_s02.token
+
+    cruzada = T.preparar(
+        8671067338, f"/confirmar s02 {de_s03.token}", CONFIG, SECRETO, AHORA
+    )
+    assert cruzada.codigo == 2
+    assert cruzada.accion == ""
+    correcta = T.preparar(
+        8671067338, f"/confirmar s03 {de_s03.token}", CONFIG, SECRETO, AHORA
+    )
+    assert correcta.codigo == 0
+    assert correcta.repo.endswith("-s03")
+
+
+def test_ocultar_s03_nunca_hace_push():
+    orden = T.preparar(8671067338, "/ocultar s03", CONFIG, SECRETO, AHORA)
+    assert orden.codigo == 0
+    assert orden.curso == "s03"
+    argv = T.comando_publicar(orden)
+    assert "--visibilidad" in argv and "private" in argv
+    assert "--push" not in argv and "--dry-run" not in argv
+
+
 def test_argv_no_es_shell_y_solo_pide_dry_run():
     orden = T.preparar(8671067338, "/publicar s02", CONFIG, SECRETO, AHORA)
     argv = T.comando_publicar(orden)
@@ -158,10 +198,28 @@ def test_texto_libre_se_rechaza():
 
 
 def test_curso_desconocido_y_ruta_inyectada_se_rechazan():
-    for texto in ("/publicar s01", "/publicar ../secreto", "/publicar /etc/passwd"):
+    for texto in (
+        "/publicar s01",
+        "/publicar s04",
+        "/publicar ../secreto",
+        "/publicar /etc/passwd",
+    ):
         orden = T.preparar(8671067338, texto, CONFIG, SECRETO, AHORA)
         assert orden.codigo == 2, texto
         assert "no permitido" in orden.motivo
+
+
+def test_directiva_y_codigo_comparten_vocabulario():
+    """La capa 1 y la capa 3 no pueden divergir en cursos, rutas ni repos."""
+    import yaml
+
+    ruta = T.RAIZ / "directives" / "telegram_publicar_cuestionario.yaml"
+    directiva = yaml.safe_load(ruta.read_text(encoding="utf-8"))
+    permitidos = directiva["allowed_courses"]
+    assert set(permitidos) == set(T.CURSOS)
+    for curso, datos in permitidos.items():
+        assert T.CURSOS[curso]["web_dir"] == datos["web_dir"]
+        assert T.CURSOS[curso]["repo"] == datos["repo"]
 
 
 def test_resumen_no_filtra_rutas_privadas_ni_clave():
@@ -241,6 +299,23 @@ def test_puente_reenvia_comando_fijo_con_idempotencia():
     assert capturado["payload"]["text"] == "/publicar s02"
     assert capturado["payload"]["id"] == "msg_telegram_98765"
     assert capturado["payload"]["delivery"] == "queue"
+
+
+def test_puente_reenvia_s03_tambien():
+    """El puente legado usa el mismo vocabulario que el modo directo."""
+    capturado = {}
+
+    def falso(session_id, payload):
+        capturado.update(payload=payload)
+        return {"code": 0, "status": "ok"}
+
+    assert T.reenviar_a_sesion(
+        "/publicar s03", "ses_ABC123", "1", enviar=falso
+    )["code"] == 0
+    assert capturado["payload"]["text"] == "/publicar s03"
+    assert T.reenviar_a_sesion(
+        "/publicar s04", "ses_ABC123", "1", enviar=falso
+    )["code"] == 2
 
 
 def test_puente_rechaza_texto_libre_y_sesion_invalida():

@@ -119,6 +119,15 @@ def main() -> None:
         comprobar("items recuperados", recuperados == [1, 2], str(recuperados))
         comprobar("respuestas espejo", solucionario.count("**Justificación:**") == 2)
 
+    # El divisor canónico deja `## Question N` en la fuente limpia; el
+    # insertador debe aceptarlo y normalizarlo a `## Pregunta N`.
+    mixto = "## Question 1\n\n- A. x.\n\n## Pregunta 2\n\n- A. y.\n"
+    comprobar("cabeceras ES y EN", A.numeros_de(mixto) == [1, 2])
+    normalizado = A.insertar(mixto, [1, 2], A.INSTRUCCION)
+    comprobar("normaliza a Pregunta", normalizado.count("## Pregunta ") == 2)
+    comprobar("sin cabeceras Question", "## Question " not in normalizado)
+    comprobar("justificación en ambas", normalizado.count("**Justificación:**") == 2)
+
     try:
         A.numeros_de("## Pregunta 1\n\n- A. x.\n\n## Pregunta 3\n\n- A. y.\n")
     except A.JustificacionError:

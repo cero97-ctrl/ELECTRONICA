@@ -40,9 +40,9 @@ def process_message(message, config, idempotencia=""):
             "`/ping` - Prueba de conectividad\n"
             "`/diagnostico` - Ejecuta el servidor de diagnóstico\n"
             "`/latex <código>` - Compila código LaTeX\n"
-            "`/publicar s02` - Prepara los cuestionarios (dry-run)\n"
-            "`/confirmar s02 <token>` - Publica tras revisar el dry-run\n"
-            "`/ocultar s02` - Deja la página en 404 sin borrar contenido\n"
+            "`/publicar s02|s03` - Prepara los cuestionarios (dry-run)\n"
+            "`/confirmar s02|s03 <token>` - Publica tras revisar el dry-run\n"
+            "`/ocultar s02|s03` - Deja la página en 404 sin borrar contenido\n"
             "*(Otros comandos en desarrollo)*"
         )
         send_message(chat_id, help_text)

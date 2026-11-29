@@ -32,7 +32,10 @@ INSTRUCCION = (
     "Explica con tus propias palabras por qué elegiste esa opción, apoyándote "
     "en el enunciado y en los conceptos señalados en el repositorio del curso."
 )
-PREGUNTA = re.compile(r"(?m)^## Pregunta (\d+)\s*$")
+# El divisor canónico emite `## Question N` en la fuente limpia y
+# `## Pregunta N` en el solucionario; `md_a_html.py` ya acepta ambas formas.
+# Este insertador debe hacerlo también y normalizar a `## Pregunta N`.
+PREGUNTA = re.compile(r"(?m)^##\s+(?:Question|Pregunta)\s+(\d+)\s*$", re.IGNORECASE)
 OPCION = re.compile(r"^- [A-Z]\.\s")
 FRONT = re.compile(r"\A---\n(.*?)\n---\s*(?:\n|\Z)", re.DOTALL)
 CLAVE_FRONT = re.compile(r"^(justificacion_items|grupos):")

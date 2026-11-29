@@ -26,7 +26,8 @@ python3 flujo_guia_teorica.py --curso cursos/CYBERSEGURIDAD/curso.yaml --semana 
 ```
 
 El material listo para repartir a los estudiantes de la semana 02 está en
-`docs/PAQUETE_SEMANA_02/`.
+`docs/PAQUETE_SEMANA_02/`. El de la semana 03 está en
+`docs/PAQUETE_SEMANA_03/`; su aviso `00_` es un borrador pendiente de aprobación.
 
 Editar a mano un `.tex` generado se pierde en la siguiente ejecución: el
 cambio va al YAML.
