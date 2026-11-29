@@ -69,6 +69,13 @@ un arranque en frío, y su resolución sin tocar la barrera anti-fuga.
     HTML publicados → 0 en todos.
 - Documentación: `directives/telegram_publicar_cuestionario.yaml` pasó de
   v3.1.0 a v3.2.0 con el nuevo edge case `gh_auth_tras_arranque_en_frio`.
+- **Prueba real del usuario tras el fix** (desde el celular, fuera de OpenCode y
+  tras arranque en frío): `/ping` → `/publicar s02` → `/confirmar s02 <token>`
+  → publicado; después `/ocultar s02` → oculto. El usuario reportó «prueba
+  exitosa». Verificación remota al cierre: `private: true`,
+  `has_pages: false`, HTTP **404**, raíz con `.nojekyll`, `index.html` y los
+  cuatro `*_alumno.html` con los mismos SHA; `raw.githubusercontent.com`
+  responde 404 por repo privado, coherente con el estado pedido.
 
 ## Pendientes
 - Si se vuelve a ejecutar `gh auth login` SIN `--insecure-storage`, el token
@@ -77,7 +84,8 @@ un arranque en frío, y su resolución sin tocar la barrera anti-fuga.
 - La migración a otra PC debe replicar `~/.config/gh/hosts.yml` además de
   `.env` (ya está en la checklist de migración de AGENTS.md la copia de
   `~/.config/opencode/`; conviene añadir `hosts.yml` cuando se migre de verdad).
-- No se volvió a ocultar el sitio: quedó público porque esa era la orden que
-  el usuario había enviado. Ocultar de nuevo sólo si lo pide explícitamente.
+- Sitio oculto a petición del usuario al cierre de la prueba (`private`, Pages
+  `false`, HTTP 404). El contenido publicado sigue intacto: `/ocultar` no hace
+  push ni borra archivos.
 - Los untracked ajenos de `cursos/LABORATORIO_I_FISICA/practicas/web/` siguen
   intactos y no se incluyeron en la confirmación.
