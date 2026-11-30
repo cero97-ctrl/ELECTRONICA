@@ -68,6 +68,17 @@ No califica, no publica y no decide autoría.
   en Markdown y JSON.
 - `python3 execution/estado_sesion.py check` y `python3 execution/bitacoras.py check`
   dieron `veredicto_global: ok`.
+- Commit+push ejecutado tras la autorización del usuario: `9db6490` en
+  `origin/master` (13 ficheros: 3 capas del detector, 2 tests, diagrama,
+  cambios de `comparar_justificaciones` y las 3 bitácoras anonimizadas). El
+  material de Laboratorio I (`cursos/LABORATORIO_I_FISICA/practicas/web/`,
+  `publicar_lab1_practicas_web.sh`) quedó fuera del staging por instrucción.
+- Tablas privadas subidas al repo privado `cero97-ctrl/cuestionarios-resultados`
+  para visualizarlas renderizadas en GitHub: `revision_docente/README.md`,
+  `revision_docente/SEMANA_02/comparativa_justificaciones.md` y
+  `revision_docente/SEMANA_02/detectar_copias_informes_grupos.md`, verificadas
+  byte a byte (SHA-256) contra las copias locales. La carpeta `resultados/`,
+  que escribe el Worker, no se toca; el repo sigue `PRIVATE`.
 
 ## Pendientes
 - El profesor debe revisar a mano las dos filas `indeterminada` y escribir el
