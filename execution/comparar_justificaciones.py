@@ -51,16 +51,102 @@ EXIT_RED = 4
 EXIT_INVALIDOS = 5
 
 PREGUNTA_RE = re.compile(r"(?m)^## Pregunta (\d+)\s*$")
-RESPUESTA_RE = re.compile(r"(?m)^\*\*Respuesta:\*\*\s*(.*)$")
-EXPLICACION_RE = re.compile(r"^\*\*Explicación:\*\*\s*$")
+RESPUESTA_RE = re.compile(r"(?m)^\*\*(?:Respuesta|Answer):\*\*\s*(.*)$")
+EXPLICACION_RE = re.compile(r"^\*\*(?:Explicación|Explanation):\*\*\s*$")
 OPCION_EXP_RE = re.compile(r"^-\s*([A-E])\s*([✓✗])\s*(.*)$")
-SEMANA = "SEMANA_02"
+SEMANA_POR_DEFECTO = "SEMANA_02"
 
 
 class ComparacionError(Exception):
     def __init__(self, mensaje: str, code: int = EXIT_DATOS):
         super().__init__(mensaje)
         self.code = code
+
+
+def patron_fuentes(semana: str) -> str:
+    """Patrón de los cuestionarios separados de una semana (`S02` → `S2`)."""
+    coincide = re.fullmatch(r"SEMANA_(\d{2})", semana)
+    if not coincide:
+        raise ComparacionError(
+            f"semana inválida: {semana!r}; use SEMANA_NN", EXIT_DATOS
+        )
+    return f"ROL_*_CUESTIONARIO_S{int(coincide.group(1))}.md"
+
+
+def ruta_referencia(fuente: Path) -> Path:
+    """Original con explicaciones; si no existe, el solucionario canónico.
+
+    S02 conserva el respaldo `_original_con_respuestas.md`. S03 no lo tiene en
+    `fuentes/`: el solucionario `_respuestas.md` es el mismo canónico con
+    marcadores `Answer`/`Explanation` y contiene las mismas razones ✓/✗.
+    """
+    original = fuente.with_name(f"{fuente.stem}_original_con_respuestas.md")
+    return original if original.is_file() else fuente.with_name(
+        f"{fuente.stem}_respuestas.md"
+    )
+
+
+def ruta_mal_dirigidas(fuentes: list[Path], explicita: Path | None = None) -> Path | None:
+    """Convención: `<SEMANA>/revision/mal_dirigidas.json`, junto a la tabla."""
+    if explicita is not None:
+        return explicita
+    if not fuentes:
+        return None
+    return fuentes[0].parent.parent / "revision" / "mal_dirigidas.json"
+
+
+def clave_registro(cuestionario: str, cedula: Any) -> str:
+    """Clave estable `cuestionario:cedula` para la lista de exclusión."""
+    return f"{cuestionario}:{str(cedula or '').strip().upper()}"
+
+
+def leer_mal_dirigidas(ruta: Path | None) -> list[dict]:
+    """Reglas de entregas mal dirigidas: dato explícito, no decisión del script.
+
+    Es un archivo JSON local e ignorado por git (vive junto a la tabla privada).
+    No existe → lista vacía, así que S03 no cambia. Existe y está mal formado →
+    falla ruidosamente con código 3: una lista a medias excluiría alumnos en
+    silencio, que es justo el error que esta barrera evita en el acta.
+    """
+    if ruta is None or not ruta.is_file():
+        return []
+    try:
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        raise ComparacionError(
+            f"mal dirigidas: no se pudo leer {ruta}: {exc}", EXIT_DATOS
+        ) from exc
+    if not isinstance(datos, dict) or not isinstance(datos.get("reglas"), list):
+        raise ComparacionError("mal_dirigidas: falta `reglas` (lista)", EXIT_DATOS)
+    reglas: list[dict] = []
+    vistos: set[str] = set()
+    for entrada in datos["reglas"]:
+        if not isinstance(entrada, dict):
+            raise ComparacionError(
+                "mal_dirigidas: cada regla debe ser un objeto", EXIT_DATOS
+            )
+        cuestionario = str(entrada.get("cuestionario") or "").strip()
+        cedula = str(entrada.get("cedula") or "").strip().upper()
+        motivo = str(entrada.get("motivo") or "").strip()
+        if not cuestionario or not cedula or not motivo:
+            raise ComparacionError(
+                "mal_dirigidas: cuestionario, cedula y motivo son obligatorios",
+                EXIT_DATOS,
+            )
+        clave = clave_registro(cuestionario, cedula)
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        reglas.append(
+            {
+                "cuestionario": cuestionario,
+                "cedula": cedula,
+                "grupo_real": entrada.get("grupo_real"),
+                "rol_real": str(entrada.get("rol_real") or "").strip(),
+                "motivo": motivo,
+            }
+        )
+    return sorted(reglas, key=lambda r: (r["cuestionario"], r["cedula"]))
 
 
 # --------------------------------------------------------------------------- #
@@ -120,8 +206,29 @@ def celda_md(texto: Any) -> str:
     return _plano(texto).replace("|", r"\|")
 
 
+def unicode_a_texto(texto: str) -> str:
+    """Normaliza lo que pdflatex no compone: invisibles y operadores unicode.
+
+    Los estudiantes escriben en Markdown y sus justificaciones llegan con
+    espacios de ancho cero (U+200B) y signos como `≥`. `inputenc utf8` no los
+    conoce: pasarlos crudos al PDF produce `Unicode character ... not set up`.
+    Se normalizan ANTES del escape de `descargar_resultados._tex`, de modo que
+    el Markdown conserva el texto original y solo la tabla PDF se adapta.
+    """
+    for invisible in ("\u200b", "\u200c", "\u200d", "\ufeff", "\u00a0"):
+        texto = texto.replace(invisible, " " if invisible == "\u00a0" else "")
+    for simbolo, equivalente in (
+        ("≥", ">="), ("≤", "<="), ("≠", "!="), ("→", "->"), ("←", "<-"),
+        ("–", "-"), ("—", "-"), ("…", "..."), ("“", '"'), ("”", '"'),
+        ("‘", "'"), ("’", "'"),
+    ):
+        texto = texto.replace(simbolo, equivalente)
+    return texto
+
+
 def celda_tex(texto: Any) -> str:
-    crudo = _plano(texto).replace("✓", "(correcta)").replace("✗", "(descartada)")
+    crudo = unicode_a_texto(_plano(texto))
+    crudo = crudo.replace("✓", "(correcta)").replace("✗", "(descartada)")
     return D._tex(crudo)
 
 
@@ -190,13 +297,48 @@ def armar_filas(cuestionarios: list[dict]) -> list[dict]:
     return filas
 
 
-def markdown_tabla(filas: list[dict], cuestionarios: list[dict]) -> str:
+def markdown_mal_dirigidas(mal: list[dict]) -> list[str]:
+    """Aviso explícito de entregas excluidas por decisión docente."""
+    if not mal:
+        return []
+    lineas = [
+        "## Entregas mal dirigidas (excluidas de la comparación)",
+        "",
+        "> Decisión docente: no se compararon contra la clave del Worker que "
+        "las recibió. Se listan para su reenvío o tratamiento manual.",
+        "",
+        "| Cuestionario usado | Cédula | Grupo real | Rol real | Motivo |",
+        "|---|---|---|---|---|",
+    ]
+    for m in sorted(mal, key=lambda x: (x["cuestionario"], str(x["cedula"]))):
+        lineas.append(
+            "| "
+            + " | ".join(
+                [
+                    celda_md(m["cuestionario"]),
+                    celda_md(m["cedula"]),
+                    str(m.get("grupo_real") or "—"),
+                    celda_md(m.get("rol_real")) or "—",
+                    celda_md(m["motivo"]),
+                ]
+            )
+            + " |"
+        )
+    lineas.append("")
+    return lineas
+
+
+def markdown_tabla(
+    filas: list[dict], cuestionarios: list[dict], mal_dirigidas: list[dict] | None = None
+) -> str:
+    mal = mal_dirigidas or []
     lineas = [
         "# Comparativa de justificaciones — uso docente, privado",
         "",
         "> No califica ni decide: muestra el texto del estudiante frente a la "
         "explicación de referencia. El veredicto lo escribe el profesor.",
         f"> filas: {len(filas)}",
+        f"> mal dirigidas: {len(mal)}",
         "",
     ]
     for cuestionario in sorted(cuestionarios, key=lambda c: c["id"]):
@@ -230,10 +372,43 @@ def markdown_tabla(filas: list[dict], cuestionarios: list[dict]) -> str:
                 + " |"
             )
         lineas.append("")
+    lineas += markdown_mal_dirigidas(mal)
     return "\n".join(lineas).rstrip() + "\n"
 
 
-def latex_tabla(filas: list[dict], cuestionarios: list[dict]) -> str:
+def latex_mal_dirigidas(mal: list[dict]) -> str:
+    if not mal:
+        return ""
+    filas_tex: list[str] = []
+    for m in sorted(mal, key=lambda x: (x["cuestionario"], str(x["cedula"]))):
+        filas_tex.append(
+            " & ".join(
+                [
+                    celda_tex(m["cuestionario"]),
+                    celda_tex(m["cedula"]),
+                    str(m.get("grupo_real") or "--"),
+                    celda_tex(m.get("rol_real")) or "--",
+                    celda_tex(m["motivo"]),
+                ]
+            )
+            + r" \\"
+        )
+    return (
+        r"\section*{Entregas mal dirigidas (excluidas de la comparación)}"
+        "\n"
+        r"\begin{longtable}{@{}p{3.4cm} p{2.3cm} c p{2.0cm} p{6.0cm}@{}}"
+        "\n\\toprule\n"
+        r"\textbf{Cuestionario usado} & \textbf{Cédula} & \textbf{Grupo} "
+        r"& \textbf{Rol real} & \textbf{Motivo} \\"
+        "\n\\midrule\n\\endhead\n"
+        + "\n".join(filas_tex)
+        + "\n\\bottomrule\n\\end{longtable}\n"
+    )
+
+
+def latex_tabla(
+    filas: list[dict], cuestionarios: list[dict], mal_dirigidas: list[dict] | None = None
+) -> str:
     from execution.estilo_infografia import PREAMBULO_INFOGRAFIA
 
     secciones: list[str] = []
@@ -287,13 +462,16 @@ no implica que la explicación sea correcta ni incorrecta.
 
 Filas: """
         + str(total)
-        + r""" (estudiantes $\times$ preguntas exigidas). Fuente: entregas archivadas
-y originales con explicación, ambos privados. Sin nota: la nota definitiva la fija
-el profesor tras leer cada par.
+        + r""" (estudiantes $\times$ preguntas exigidas). Mal dirigidas (excluidas
+por decisión docente): """
+        + str(len(mal_dirigidas or []))
+        + r""". Fuente: entregas archivadas y originales con explicación, ambos
+privados. Sin nota: la nota definitiva la fija el profesor tras leer cada par.
 
 \small\setlength{\tabcolsep}{3pt}
 """
         + "\n".join(secciones)
+        + latex_mal_dirigidas(mal_dirigidas or [])
         + r"""
 \end{document}
 """
@@ -310,12 +488,12 @@ def cargar_cuestionario(fuente: Path) -> dict:
         )
     except (OSError, ValueError) as exc:
         raise ComparacionError(f"fuente inválida {fuente}: {exc}", EXIT_DATOS) from exc
-    original = fuente.with_name(f"{fuente.stem}_original_con_respuestas.md")
+    original = ruta_referencia(fuente)
     try:
         referencias = extraer_referencias(original.read_text(encoding="utf-8"))
     except OSError as exc:
         raise ComparacionError(
-            f"no se pudo leer el original con explicaciones {original}: {exc}", EXIT_IO
+            f"no se pudo leer la referencia con explicaciones {original}: {exc}", EXIT_IO
         ) from exc
     items = sorted(datos["justificacion_items"])
     if not items:
@@ -336,6 +514,7 @@ def cargar_cuestionario(fuente: Path) -> dict:
         "min_justificacion": int(datos["meta"].get("min_justificacion") or 40),
         "items": items,
         "referencias": referencias,
+        "referencia": original.name,
         "registros": [],
         "respuestas_por_archivo": {},
     }
@@ -353,10 +532,23 @@ def _rutas_locales(base: Path, cuestionario: str) -> list[tuple[str, Path]]:
 
 
 def cargar_entregas(
-    cuestionario: dict, *, repo: str, rama: str, token: str | None, local: Path | None
-) -> tuple[list[dict], list[str]]:
-    """Descarga (o lee en local) y valida las entregas de un cuestionario."""
+    cuestionario: dict, *, repo: str, rama: str, token: str | None, local: Path | None,
+    mal_dirigidas: list[dict] | None = None,
+) -> tuple[list[dict], list[str], list[dict]]:
+    """Descarga (o lee en local) y valida las entregas de un cuestionario.
+
+    Las entregas marcadas como mal dirigidas se excluyen ANTES de descargarlas:
+    no se validan contra la clave del Worker que las recibió y se devuelven en
+    una lista aparte, con su motivo. No cuentan como `descartados` (eso es un
+    fallo de forma) ni como `ok` (no se compararon contra la clave correcta).
+    """
     descartados: list[str] = []
+    reglas = {
+        clave_registro(r["cuestionario"], r["cedula"]): r
+        for r in (mal_dirigidas or [])
+        if r["cuestionario"] == cuestionario["id"]
+    }
+    fuera: list[dict] = []
     if local is not None:
         pares = _rutas_locales(local, cuestionario["id"])
     else:
@@ -371,6 +563,21 @@ def cargar_entregas(
         pares = [(ruta, None) for ruta in rutas]
 
     for ruta, archivo_local in pares:
+        coincide = D.RUTA_ARCHIVO.match(ruta)
+        cedula = coincide.group("cedula") if coincide else ""
+        regla = reglas.get(clave_registro(cuestionario["id"], cedula))
+        if regla is not None:
+            fuera.append(
+                {
+                    "cuestionario": cuestionario["id"],
+                    "cedula": cedula,
+                    "archivo": ruta,
+                    "grupo_real": regla.get("grupo_real"),
+                    "rol_real": regla.get("rol_real"),
+                    "motivo": regla["motivo"],
+                }
+            )
+            continue
         try:
             if archivo_local is not None:
                 datos = json.loads(archivo_local.read_text(encoding="utf-8"))
@@ -399,7 +606,7 @@ def cargar_entregas(
     D.marcar_copias(
         cuestionario["registros"], cuestionario["items"]
     )
-    return cuestionario["registros"], descartados
+    return cuestionario["registros"], descartados, fuera
 
 
 def validar_salidas(rutas: list[Path]) -> None:
@@ -417,12 +624,20 @@ def main() -> int:
     parser.add_argument(
         "--fuente", action="append", default=[], help="Markdown del cuestionario (repetible)."
     )
+    parser.add_argument(
+        "--semana", default=SEMANA_POR_DEFECTO,
+        help="Carpeta SEMANA_NN bajo evaluaciones/web/ (default: SEMANA_02).",
+    )
     parser.add_argument("--repo", default=None, help="owner/repo privado de resultados.")
     parser.add_argument("--rama", default="main", help="Rama del repo de resultados.")
     parser.add_argument(
         "--local", default=None, help="Lee JSON desde esta carpeta en vez de la API."
     )
     parser.add_argument("--token-env", default=None, help="Variable del token de lectura.")
+    parser.add_argument(
+        "--mal-dirigidas", default=None,
+        help="JSON con entregas a excluir; por defecto <SEMANA>/revision/mal_dirigidas.json.",
+    )
     parser.add_argument("--salida", default=None, help="Ruta del Markdown resultante.")
     parser.add_argument("--pdf", default=None, help="Ruta del PDF resultante.")
     parser.add_argument("--sin-pdf", action="store_true", help="Sólo Markdown.")
@@ -440,15 +655,22 @@ def main() -> int:
                     print(f"  {clave}: {resultado[clave]}")
             for aviso in resultado.get("descartados", []):
                 print(f"  ! {aviso}")
+            mal = resultado.get("mal_dirigidas") or []
+            if mal:
+                print(f"  ! {len(mal)} entregas mal dirigidas (excluidas; ver tabla)")
         return code
 
     if args.fuente:
         fuentes = [Path(f).resolve() for f in args.fuente]
     else:
-        carpeta = RAIZ / "cursos/CYBERSEGURIDAD/evaluaciones/web" / SEMANA / "fuentes"
-        fuentes = sorted(
-            p for p in carpeta.glob("ROL_*_CUESTIONARIO_S2.md") if p.is_file()
-        )
+        try:
+            patron = patron_fuentes(args.semana)
+        except ComparacionError as exc:
+            return terminar(
+                {"status": "error", "code": exc.code, "message": str(exc)}, exc.code
+            )
+        carpeta = RAIZ / "cursos/CYBERSEGURIDAD/evaluaciones/web" / args.semana / "fuentes"
+        fuentes = sorted(p for p in carpeta.glob(patron) if p.is_file())
     if not fuentes:
         return terminar(
             {"status": "error", "code": EXIT_DATOS, "message": "no hay fuentes"},
@@ -469,7 +691,11 @@ def main() -> int:
                 "check": True,
                 "fuentes": len(fuentes),
                 "cuestionarios": [
-                    {"id": c["id"], "items": c["items"]}
+                    {
+                        "id": c["id"],
+                        "items": c["items"],
+                        "referencia": c["referencia"],
+                    }
                     for c in cuestionarios
                 ],
             },
@@ -516,12 +742,24 @@ def main() -> int:
                 EXIT_RED,
             )
 
+    try:
+        reglas_mal = leer_mal_dirigidas(
+            ruta_mal_dirigidas(
+                fuentes,
+                Path(args.mal_dirigidas).resolve() if args.mal_dirigidas else None,
+            )
+        )
+    except ComparacionError as exc:
+        return terminar({"status": "error", "code": exc.code, "message": str(exc)}, exc.code)
+
     descartados: list[str] = []
+    mal_encontradas: list[dict] = []
     entregas = 0
     for cuestionario in cuestionarios:
         try:
-            registros, fallos = cargar_entregas(
-                cuestionario, repo=repo or "", rama=args.rama, token=token, local=local
+            registros, fallos, fuera = cargar_entregas(
+                cuestionario, repo=repo or "", rama=args.rama, token=token, local=local,
+                mal_dirigidas=reglas_mal,
             )
         except ComparacionError as exc:
             return terminar(
@@ -529,9 +767,10 @@ def main() -> int:
             )
         entregas += len(registros)
         descartados += fallos
+        mal_encontradas += fuera
 
     filas = armar_filas(cuestionarios)
-    markdown = markdown_tabla(filas, cuestionarios)
+    markdown = markdown_tabla(filas, cuestionarios, mal_encontradas)
     try:
         D._escribir(ruta_md, markdown)
     except OSError as exc:
@@ -543,7 +782,9 @@ def main() -> int:
     if not args.sin_pdf:
         trabajo = "comparativa_justificaciones"
         with contextlib.redirect_stdout(sys.stderr):
-            ok, error = D._compilar_pdf(latex_tabla(filas, cuestionarios), ruta_pdf, trabajo)
+            ok, error = D._compilar_pdf(
+                latex_tabla(filas, cuestionarios, mal_encontradas), ruta_pdf, trabajo
+            )
         if not ok:
             return terminar(
                 {
@@ -565,6 +806,7 @@ def main() -> int:
         "entregas": entregas,
         "cuestionarios": [c["id"] for c in cuestionarios],
         "descartados": descartados,
+        "mal_dirigidas": mal_encontradas,
         "md": str(ruta_md),
         "pdf": ruta_pdf_escrita,
     }

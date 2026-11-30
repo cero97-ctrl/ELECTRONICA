@@ -1,0 +1,112 @@
+version: 1
+goal: >-
+  Buscar huellas LITERALES de los informes semanales de los cuatro grupos en las
+  justificaciones del cuestionario S02. El resultado son señales para revisión
+  docente: NO decide autoría, NO califica, NO publica y NO toca actas.
+
+required_inputs:
+  - nombre: corpus
+    descripcion: >-
+      Datos declarados abajo: cuatro repositorios de grupos fijados por SHA al
+      momento del primer envío archivado, con el prefijo de la semana y las
+      exclusiones. La capa 2 los materializa en `.tmp/` antes de bajar nada.
+  - nombre: fuentes
+    descripcion: >-
+      Los cuatro Markdown del cuestionario (con su clave y su original con
+      explicaciones). Por defecto se descubren con el patrón de `semana`.
+  - nombre: entregas
+    descripcion: >-
+      Los JSON archivados por los Workers `_s2`, leídos con las mismas reglas
+      que `comparar_justificaciones.py` (incluidas las entregas mal dirigidas).
+
+corpus:
+  semana: SEMANA_02
+  prefijo: semana_02/
+  fecha_evidencia: "2026-11-30T15:03:16Z"
+  metodo: >-
+    Último commit de cada repo existente en el instante del primer envío `_s2`
+    (15:03:16Z). Se fija por SHA para que el mismo corpus dé siempre los mismos
+    bytes, aunque el repo siga cambiando después.
+  excluir_nombres:
+    - secretos.txt
+    - "*.pem"
+    - "*.key"
+    - "*.p12"
+  umbral_palabras: 15
+  span_fuerte_palabras: 30
+  min_spans_fuertes: 2
+  repos:
+    - grupo: 1
+      repo: ittsluisito/cyberseguridad-grupo-1
+      sha: 30c12b1ada251c774a76b4b2978e6deef9a6bd68
+    - grupo: 2
+      repo: gnnana/cyberseguridad-grupo-2
+      sha: 7768de745dcc5a19162be7b7ee36541fede8f12f
+    - grupo: 3
+      repo: moises-idk/cyberseguridad-grupo-3
+      sha: 2447ebe2cacd01826c5195494d861697b1cf90e0
+    - grupo: 4
+      repo: Cyberseguridad-grupo-4/cyberseguridad-grupo--4-
+      sha: 84ff453630952674ef8cfa20cfd6aa1f5b1dc8cf
+
+exclusiones:
+  - cursos/CYBERSEGURIDAD/**: el aviso S02 SÍ pedía estudiar el material del curso.
+  - Enunciado del cuestionario: lo recibieron los estudiantes.
+  - "**_respuestas.md, **_original_con_respuestas.md, banco_preguntas.yaml": claves del profesor.
+  - secretos.txt, *.pem yafines: nunca se leen ni se imprime su contenido.
+
+steps:
+  - paso: 1
+    accion: "python3 flujo_detectar_copias_informes_grupos.py --check"
+    que_hace: >-
+      La capa 2 valida la directiva, materializa el corpus declarado y comprueba
+      que las fuentes del cuestionario existen. Sin red y sin entregas.
+  - paso: 2
+    accion: "python3 flujo_detectar_copias_informes_grupos.py --json"
+    que_hace: >-
+      La capa 2 baja `semana_02/**` de los cuatro SHA (caché en `.tmp/`), lee las
+      entregas con `comparar_justificaciones.py` y llama a la capa 3.
+  - paso: 3
+    accion: "execution/detectar_copias_informes_grupos.py (funciones puras)"
+    que_hace: >-
+      Normaliza (sin tildes ni mayúsculas), indexa shinglas de 15 palabras,
+      une coincidencias consecutivas en spans maximales y clasifica:
+      `sin huella` / `indeterminada` / `huella literal fuerte`.
+  - paso: 4
+    accion: verificar
+    que_hace: >-
+      La capa 2 comprueba Markdown, JSON, conteos, aviso de límites y que las
+      rutas estén ignoradas por git. Nunca escribe en actas ni publica.
+
+expected_outputs:
+  - cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_02/revision/detectar_copias_informes_grupos.md
+  - cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_02/revision/detectar_copias_informes_grupos.json
+  - .tmp/detectar_copias_informes_grupos/corpus.json
+  - docs/AGENTE_IA/detectar_copias_informes_grupos_flujo.{tex,pdf}
+
+limites_epistemicos:
+  - >-
+    Detecta copia LITERAL, no paráfrasis: `sin huella` NO demuestra que la
+    justificación salió de la mente del estudiante.
+  - >-
+    Vocabulario técnico compartido es esperado; por eso se exigen 15 palabras
+    consecutivas y, para `fuerte`, dos spans o uno de 30 palabras.
+  - >-
+    La columna de veredicto queda en blanco. La nota y la decisión son del
+    profesor; este flujo no las calcula ni las escribe.
+
+edge_cases:
+  - caso: Un repo no tiene `semana_02/` en el SHA fijado
+    protocolo: Se informa y ese repo aporta cero documentos; los demás siguen. Cero documentos en total = código 4.
+  - caso: Archivo binario, sin texto o mayor que el límite
+    protocolo: Se omite antes de indexar; nunca se imprime su contenido.
+  - caso: Nombre excluido (secreto, clave privada)
+    protocolo: Se filtra por nombre antes de descargar; la ruta jamás aparece en la salida.
+  - caso: Justificación vacía o marcada como copiada por el comparador
+    protocolo: Se reporta con su estado y señal `sin texto`; no se indexa.
+  - caso: El repositorio cambia después del SHA fijado
+    protocolo: El SHA declarado gana; `--forzar-sha` NO existe. Cambiar el corpus exige editar la directiva.
+  - caso: La ruta de salida no está ignorada por git
+    protocolo: Código 3 antes de escribir (misma barrera que la tabla comparativa).
+  - caso: gh sin autenticar o repo privado sin acceso
+    protocolo: Código 4 con el repo y la ruta, sin reintentos ciegos; máximo 3 intentos en la capa de red.

@@ -17,15 +17,29 @@ references:
 required_inputs:
   - name: fuentes
     description: |
-      Markdown separado de cada rol (`ROL_*_CUESTIONARIO_S2.md`). Cada uno debe
-      tener su `_respuestas.md` (clave) y su `_original_con_respuestas.md`
-      (`**Respuesta:**` y razones `- A ✓` / `- B ✗`). Por defecto se toman los
-      cuatro de SEMANA_02.
+      Markdown separado de cada rol (`ROL_*_CUESTIONARIO_S<N>.md`, donde N es
+      el número de la semana sin ceros: S02 → S2, S03 → S3). `--semana` elige
+      la carpeta (`SEMANA_02` por defecto) y el patrón se deriva en la capa 3,
+      no se escribe dos veces. Cada fuente necesita su `_respuestas.md` (clave).
+      La referencia de apoyo se lee del `_original_con_respuestas.md` si existe
+      (S02); si no, del `_respuestas.md` canónico (S03), que trae los mismos
+      enunciados y razones con marcadores `Answer`/`Explanation`. Ambos
+      estilos de marcador son aceptados por el extractor.
   - name: entregas
     description: |
       JSON archivados por el Worker en `resultados/<cuestionario_id>/grupo_NN/
       <cedula>.json`. Se leen del repo privado con el token de lectura derivado
       del sufijo del repo, o de una carpeta local con `--local` (sin red).
+  - name: mal_dirigidas (opcional)
+    description: |
+      JSON local junto a la tabla (`<SEMANA>/revision/mal_dirigidas.json`, o la
+      ruta que pase `--mal-dirigidas`). Cada regla lleva `cuestionario`,
+      `cedula`, `motivo` y, opcionalmente, `grupo_real`/`rol_real`. Las entregas
+      que coinciden por `cuestionario:cedula` se excluyen ANTES de descargarlas:
+      no se validan contra la clave del Worker que las recibió ni se cuentan
+      como correctas. No existe → no hay exclusiones. Existe y está mal formado
+      → código 3, nunca una exclusión a medias en silencio. Para deshacer la
+      decisión, borrar el archivo y regenerar.
   - name: --check
     description: Valida fuentes y explicaciones sin leer entregas ni escribir nada.
 
@@ -42,28 +56,40 @@ contract:
     `ok`, `sin texto` o `copiada` (similitud entre alumnos, ya detectada por
     `descargar_resultados.marcar_copias`). Ninguno de esos estados es un juicio
     pedagógico; el veredicto lo escribe el profesor en la columna `V`.
+  mal_dirigidas: |
+    Las entregas excluidas no aparecen en ningún bloque de comparación: se listan
+    en una sección aparte con el Worker usado, el grupo/rol real y el motivo. Ni
+    se cuentan como `descartados` (no es un fallo de forma) ni como `ok` (no se
+    compararon contra la clave correcta). El Markdown declara `> mal dirigidas: N`
+    y el orquestador comprueba que esa cifra coincide con el JSON.
   privacidad: |
     La tabla lleva nombres, cédulas y la clave. `execution/comparar_justificaciones.py`
     rechaza con código 3 cualquier salida no ignorada por git (misma barrera del
     acta). Nunca se sube al repo público ni se pasa al publicador de cuestionarios.
+    El archivo de reglas de exclusión vive bajo la misma barrera: es dato privado.
 
 steps:
   - paso: 1
     script: python3 flujo_comparar_justificaciones.py --check
-    description: Comprueba que las cuatro fuentes y sus explicaciones cuadran.
+    description: Comprueba que las cuatro fuentes y sus explicaciones cuadran (S02).
+  - paso: 1b
+    script: python3 flujo_comparar_justificaciones.py --semana SEMANA_03 --check --json
+    description: La misma comprobación para S03; el JSON informa `referencia` por rol.
   - paso: 2
-    script: python3 flujo_comparar_justificaciones.py --json
-    description: Descarga/lee entregas, valida y escribe Markdown + PDF.
+    script: python3 flujo_comparar_justificaciones.py --semana SEMANA_03 --json
+    description: Descarga/lee entregas, valida y escribe Markdown + PDF en SEMANA_03/revision/.
   - paso: 3
     script: python3 flujo_comparar_justificaciones.py --local <dir> --sin-pdf --json
     description: Variante sin red para probar con entregas de muestra.
 
 expected_outputs:
-  - `cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_02/revision/comparativa_justificaciones.md`
-  - `.../comparativa_justificaciones.pdf` (salvo `--sin-pdf`)
-  - Informe JSON con `filas`, `entregas`, `cuestionarios`, `descartados`, `md` y `pdf`.
-  - Códigos: 0 ok · 1 E/S · 3 fuente/ruta inválida · 4 red/credenciales ·
-    5 hubo descartados · 6 falló la verificación del orquestador.
+  - "cursos/CYBERSEGURIDAD/evaluaciones/web/<SEMANA>/revision/comparativa_justificaciones.md"
+  - ".../comparativa_justificaciones.pdf (salvo --sin-pdf)"
+  - "Informe JSON con filas, entregas, cuestionarios, descartados, mal_dirigidas, md y pdf."
+  - "En --check, cada entrada de cuestionarios lleva id, items y referencia
+    (nombre del archivo del que salieron las explicaciones)."
+  - "Códigos: 0 ok · 1 E/S · 3 fuente/ruta inválida · 4 red/credenciales ·
+    5 hubo descartados · 6 falló la verificación del orquestador."
 
 edge_cases:
   - caso: "Aún no hay entregas archivadas"
@@ -74,5 +100,11 @@ edge_cases:
     respuesta: Se omite, se cuenta en `descartados` y el código es 5; el resto de la tabla se genera igual.
   - caso: "Se intenta escribir fuera de una ruta ignorada por git"
     respuesta: Falla con código 3; los datos privados no llegan al árbol versionado.
+  - caso: "Un estudiante entregó con el enlace de otro rol"
+    respuesta: |
+      No se decide solo por la diferencia de clave: el profesor registra la
+      cédula en `mal_dirigidas.json` con el motivo. La capa 3 la excluye antes
+      de descargarla, la lista aparte en Markdown y PDF, y la excluye del
+      recuento de entregas comparadas. Código 0 con aviso explícito.
   - caso: "Se pide comparar por parecido con la explicación"
     respuesta: No está implementado a propósito. Es decisión del usuario revisar a mano; automatizarlo exigiría otra directiva, otra capa 3 y una rúbrica explícita.

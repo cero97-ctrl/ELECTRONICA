@@ -2,7 +2,9 @@
 """Contratos de la tabla comparativa (sin red y sin compilar)."""
 from __future__ import annotations
 
+import json
 import sys
+import tempfile
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -178,6 +180,164 @@ def main() -> None:
         "salida pública rechazada",
         not C.D._git_ignorado(RAIZ / "README.md"),
     )
+
+    comprobar(
+        "patrón S02 sin cambiar",
+        C.patron_fuentes("SEMANA_02") == "ROL_*_CUESTIONARIO_S2.md",
+    )
+    comprobar(
+        "patrón S03 derivado",
+        C.patron_fuentes("SEMANA_03") == "ROL_*_CUESTIONARIO_S3.md",
+    )
+    for invalida in ("S02", "SEMANA_2", "SEMANA_100", ""):
+        try:
+            C.patron_fuentes(invalida)
+        except C.ComparacionError:
+            comprobar(f"semana inválida {invalida!r} rechazada", True)
+        else:
+            comprobar(f"semana inválida {invalida!r} rechazada", False)
+
+    ingles = (
+        ORIGINAL.replace("**Respuesta:**", "**Answer:**")
+        .replace("**Explicación:**", "**Explanation:**")
+    )
+    comprobar(
+        " marcadores Answer/Explanation equivalentes",
+        C.extraer_referencias(ingles) == referencias,
+    )
+
+    with tempfile.TemporaryDirectory(dir=RAIZ / ".tmp") as temporal:
+        base = Path(temporal)
+        fuente = base / "ROL_PRUEBA_CUESTIONARIO_S3.md"
+        respuestas = base / "ROL_PRUEBA_CUESTIONARIO_S3_respuestas.md"
+        fuente.write_text("# Prueba\n", encoding="utf-8")
+        respuestas.write_text(ingles, encoding="utf-8")
+        comprobar(
+            "sin original usa el solucionario",
+            C.ruta_referencia(fuente) == respuestas,
+        )
+        original = base / "ROL_PRUEBA_CUESTIONARIO_S3_original_con_respuestas.md"
+        original.write_text(ORIGINAL, encoding="utf-8")
+        comprobar(
+            "con original gana el respaldo",
+            C.ruta_referencia(fuente) == original,
+        )
+
+    for archivo in sorted(
+        (RAIZ / "cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_03/fuentes").glob(
+            "ROL_*_CUESTIONARIO_S3.md"
+        )
+    ):
+        datos = C.cargar_cuestionario(archivo)
+        comprobar(
+            f"{archivo.name}: 10 referencias reales",
+            sorted(datos["referencias"]) == list(range(1, 11)),
+        )
+        comprobar(
+            f"{archivo.name}: referencia desde solucionario",
+            datos["referencia"] == f"{archivo.stem}_respuestas.md",
+            datos["referencia"],
+        )
+
+    sucio = "umbral \u200bR4 ≥ 0,2 s ≤ 0,5 s – guía “R4”"
+    limpio = C.unicode_a_texto(sucio)
+    comprobar("space de ancho cero eliminado", "\u200b" not in limpio, repr(limpio))
+    comprobar("operadores unicode convertidos", ">= 0,2 s <= 0,5 s" in limpio, limpio)
+    comprobar("comillas tipográficas convertidas", '"R4"' in limpio, limpio)
+    celda = C.celda_tex(sucio)
+    for simbolo in ("\u200b", "≥", "≤", "–", "“", "”"):
+        comprobar(f"{simbolo!r} no llega al LaTeX", simbolo not in celda, celda)
+    comprobar("texto legible en la celda", "R4 >= 0,2 s" in celda, celda)
+
+    comprobar(
+        "clave de exclusión normalizada",
+        C.clave_registro("rol_prueba_s2", " v-11111111 ") == "rol_prueba_s2:V-11111111",
+    )
+    aviso_mal = [
+        {
+            "cuestionario": "rol_prueba_s2",
+            "cedula": "V-11111111",
+            "grupo_real": 1,
+            "rol_real": "Azul",
+            "motivo": "Enlace ajeno.",
+        }
+    ]
+    md_con = C.markdown_tabla(filas, [cuestionario], aviso_mal)
+    comprobar(
+        "aviso de mal dirigidas en Markdown",
+        "> mal dirigidas: 1" in md_con and "Entregas mal dirigidas" in md_con,
+    )
+    comprobar("motivo en Markdown", "Enlace ajeno." in md_con)
+    tex_con = C.latex_tabla(filas, [cuestionario], aviso_mal)
+    comprobar(
+        "aviso de mal dirigidas en LaTeX",
+        "Entregas mal dirigidas" in tex_con and "Enlace ajeno." in tex_con,
+    )
+    comprobar(
+        "sin mal dirigidas no cambia el resumen",
+        "> mal dirigidas: 0" in md and "Entregas mal dirigidas" not in md,
+    )
+
+    with tempfile.TemporaryDirectory(dir=RAIZ / ".tmp") as temporal:
+        base = Path(temporal)
+        ruta_reglas = base / "mal_dirigidas.json"
+        ruta_reglas.write_text(
+            json.dumps({"reglas": aviso_mal}, ensure_ascii=False), encoding="utf-8"
+        )
+        comprobar(
+            "sin archivo no hay exclusiones",
+            C.leer_mal_dirigidas(base / "no_existe.json") == [],
+        )
+        leidas = C.leer_mal_dirigidas(ruta_reglas)
+        comprobar("regla leída", len(leidas) == 1 and leidas[0]["rol_real"] == "Azul")
+        duplicadas = dict(aviso_mal[0])
+        ruta_reglas.write_text(
+            json.dumps({"reglas": aviso_mal + [duplicadas]}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        comprobar("reglas repetidas se deduplican", len(C.leer_mal_dirigidas(ruta_reglas)) == 1)
+        for invalido in (
+            '{"reglas": {}}',
+            '{"reglas": [{"cuestionario": "solo"}]}',
+            "esto no es JSON",
+        ):
+            ruta_reglas.write_text(invalido, encoding="utf-8")
+            try:
+                C.leer_mal_dirigidas(ruta_reglas)
+            except C.ComparacionError:
+                comprobar(f"reglas inválidas rechazadas: {invalido[:18]}", True)
+            else:
+                comprobar(f"reglas inválidas rechazadas: {invalido[:18]}", False)
+
+        raiz_local = base / "resultados" / "rol_prueba_s2" / "grupo_01"
+        raiz_local.mkdir(parents=True, exist_ok=True)
+        for cedula in ("V-11111111", "V-22222222"):
+            (raiz_local / f"{cedula}.json").write_text("{}", encoding="utf-8")
+        cu_prueba = {
+            "id": "rol_prueba_s2",
+            "total": 2,
+            "grupos": 2,
+            "clave": {1: "A", 2: "A"},
+            "items": [1, 2],
+            "min_justificacion": 40,
+            "registros": [],
+            "respuestas_por_archivo": {},
+        }
+        regs, descartes, fuera = C.cargar_entregas(
+            cu_prueba, repo="", rama="main", token=None, local=base,
+            mal_dirigidas=aviso_mal,
+        )
+        comprobar("mal dirigida excluida antes de validar", not regs and len(fuera) == 1, str(fuera))
+        comprobar(
+            "no se cuenta como descarte",
+            not any("V-11111111" in d for d in descartes),
+            str(descartes),
+        )
+        comprobar(
+            "la otra entrega sí se valida",
+            any("V-22222222" in d for d in descartes),
+            str(descartes),
+        )
 
     print(f"OK: {PRUEBAS} aserciones de comparativa de justificaciones")
 
