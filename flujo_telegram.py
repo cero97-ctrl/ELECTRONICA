@@ -17,6 +17,17 @@ from execution.telegram_publicar import (
 from execution.publicar_github import estado_repo
 from execution import ventana_visibilidad
 
+# journald recibe el stdout por un pipe: sin esta línea Python acumula los
+# print() en bloques (~8 KB) y el registro de cada mensaje/fallo llega tarde o
+# nunca. Medido en la prueba real del 2026-12-02: el gateway procesó 4
+# mensajes (ocultar, estado, publicar, confirmar) y journalctl no mostró
+# ninguno. Con line buffering cada print sale al instante.
+try:
+    sys.stdout.reconfigure(line_buffering=True)
+    sys.stderr.reconfigure(line_buffering=True)
+except AttributeError:  # Python < 3.7 no tiene reconfigure
+    pass
+
 def _ocultar_repo(programada):
     """Oculta el repo por el MISMO camino que `/ocultar electronica`.
 

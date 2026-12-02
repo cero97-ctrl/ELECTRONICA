@@ -194,6 +194,31 @@ ya usan los cuestionarios.
   (`could not find expected ':'`); en `determinismo` se sustituyó por ` — `. Los escalares
   bloque (`>-`, `|`) no tienen ese problema.
 
+### Prueba real de extremo a extremo desde el celular (13:23–13:28)
+- El usuario ejecutó el ciclo completo con `/ocultar electronica 3` (borde inferior del
+  validador, 1–1440 min): repo → `private` (404 para cualquiera salvo el dueño),
+  recordatorio «Ventana cumplida» a los ~3 min con las instrucciones de reapertura,
+  `/publicar electronica` + `/confirmar electronica <token>` → repo → `public`.
+- Verificado desde la PC: la ventana se consumió a las 13:26:00 (mtime del estado), el
+  offset del gateway marcó el último mensaje a las 13:28, y el fichero quedó
+  `{"ventanas": {}, "programadas": {}}` — estado final limpio, sin residuos.
+- **El usuario no percibió retraso del bot** en el aviso. La rama que queda sin estrenar
+  es la automática (despliegue → `programadas` → `ocultar_si_toca`), que es la del lunes.
+
+### Hallazgo y arreglo: stdout del gateway en buffer de bloque (journalctl ciego)
+- Síntoma: tras la prueba real (4 mensajes procesados 13:23–13:28), `journalctl -u
+  telegram_gateway.service` no mostraba NI UNO de los `print()` del gateway, aunque el
+  servicio estaba `active` y funcionando.
+- Causa: `ExecStart` conecta el stdout a un pipe de journald; sin tty, Python usa buffer
+  de bloque (~8 KB) y los `print()` se acumulan sin salir. Un daemon que sólo registra
+  fallos por stdout queda effectively mudo hasta llenar el buffer — justo cuando se
+  necesita el log (un fallo), el log no está.
+- Arreglo: `sys.stdout.reconfigure(line_buffering=True)` (+ stderr) al importar
+  `flujo_telegram.py`. Verificado tras reiniciar el servicio (13:47:36): las tres líneas
+  de arranque aparecieron en journalctl al instante. 72/72 tests del parser siguen OK.
+- Lección general: cualquier daemon del repo que registre por stdout y corra bajo
+  systemd necesita line buffering explícito o `PYTHONUNBUFFERED=1` en la unit.
+
 ### Hallazgo de seguridad (no causado por esta sesión)
 - `git log --all` conserva un `.env` con credenciales reales (`GOOGLE_API_KEY`,
   `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GITHUB_TOKEN`), añadido en `6333d32`/`98730c8`
@@ -220,7 +245,10 @@ ya usan los cuestionarios.
   2. Verificar desde el celular con `/estado electronica` que aparece «Ocultación
      automática: <hora>».
   3. Al cierre llega el recordatorio; re-publicar con `/publicar` + `/confirmar`
-     cronometrados (medir el retraso del aviso, hasta el `poll_timeout` ~30 s).
+     El ciclo manual completo (ocultar → aviso → re-publicar) ya se probó con
+     éxito el 2026-12-02 con `/ocultar electronica 3`, sin retraso perceptible
+     por el usuario; lo que queda por estrenar el lunes es la rama AUTOMÁTICA
+     (despliegue → programada → `ocultar_si_toca`).
   - Comprobar antes que el aviso de las 06:30 sigue `active`
     (`aut_237b98659001IK1FR95vWz9WE4`, recreado el 2026-12-02 con el texto del
     flujo automático; el anterior `aut_2376491c9001V7r5jYT0kPEdGB` se borró para
