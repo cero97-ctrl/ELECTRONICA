@@ -232,6 +232,9 @@ ya usan los cuestionarios.
   - Respaldo manual intacto: `/ocultar electronica 60` sigue funcionando igual.
 - Actualizar el diagrama `docs/AGENTE_IA/visibilidad_repo_flujo.{tex,pdf}` con la rama
   del cierre automático (despliegue → programada → bucle del gateway → ocultar/avisar).
+  **Postergado por el usuario (2026-12-02): se hará después del estreno del lunes
+  2026-12-07**, con el comportamiento real ya observado (mejor diagramar lo que pasó
+  que lo que se planeó).
 - Siguen abiertos los pendientes docentes del detector S02: veredicto en las 2 filas
   `indeterminada`, el estudiante del grupo 4/Legal sin entrega y la posible reentrega a
   los 3 del grupo 2.
