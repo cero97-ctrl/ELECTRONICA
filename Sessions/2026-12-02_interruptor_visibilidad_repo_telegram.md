@@ -35,6 +35,19 @@ ya usan los cuestionarios.
    del usuario, 2026-12-02): no se rotan y no se reescribe la historia. Es un riesgo
    aceptado, no un pendiente olvidado; rotar o `git filter-repo` son irreversibles y no
    se ejecutan sin autorización suya.
+7. **Primera ventana real: lunes 2026-12-07** (dicho por el usuario al cerrar la sesión).
+   El repo no tiene calendario de presentaciones —`curso.yaml` solo guarda la fecha de
+   inicio del curso— así que la fecha no se podía derivar: es un dato suyo. Se programa
+   un aviso a las **06:30** de ese día; la hora no la dio, se eligió temprano para que
+   llegue antes de cualquier sesión y se puede mover con una frase.
+   - El aviso es un `automation` del harness (`aut_2376491c9001V7r5jYT0kPEdGB`) con
+     acción **shell**: llama a `execution/telegram_api.send_message` con
+     `parse_mode=None`. Determinista y sin modelo: no consume créditos de OpenRouter.
+   - Dependencia declarada: si el equipo/opencode está apagado a esa hora, el job se
+     ejecuta tarde al arrancar (no se pierde, pero puede llegar después del inicio). El
+     recordatorio de re-publicar del propio gateway no depende de esto.
+   - Se envió un mensaje de **prueba** por el mismo camino para no descubrir el lunes que
+     el envío no funcionaba.
 
 ## Actividades
 - Capa 3 pura nueva `execution/visibilidad_repo.py::evaluar_barrera`: recibe las tres
@@ -112,6 +125,23 @@ ya usan los cuestionarios.
   algo ya hecho. Si la lectura falla, avisa igual — no verificar no puede volverse silencio
   sobre un repo oculto. `test_telegram_publicar.py` pasa a 68 pruebas.
 
+### Servicio recargado y aviso de la primera ventana
+- El gateway llevaba corriendo desde las 06:07 con el código anterior (los commits son
+  de 11:08–11:21), así que **no conocía** `ventana_visibilidad`: un `/ocultar electronica 60`
+  habría devuelto código 2 («sin argumentos adicionales») y el repo habría quedado público
+  durante todo el examen. Reiniciado a las 11:27:59 (`systemctl restart`, autorizado por
+  polkit sin `sudo`): PID 55226, `active (running)`, `NRestarts=0` y sin tracebacks, es
+  decir el import nuevo cargó a la primera.
+  - Antes del reinicio se hizo *preflight* con el intérprete exacto del servicio
+    (`.venv/bin/python`, 3.12.3): importa `flujo_telegram`, `avisar_ventanas_vencidas` y
+    `ventana_visibilidad` sin error. La unit usa `.venv`, no el conda `elect_env` de las
+    shells de opencode; con `Restart=always` un fallo de import habría entrado en bucle.
+- Aviso de la primera ventana (lunes 7 dic, 06:30) creado como automation del harness con
+  acción shell; probado el mismo día de creación con un mensaje real al chat.
+- Nota operativa: `./manage_bot.sh restart` **no** existe como tal — el script abre un menú
+  interactivo e ignora los argumentos. El comando correcto es
+  `systemctl restart telegram_gateway.service`.
+
 ### Hallazgo de seguridad (no causado por esta sesión)
 - `git log --all` conserva un `.env` con credenciales reales (`GOOGLE_API_KEY`,
   `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GITHUB_TOKEN`), añadido en `6333d32`/`98730c8`
@@ -128,8 +158,15 @@ ya usan los cuestionarios.
   riesgo aceptado en la decisión 6; la barrera lo sigue mostrando en cada dry-run.
 - Revisar los 11 ficheros con patrones de cédula y anonimizar o sustituir por fixtures
   cuando proceda. Se vuelven visibles en cada ventana pública, no solo al publicar.
-- Primera ventana real: cerrar con `/ocultar electronica` y abrir con `/publicar` +
-  `/confirmar` cronometrados, para medir cuánto tarda el ciclo completo.
+- **Primera ventana real: lunes 2026-12-07** (dato del usuario). Objetivo de esa sesión:
+  cerrar con `/ocultar electronica 60` y abrir con `/publicar` + `/confirmar`
+  cronometrados, para medir cuánto tarda el ciclo completo y si el retraso del aviso
+  (hasta el `poll_timeout`, ~30 s) es aceptable.
+  - Comprobar antes de la sesión que el aviso de las 06:30 sigue `active`
+    (`aut_2376491c9001V7r5jYT0kPEdGB`); si la sesión es a otra hora, moverlo.
+  - Si ese lunes el repo aparece oculto y **no** llega el recordatorio, mirar primero
+    `systemctl is-active telegram_gateway.service` y el contenido de
+    `.tmp/visibilidad_ventanas.json`.
 - Siguen abiertos los pendientes docentes del detector S02: veredicto en las 2 filas
   `indeterminada`, el estudiante del grupo 4/Legal sin entrega y la posible reentrega a
   los 3 del grupo 2.
