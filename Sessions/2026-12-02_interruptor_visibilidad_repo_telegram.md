@@ -31,6 +31,10 @@ ya usan los cuestionarios.
    temporal que se repite en cada examen, no un modo de operación permanente. De ahí se
    sigue que la barrera histórica sea aviso: un bloqueo dejaría el repo sin forma de
    volver a público tras la ventana.
+6. **Las 4 credenciales expuestas en el histórico se dejan tal cual** (decisión explícita
+   del usuario, 2026-12-02): no se rotan y no se reescribe la historia. Es un riesgo
+   aceptado, no un pendiente olvidado; rotar o `git filter-repo` son irreversibles y no
+   se ejecutan sin autorización suya.
 
 ## Actividades
 - Capa 3 pura nueva `execution/visibilidad_repo.py::evaluar_barrera`: recibe las tres
@@ -67,6 +71,23 @@ ya usan los cuestionarios.
   repite en cada ventana, por qué el aviso histórico no puede ser bloqueo, y qué **no**
   cubre la clausura (los repos de cuestionarios son aparte y el contenido de
   `cursos/*/evaluaciones/` no está en este repo).
+- **Ventana con recordatorio** (`/ocultar electronica 60`), pedida por el usuario al
+  cerrar la sesión. Capa 3 nueva `execution/ventana_visibilidad.py`: `minutos_de`
+  (sólo dígitos ASCII, 1–1440), `crear`/`anotar`/`quitar`/`vencidas`/`debe_cancelar`
+  puras, `mensaje_recordatorio` sin token, y persistencia atómica en
+  `.tmp/visibilidad_ventanas.json` reutilizando `run_state.escribir_vista`.
+  `telegram_publicar.ejecutar_orden` abre la ventana sólo si el ocultado salió bien y
+  la cancela cuando un `/confirmar` deja el repo público; `flujo_telegram.py` la
+  comprueba en cada ciclo de long polling (`avisar_ventanas_vencidas`), reintenta si
+  el envío falla y no se descarta la ventana. Directiva a v1.1.0 con el bloque
+  `ventana` y 5 edge cases nuevos.
+  - Decisión de diseño: el aviso **no lleva token**. El token HMAC vive 900 s, así que
+    uno emitido al ocultar habría caducado antes de los 60 min, y adelantarlo
+    autorizaría una barrera que nadie corrió.
+  - Decisión de alcance: `minutos` sólo en repositorios. `/ocultar s02 60` se rechaza
+    con motivo explícito; aceptarlo y no programar nada sería peor que decir que no.
+  - Pruebas: `execution/test_ventana_visibilidad.py` (96 aserciones, 23 pruebas) y
+    `test_telegram_publicar.py` de 47 a 61 pruebas.
 
 ### Hallazgo de seguridad (no causado por esta sesión)
 - `git log --all` conserva un `.env` con credenciales reales (`GOOGLE_API_KEY`,
@@ -79,11 +100,9 @@ ya usan los cuestionarios.
   es trabajo pendiente.
 
 ## Pendientes
-- **Rotar** las cuatro credenciales expuestas en el histórico y actualizar `.env`.
-  Sigue vigente y ahora con más motivo: el repo pasa la mayor parte del tiempo público,
-  así que la exposición no es puntual.
-- Decidir si se reescribe la historia con `git filter-repo --path .env --invert-paths`
-  (como ya se hizo con los exámenes en 2026-11-08) y su force-push correspondiente.
+- ~~Rotar las cuatro credenciales del histórico~~ — **descartado por el usuario
+  (2026-12-02): se dejan tal cual**, sin rotación ni reescritura de historia. Queda como
+  riesgo aceptado en la decisión 6; la barrera lo sigue mostrando en cada dry-run.
 - Revisar los 11 ficheros con patrones de cédula y anonimizar o sustituir por fixtures
   cuando proceda. Se vuelven visibles en cada ventana pública, no solo al publicar.
 - Primera ventana real: cerrar con `/ocultar electronica` y abrir con `/publicar` +

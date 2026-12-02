@@ -737,6 +737,238 @@ def test_resumen_repo_confirmar_idempotente():
     assert "URL" not in texto
 
 
+def test_repo_ocultar_con_minutos_programa_ventana():
+    """`/ocultar electronica 60` es el mismo paso + una ventana con recordatorio."""
+    orden = T.preparar(8671067338, "/ocultar electronica 60", CONFIG, SECRETO, AHORA)
+    assert orden.codigo == 0
+    assert orden.accion == "ocultar"
+    assert orden.minutos == 60
+    assert orden.chat_id == 8671067338  # el aviso vuelve al chat que lo pidió
+    assert orden.token == ""
+    # El argv no cambia: la ventana es estado local, no un parámetro de GitHub.
+    argv = T.comando_visibilidad(orden)
+    assert argv[argv.index("--accion") + 1] == "ocultar"
+
+
+def test_ocultar_sin_minutos_no_abre_ventana():
+    orden = T.preparar(8671067338, "/ocultar electronica", CONFIG, SECRETO, AHORA)
+    assert orden.codigo == 0
+    assert orden.minutos == 0
+
+
+def test_minutos_invalidos_en_ocultar_se_rechazan():
+    for texto in (
+        "/ocultar electronica 0",
+        "/ocultar electronica -5",
+        "/ocultar electronica +5",
+        "/ocultar electronica abc",
+        "/ocultar electronica 5.5",
+        "/ocultar electronica 1441",
+        "/ocultar electronica 60 90",
+    ):
+        orden = T.preparar(8671067338, texto, CONFIG, SECRETO, AHORA)
+        assert orden.codigo == 2, texto
+        assert orden.accion == "", texto
+        assert orden.motivo, texto  # siempre dice qué corregir
+
+
+def test_ventana_solo_aplica_a_repositorios():
+    """Un recordatorio para un cuestionario no existe: se dice, no se ignora."""
+    orden = T.preparar(8671067338, "/ocultar s02 60", CONFIG, SECRETO, AHORA)
+    assert orden.codigo == 2
+    assert "electronica" in orden.motivo
+    assert "un solo paso" in orden.motivo
+
+
+def test_solo_ocultar_acepta_minutos():
+    for texto in ("/publicar electronica 60", "/estado electronica 60"):
+        orden = T.preparar(8671067338, texto, CONFIG, SECRETO, AHORA)
+        assert orden.codigo == 2, texto
+
+
+def test_resumen_ocultar_anuncia_el_recordatorio():
+    orden = T.preparar(8671067338, "/ocultar electronica 60", CONFIG, SECRETO, AHORA)
+    resultado = {
+        "code": 0,
+        "visibilidad": "private",
+        "cambios": True,
+        "ventana": {"clave": "electronica", "minutos": 60, "vence": AHORA + 3600},
+    }
+    texto = T.resumen_telegram(orden, resultado)
+    assert "Oculto" in texto
+    assert "Recordatorio programado" in texto
+    assert "60 min" in texto
+    assert "2027" in texto  # AHORA cae en 2027: la hora de vencimiento se muestra
+    assert "<token>" not in texto  # el token se pide, no se adelanta
+
+
+def test_resumen_ocultar_avisa_si_no_pudo_programar():
+    """No prometer un aviso que no existe: el repo quedaría privado en silencio."""
+    orden = T.preparar(8671067338, "/ocultar electronica 60", CONFIG, SECRETO, AHORA)
+    texto = T.resumen_telegram(orden, {"code": 0, "ventana": None})
+    assert "No pude guardar el recordatorio" in texto
+    assert "/publicar electronica" in texto
+    assert "programado" not in texto
+
+
+def test_resumen_ocultar_sin_minutos_no_habla_de_recordatorios():
+    orden = T.preparar(8671067338, "/ocultar electronica", CONFIG, SECRETO, AHORA)
+    texto = T.resumen_telegram(orden, {"code": 0})
+    assert "Oculto" in texto
+    assert "Recordatorio" not in texto
+    assert "No pude guardar" not in texto
+
+
+def test_despachar_con_executor_falso_no_abre_ventanas():
+    """La ventana se escribe en `ejecutar_orden`; un executor inyectado no toca disco."""
+    orden, resultado = T.despachar(
+        8671067338,
+        "/ocultar electronica 60",
+        CONFIG,
+        SECRETO,
+        ahora=AHORA,
+        ejecutar=lambda o: {"code": 0, "visibilidad": "private"},
+    )
+    assert orden.accion == "ocultar"
+    assert resultado["code"] == 0
+    assert "ventana" not in resultado
+
+
+def test_ejecutar_orden_abre_y_cancela_la_ventana():
+    """El cableado real: ocultar con minutos abre la ventana; publicar la cierra.
+
+    Se sustituye `_ejecutar` (el subproceso) y la ruta del estado, así que no hay
+    red ni se toca `.tmp/`: lo que se prueba es el punto de unión, que es donde
+    un cambio futuro podría dejar la ventana abierta o huérfana.
+    """
+    import ventana_visibilidad as W
+
+    original_ejecutar, original_ruta = T._ejecutar, W.RUTA_POR_DEFECTO
+    with tempfile.TemporaryDirectory() as tmp:
+        W.RUTA_POR_DEFECTO = Path(tmp) / "ventanas.json"
+        try:
+            T._ejecutar = lambda argv, orden, timeout: {
+                "code": 0,
+                "visibilidad": "private",
+                "cambios": True,
+            }
+            orden = T.preparar(
+                8671067338, "/ocultar electronica 60", CONFIG, SECRETO, AHORA
+            )
+            resultado = T.ejecutar_orden(orden)
+            ventana = resultado["ventana"]
+            assert ventana["clave"] == "electronica"
+            assert ventana["chat_id"] == 8671067338
+            assert ventana["minutos"] == 60
+            assert ventana["vence"] - ventana["oculta_en"] == 3600
+            assert "electronica" in W.cargar()["ventanas"]
+
+            # Un /confirmar que deja el repo público ya no necesita recordatorio.
+            T._ejecutar = lambda argv, orden, timeout: {"code": 0, "visibilidad": "public"}
+            token = T.preparar(
+                8671067338, "/publicar electronica", CONFIG, SECRETO, AHORA
+            ).token
+            confirmar = T.preparar(
+                8671067338, f"/confirmar electronica {token}", CONFIG, SECRETO, AHORA
+            )
+            T.ejecutar_orden(confirmar)
+            assert W.cargar()["ventanas"] == {}
+        finally:
+            T._ejecutar, W.RUTA_POR_DEFECTO = original_ejecutar, original_ruta
+
+
+def test_ejecutar_orden_no_abre_ventana_si_falla_el_ocultado():
+    """Primero el cambio, después el recordatorio: si falla, no se promete nada."""
+    import ventana_visibilidad as W
+
+    original_ejecutar, original_ruta = T._ejecutar, W.RUTA_POR_DEFECTO
+    with tempfile.TemporaryDirectory() as tmp:
+        W.RUTA_POR_DEFECTO = Path(tmp) / "ventanas.json"
+        try:
+            T._ejecutar = lambda argv, orden, timeout: {
+                "code": 5,
+                "message": "el repo sigue en public",
+            }
+            orden = T.preparar(
+                8671067338, "/ocultar electronica 60", CONFIG, SECRETO, AHORA
+            )
+            resultado = T.ejecutar_orden(orden)
+            assert resultado["code"] == 5
+            assert "ventana" not in resultado
+            assert W.cargar()["ventanas"] == {}
+        finally:
+            T._ejecutar, W.RUTA_POR_DEFECTO = original_ejecutar, original_ruta
+
+
+def test_gateway_avisa_la_ventana_vencida():
+    """El bucle de polling manda el recordatorio cuando el plazo se cumple."""
+    G = _importar_gateway()
+    W = G.ventana_visibilidad
+
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "ventanas.json"
+        W.registrar(
+            clave="electronica",
+            repo="cero97-ctrl/ELECTRONICA",
+            etiqueta="Repositorio ELECTRONICA (workspace)",
+            chat_id=8671067338,
+            minutos=60,
+            ahora=AHORA,
+            ruta=ruta,
+        )
+        enviados = []
+        enviar = lambda chat, texto, **kw: enviados.append((chat, texto, kw))
+
+        # Antes del plazo: silencio, y la ventana sigue anotada.
+        assert G.avisar_ventanas_vencidas(ahora=AHORA + 3599, enviar=enviar, ruta=ruta) == 0
+        assert enviados == []
+        assert "electronica" in W.cargar(ruta)["ventanas"]
+
+        # Al cumplirse: un aviso al chat que lo pidió y la ventana se descarta.
+        assert G.avisar_ventanas_vencidas(ahora=AHORA + 3600, enviar=enviar, ruta=ruta) == 1
+        assert len(enviados) == 1
+        chat, texto, kw = enviados[0]
+        assert chat == 8671067338
+        assert "/publicar electronica" in texto
+        assert "<token>" in texto
+        assert kw == {"parse_mode": None}
+        assert W.cargar(ruta)["ventanas"] == {}
+
+        # Un segundo ciclo no repite el aviso.
+        assert G.avisar_ventanas_vencidas(ahora=AHORA + 4000, enviar=enviar, ruta=ruta) == 0
+        assert len(enviados) == 1
+
+
+def test_gateway_reintenta_si_el_envio_falla():
+    """Un fallo de red no puede perder el recordatorio: la ventana se queda."""
+    G = _importar_gateway()
+    W = G.ventana_visibilidad
+
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "ventanas.json"
+        W.registrar("electronica", "o/r", "E", 42, 10, AHORA, ruta=ruta)
+
+        def romper(*a, **k):
+            raise RuntimeError("sin red")
+
+        assert G.avisar_ventanas_vencidas(ahora=AHORA + 600, enviar=romper, ruta=ruta) == 0
+        assert "electronica" in W.cargar(ruta)["ventanas"]
+
+        enviados = []
+        enviar = lambda chat, texto, **kw: enviados.append(chat)
+        assert G.avisar_ventanas_vencidas(ahora=AHORA + 601, enviar=enviar, ruta=ruta) == 1
+        assert enviados == [42]
+        assert W.cargar(ruta)["ventanas"] == {}
+
+
+def test_gateway_con_estado_ilegible_no_revienta():
+    G = _importar_gateway()
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "ventanas.json"
+        ruta.write_text("{roto", encoding="utf-8")
+        assert G.avisar_ventanas_vencidas(ahora=AHORA, enviar=lambda *a, **k: None, ruta=ruta) == 0
+
+
 def test_gateway_despacha_estado():
     """El gateway reconoce /estado (solo lectura) y responde al chat autorizado."""
     G = _importar_gateway()

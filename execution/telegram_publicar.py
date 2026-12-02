@@ -57,6 +57,8 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import ventana_visibilidad as W  # noqa: E402
+
 PYTHON = sys.executable
 FLUJO_PUBLICAR = RAIZ / "flujo_publicar_cuestionario.py"
 FLUJO_VISIBILIDAD = RAIZ / "flujo_visibilidad_repo.py"
@@ -108,6 +110,12 @@ class Orden:
     codigo: int = 0
     motivo: str = ""
     objeto: str = "cuestionario"  # "cuestionario" | "repo"
+    #: Minutos de la ventana con recordatorio (`/ocultar <repo> 60`). 0 = sin
+    #: recordatorio, que es el comportamiento histórico de un solo paso.
+    minutos: int = 0
+    #: Chat que pidió la ventana. El recordatorio vuelve a él; guardarlo evita
+    #: que el aviso dependa de la lista blanca del momento (que puede cambiar).
+    chat_id: int = 0
 
 
 def _chat_autorizado(chat_id: int, config: dict) -> bool:
@@ -172,8 +180,27 @@ def _preparar_repo(
         "repo": datos["repo"],
         "etiqueta": datos["etiqueta"],
         "objeto": "repo",
+        "chat_id": int(chat_id),
     }
     if comando in ("/publicar", "/ocultar", "/estado"):
+        if comando == "/ocultar":
+            # `/ocultar <repo> [minutos]`: los minutos programan el recordatorio
+            # de re-publicar. Sin minutos se mantiene el interruptor de un paso.
+            if len(partes) == 3:
+                minutos, motivo = W.minutos_de(partes[2])
+                if motivo:
+                    return Orden("", "", "", "", "", codigo=2, motivo=motivo)
+                return Orden(accion="ocultar", minutos=minutos, **base)
+            if len(partes) != 2:
+                return Orden(
+                    "", "", "", "", "",
+                    codigo=2,
+                    motivo=(
+                        f"uso: {comando} {clave} [minutos] "
+                        f"({W.MIN_MINUTOS}-{W.MAX_MINUTOS})"
+                    ),
+                )
+            return Orden(accion="ocultar", **base)
         if len(partes) != 2:
             return Orden(
                 "", "", "", "", "",
@@ -182,8 +209,6 @@ def _preparar_repo(
             )
         if comando == "/estado":
             return Orden(accion="estado", **base)
-        if comando == "/ocultar":
-            return Orden(accion="ocultar", **base)
         nonce = str(int(ahora))
         return Orden(
             accion="preparar",
@@ -271,6 +296,20 @@ def preparar(
     # /ocultar: un solo paso, sin token. Sólo cambia visibilidad; NO hace push
     # ni toca el contenido, así que no hay dry-run que revisar.
     if comando == "/ocultar":
+        if len(partes) == 3:
+            # La ventana con recordatorio está implementada sobre el
+            # interruptor de repositorios (`flujo_visibilidad_repo.py`). Los
+            # cuestionarios se ocultan por otra ruta, así que aceptar el número
+            # aquí sería un recordatorio que nunca se programa: se rechaza
+            # diciéndolo, en vez de ignorarlo en silencio.
+            return Orden(
+                "", "", "", "", "",
+                codigo=2,
+                motivo=(
+                    f"la ventana con recordatorio sólo aplica a {REPOS_ADMITIDOS}; "
+                    f"/ocultar {clave} es de un solo paso (sin minutos)"
+                ),
+            )
         if len(partes) != 2:
             return Orden(
                 "", "", "", "", "",
@@ -363,12 +402,36 @@ def _ejecutar(argv: list[str], orden: Orden, timeout: int) -> dict:
 
 
 def ejecutar_orden(orden: Orden, timeout: int = 900) -> dict:
-    """Ejecuta la orden ya validada y devuelve un dict serializable."""
+    """Ejecuta la orden ya validada y devuelve un dict serializable.
+
+    Es el único punto con efectos externos. Además del cambio de visibilidad,
+    mantiene la ventana de ocultación: la abre si el `/ocultar` traía minutos y
+    la cancela si un `/confirmar` deja el repo público (si no, re-publicar a mano
+    antes del plazo produciría un recordatorio falso).
+    """
     if orden.codigo:
         return {"status": "error", "code": orden.codigo, "message": orden.motivo}
-    if orden.objeto == "repo":
-        return _ejecutar(comando_visibilidad(orden), orden, timeout)
-    return _ejecutar(comando_publicar(orden), orden, timeout)
+    if orden.objeto != "repo":
+        return _ejecutar(comando_publicar(orden), orden, timeout)
+
+    resultado = _ejecutar(comando_visibilidad(orden), orden, timeout)
+    if resultado.get("code") != 0:
+        return resultado
+
+    if orden.accion == "ocultar" and orden.minutos:
+        # `None` si no se pudo persistir: el resumen lo dice en vez de prometer
+        # un aviso que no existe.
+        resultado["ventana"] = W.registrar(
+            clave=orden.curso,
+            repo=orden.repo,
+            etiqueta=orden.etiqueta,
+            chat_id=orden.chat_id,
+            minutos=orden.minutos,
+            ahora=time.time(),
+        )
+    elif W.debe_cancelar(orden.accion, resultado):
+        W.descartar(orden.curso)
+    return resultado
 
 
 def despachar(
@@ -555,11 +618,29 @@ def _resumen_repo(orden: Orden, resultado: dict) -> str:
     if orden.accion == "ocultar":
         if code != 0:
             return f"❌ No pude ocultar el repo: {resultado.get('message', 'error')}"
-        return (
-            f"✅ *Oculto* — {orden.etiqueta}\n"
-            f"Repo: {orden.repo} · visibilidad: private\n"
-            "La URL responde 404. No se subió contenido."
-        )
+        lineas = [
+            f"✅ *Oculto* — {orden.etiqueta}",
+            f"Repo: {orden.repo} · visibilidad: private",
+            "La URL responde 404. No se subió contenido.",
+        ]
+        if orden.minutos:
+            ventana = resultado.get("ventana")
+            if isinstance(ventana, dict):
+                vence = datetime.fromtimestamp(
+                    float(ventana.get("vence", 0)), tz=timezone.utc
+                ).strftime("%Y-%m-%d %H:%M UTC")
+                lineas.append(
+                    f"⏰ Recordatorio programado: {orden.minutos} min "
+                    f"(vence {vence}). Te aviso por aquí."
+                )
+            else:
+                # Prometer un aviso que no se pudo guardar sería peor que no
+                # ofrecerlo: el repo quedaría privado y nadie avisaría.
+                lineas.append(
+                    "⚠️ No pude guardar el recordatorio; acuérdate de "
+                    f"`/publicar {orden.curso}` al terminar."
+                )
+        return "\n".join(lineas)
     # confirmar -> publicar
     if code != 0:
         barrera = resultado.get("barrera") or {}

@@ -4,7 +4,7 @@ description: >-
   y private -> public) desde el bot de Telegram, sin depender de una sesión de
   OpenCode abierta. Ocultar es un interruptor de un solo paso; publicar exige
   dry-run con barrera determinista y token de confirmación.
-version: 1.0.1
+version: 1.1.0
 
 goal: >-
   Que el servicio `telegram_gateway.service` reciba un comando fijo
@@ -18,6 +18,10 @@ goal: >-
   `execution/publicar_github.py`.
 
 history: >-
+  v1.1.0 (2026-12-02) ventana con recordatorio: `/ocultar electronica <minutos>`
+  anota un vencimiento y el bucle de long polling avisa al chat cuando se cumple.
+  El aviso NO lleva token (uno emitido al ocultar habria caducado antes del
+  vencimiento, y adelantarlo autorizaria una barrera que nadie midio).
   v1.0.1 (2026-12-02) documenta el uso previsto: el repo es publico por defecto
   y se oculta solo durante la ventana de presentacion de cuestionarios. Ese es
   el motivo de que los hallazgos historicos sean aviso y no bloqueo.
@@ -111,6 +115,25 @@ comandos:
       sin subir contenido. Es un interruptor de emergencia: no hay payload que
       revisar, igual que `/ocultar s02`. Idempotente: si ya está privado no
       llama a la API.
+  ocultar_con_ventana:
+    texto: /ocultar electronica 60
+    pasos: 1 (+ aviso diferido)
+    efecto: >-
+      Mismo paso que `ocultar`, más una ventana de N minutos anotada en
+      `.tmp/visibilidad_ventanas.json`. Al cumplirse el plazo, el gateway manda
+      al mismo chat un recordatorio de `/publicar electronica`. Ver `ventana`.
+    minutos:
+      rango: 1-1440
+      defecto: sin ventana (el comando sin número es el de siempre)
+      validacion: >-
+        Solo dígitos ASCII; `+5`, `5.5`, `6_0`, `0`, `1441` y `abc` se rechazan
+        con código 2 y un motivo que dice el rango. El parser de comandos no
+        puede ser más permisivo que el vocabulario que declara.
+      solo_repositorios: >-
+        `/ocultar s02 60` se rechaza con un motivo explícito: la ventana está
+        implementada sobre `flujo_visibilidad_repo.py` y los cuestionarios se
+        ocultan por otra ruta. Aceptarlo e ignorarlo crearía un recordatorio que
+        nunca llega.
   publicar:
     texto: /publicar electronica
     pasos: 1 de 2
@@ -126,6 +149,43 @@ comandos:
       Vuelve a correr la barrera (entre el dry-run y la confirmación alguien
       pudo commitear un secreto) y, solo si sigue permitiendo, llama a
       `cambiar_visibilidad(repo, "public")`. Verifica el resultado releyendo.
+
+ventana:
+  estado: .tmp/visibilidad_ventanas.json
+  nota_estado: >-
+    Vista derivada y borrable. El nombre NO empieza por `run_state_`, así que
+    `estado_sesion.py` no la confunde con una vista de corrida ni la purga. La
+    escritura reutiliza `run_state.escribir_vista` (temporal + fsync + rename),
+    no una segunda implementación del mismo baile.
+  esquema: >-
+    {"ventanas": {"electronica": {clave, repo, etiqueta, chat_id, minutos,
+    oculta_en, vence}}} — una entrada por clave; volver a ocultar con otro
+    número REEMPLAZA la anterior (quedarse con la más corta avisaría antes de
+    tiempo y con la más larga perdería el cierre pedido).
+  entrega: >-
+    `flujo_telegram.py::avisar_ventanas_vencidas` se ejecuta en cada ciclo del
+    bucle de long polling (haya o no mensajes nuevos) y compara `vence` con el
+    reloj. El borde es `vence <= ahora`: a la hora exacta el plazo está
+    cumplido. Peor retraso esperado: el `poll_timeout` del gateway.
+  aviso: >-
+    Texto plano (el gateway envía con `parse_mode=None`), sin token y sin rutas:
+    dice cuánto duró la ventana, a qué hora venció, que el repo sigue privado y
+    los dos comandos que hay que escribir para volver a público.
+  cancelacion: >-
+    Un `/confirmar` que deja el repo público descarta la ventana
+    (`ventana_visibilidad.debe_cancelar`). Sin eso, re-publicar a mano antes del
+    plazo produciría un aviso falso de «sigue privado» minutos después de haber
+    publicado.
+  fallo_de_envio: >-
+    Si `send_message` falla, la ventana NO se descarta y se reintenta en el
+    siguiente ciclo. Un recordatorio perdido deja el repo privado sin que nadie
+    se entere; un duplicado tras un corte entre el envío y el borrado es el
+    precio aceptado.
+  estado_ilegible: >-
+    Un JSON corrupto devuelve `{"ventanas": {}, "_problema": ...}`: se pierde el
+    recordatorio (y queda dicho en el log), pero el bot sigue atendiendo
+    comandos. Reventar el bucle de polling por un fichero a medias dejaría el
+    bot sordo justo cuando hay un repo oculto esperando volver a público.
 
 asimetria:
   razon: >-
@@ -179,6 +239,13 @@ steps:
     description: >-
       `gh api -X PATCH repos/<repo> -F private=<bool>`, y después relee para
       verificar. Devuelve None en éxito o el motivo del fallo.
+  - action: programar_ventana
+    layer: 3
+    script: execution/ventana_visibilidad.py::registrar
+    description: >-
+      Solo si el `/ocultar` traía minutos y el cambio salió bien. Si no se pudo
+      persistir, el resumen lo dice («no pude guardar el recordatorio») en vez
+      de prometer un aviso que no existe.
   - action: responder
     layer: 3
     script: execution/telegram_publicar.py::resumen_telegram
@@ -224,6 +291,26 @@ edge_cases:
     protocolo: >-
       Código 2 con el uso correcto: los cuestionarios se revisan con
       `/publicar s02`, que enseña el payload. `/estado` es solo de repositorios.
+  - caso: La ventana vence pero el usuario ya había re-publicado a mano
+    protocolo: >-
+      No hay aviso: el `/confirmar` que dejó el repo público descartó la
+      ventana. Si aun así llegara un aviso, el repo estaría público y el mensaje
+      diría lo contrario: por eso la cancelación es parte de la orden, no una
+      limpieza posterior.
+  - caso: El servicio estuvo caído y varias ventanas vencieron a la vez
+    protocolo: >-
+      Se avisan todas, ordenadas por vencimiento y luego por clave (orden
+      estable, no el de inserción del dict). Un `/confirmar` posterior descarta
+      la que corresponda.
+  - caso: "`/ocultar electronica 60` y el cambio a private falla"
+    protocolo: >-
+      No se anota ventana: el aviso diría «sigue privado» sobre un repo que en
+      realidad sigue público. Primero el cambio, después el recordatorio.
+  - caso: "`/ocultar electronica 60` ocultó bien pero no se pudo escribir el estado"
+    protocolo: >-
+      El resumen añade «⚠️ No pude guardar el recordatorio; acuérdate de
+      `/publicar electronica`». Un aviso que se cree programado y no existe es
+      peor que no ofrecerlo.
   - caso: Se escribe un repo literal (`/ocultar cero97-ctrl/otro`)
     protocolo: >-
       Código 2: `destino 'cero97-ctrl/otro' no permitido`. El vocabulario es
@@ -237,8 +324,9 @@ determinismo:
     diverjan en silencio.
 
 tests:
-  - execution/test_visibilidad_repo.py   # barrera pura, 48 aserciones, sin red
-  - execution/test_telegram_publicar.py  # parser y token, sin red
+  - execution/test_ventana_visibilidad.py  # ventana y recordatorio, sin red ni esperas
+  - execution/test_visibilidad_repo.py     # barrera pura, 48 aserciones, sin red
+  - execution/test_telegram_publicar.py    # parser, token y aviso diferido, sin red
   - python3 flujo_visibilidad_repo.py --check
 
 related:
@@ -247,6 +335,7 @@ related:
   - directives/auditar_repo.yaml
   - execution/visibilidad_repo.py
   - execution/telegram_publicar.py
+  - execution/ventana_visibilidad.py
   - execution/publicar_github.py
   - flujo_visibilidad_repo.py
   - docs/AGENTE_IA/visibilidad_repo_flujo.pdf

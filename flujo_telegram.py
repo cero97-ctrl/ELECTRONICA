@@ -7,6 +7,48 @@ from dotenv import load_dotenv
 from execution.telegram_api import get_updates, send_message, leer_offset, guardar_offset
 from execution.mcp_client import call_mcp_tool
 from execution.telegram_publicar import CURSOS, REPOS, despachar, resumen_telegram
+from execution import ventana_visibilidad
+
+def avisar_ventanas_vencidas(ahora=None, enviar=None, ruta=None):
+    """Manda el recordatorio de las ventanas cumplidas y las descarta.
+
+    Se llama en cada ciclo del bucle de polling, haya o no mensajes nuevos. Si
+    el envío falla, la ventana NO se descarta y se reintenta en el siguiente
+    ciclo: un recordatorio perdido deja el repo privado sin que nadie se entere,
+    que es exactamente lo que esta función existe para evitar. Un duplicado tras
+    un corte entre el envío y el borrado es aceptable a cambio de eso.
+
+    `ruta` permite apuntar a un estado de prueba; en producción es la de
+    `ventana_visibilidad.RUTA_POR_DEFECTO`.
+    """
+    avisar = enviar or send_message
+    estado = ventana_visibilidad.cargar(ruta)
+    if estado.get("_problema"):
+        print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] ventanas: {estado['_problema']}")
+    enviadas = 0
+    for ventana in ventana_visibilidad.vencidas(
+        estado, time.time() if ahora is None else ahora
+    ):
+        try:
+            avisar(
+                ventana.get("chat_id"),
+                ventana_visibilidad.mensaje_recordatorio(ventana),
+                parse_mode=None,
+            )
+        except Exception as exc:  # noqa: BLE001 — un aviso no puede tumbar el bot
+            print(
+                f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] "
+                f"no pude avisar de la ventana {ventana.get('clave')}: {exc}"
+            )
+            continue
+        if ventana_visibilidad.descartar(ventana.get("clave"), ruta):
+            enviadas += 1
+            print(
+                f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] "
+                f"recordatorio enviado: {ventana.get('clave')}"
+            )
+    return enviadas
+
 
 def load_config():
     directive_path = os.path.join("directives", "telegram_gateway.yaml")
@@ -50,6 +92,7 @@ def process_message(message, config, idempotencia=""):
             f"`/publicar {repos}` - Dry-run de visibilidad del repo (con barrera)\n"
             f"`/confirmar {repos} <token>` - Pasa el repo a público\n"
             f"`/ocultar {repos}` - Pasa el repo a privado (un solo paso)\n"
+            f"`/ocultar {repos} <minutos>` - Lo oculta y me avisa al vencer\n"
             f"`/estado {repos}` - Visibilidad actual y último push\n"
             "*(Otros comandos en desarrollo)*"
         )
@@ -139,7 +182,18 @@ def main():
                             config,
                             idempotencia=str(update["update_id"]),
                         )
-                        
+
+            # Ventanas de ocultación: el recordatorio de re-publicar se comprueba
+            # en cada ciclo, no sólo cuando llega un mensaje. Un fallo aquí no
+            # puede apagar el gateway: se registra y se reintenta al siguiente.
+            try:
+                avisar_ventanas_vencidas()
+            except Exception as exc:  # noqa: BLE001
+                print(
+                    f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] "
+                    f"fallo al revisar ventanas: {exc}"
+                )
+
             time.sleep(1) # Pequeña pausa para no saturar la CPU en caso de errores continuos
     except KeyboardInterrupt:
         print("\nApagando Telegram Gateway...")
