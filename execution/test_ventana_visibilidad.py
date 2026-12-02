@@ -149,6 +149,27 @@ def test_vencidas_con_estado_vacio():
 
 
 # ── debe_cancelar: re-publicar cancela la ventana ───────────────────────────
+# ── ventana_de / minutos_restantes: lo que lee `/estado` ────────────────────
+def test_ventana_de_devuelve_copia_o_none():
+    estado = W.anotar({"ventanas": {}}, ventana())
+    copia = W.ventana_de(estado, "electronica")
+    assert copia["minutos"] == 60
+    copia["minutos"] = 999  # mutar la copia no puede tocar el estado
+    ok(estado["ventanas"]["electronica"]["minutos"] == 60, "ventana_de no copió")
+    ok(W.ventana_de(estado, "no-existe") is None, "una clave ausente debe dar None")
+    ok(W.ventana_de({"ventanas": {"x": "texto"}}, "x") is None, "lo no-dict es None")
+
+
+def test_minutos_restantes_redondea_hacia_arriba():
+    v = ventana(minutos=60, ahora=1000.0)  # vence en 4600
+    ok(W.minutos_restantes(v, 1000.0) == 60, "recién abierta: 60 min")
+    ok(W.minutos_restantes(v, 4570.0) == 1, "30 s restantes se dicen como 1 min")
+    ok(W.minutos_restantes(v, 4539.0) == 2, "61 s restantes son 2 min")
+    ok(W.minutos_restantes(v, 4600.0) == 0, "en el borde ya no queda nada")
+    ok(W.minutos_restantes(v, 9999.0) == 0, "vencida no resta negativo")
+    ok(W.minutos_restantes({}, 5.0) == 0, "sin `vence` no hay nada que restar")
+
+
 def test_debe_cancelar():
     ok(W.debe_cancelar("confirmar", {"code": 0, "visibilidad": "public"}), "debería cancelar")
     ok(

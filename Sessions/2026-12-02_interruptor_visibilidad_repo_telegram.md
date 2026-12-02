@@ -87,7 +87,26 @@ ya usan los cuestionarios.
   - Decisión de alcance: `minutos` sólo en repositorios. `/ocultar s02 60` se rechaza
     con motivo explícito; aceptarlo y no programar nada sería peor que decir que no.
   - Pruebas: `execution/test_ventana_visibilidad.py` (96 aserciones, 23 pruebas) y
-    `test_telegram_publicar.py` de 47 a 61 pruebas.
+    `test_telegram_publicar.py` de 47 a 61 pruebas (66 tras el cierre de `/estado`).
+
+### Cierre del círculo: `/estado` durante la ventana y mensajes en texto plano
+- El usuario explicó la intención completa: ELECTRONICA es público por defecto y se oculta
+  **sólo durante la presentación de los cuestionarios**, para que cada grupo consulte
+  únicamente el material de su propio repositorio; al cerrar, vuelve a público. Con eso,
+  la pregunta operativa que faltaba era «¿cuánto queda?».
+- `/estado electronica` ahora adjunta la ventana anotada (`ventana_de` + `minutos_restantes`
+  en capa 3) y responde «quedan N min» redondeando hacia arriba, o «Ventana cumplida: toca
+  /publicar» si ya venció y el aviso aún no salió. El cálculo vive en la capa 3, no en el
+  formateador.
+- Defecto corregido de paso: todos los mensajes del interruptor se envían con
+  `parse_mode=None`, pero traían `*negrita*` y comillas invertidas, que se veían literales.
+  Pasan a texto plano. No se activa Markdown: los hallazgos de la barrera traen rutas con
+  `_` y un carácter de entidad mal puesto tumba el mensaje entero.
+- Verificado con un dry-run real: la barrera permite (0 bloqueos) y sólo avisa de 13
+  ficheros con patrones de cédula y 3 nombres sensibles del histórico. Es decir, después
+  del examen `/publicar` no se va a quedar bloqueado.
+- ELECTRONICA **no** tiene GitHub Pages (`has_pages: false`), así que ocultarlo no rompe
+  ningún sitio: sólo deja los enlaces en 404. Es lo que se busca.
 
 ### Hallazgo de seguridad (no causado por esta sesión)
 - `git log --all` conserva un `.env` con credenciales reales (`GOOGLE_API_KEY`,

@@ -708,6 +708,96 @@ def test_resumen_repo_estado_no_filtra_rutas():
     assert "/home/" not in texto
 
 
+def test_estado_durante_la_ventana_dice_cuanto_queda():
+    """`/estado` es la pregunta «¿cuánto queda?» mientras el repo está oculto."""
+    orden = T.preparar(8671067338, "/estado electronica", CONFIG, SECRETO, AHORA)
+    texto = T.resumen_telegram(
+        orden,
+        {
+            "code": 0,
+            "visibilidad": "private",
+            "ventana": {"clave": "electronica", "minutos": 60, "restante": 42},
+        },
+    )
+    assert "quedan 42 min" in texto
+    assert "private" in texto
+
+
+def test_estado_con_la_ventana_cumplida_manda_a_publicar():
+    """Si ya venció y sigue anotada, lo útil es qué escribir, no cuánto falta."""
+    orden = T.preparar(8671067338, "/estado electronica", CONFIG, SECRETO, AHORA)
+    texto = T.resumen_telegram(
+        orden,
+        {"code": 0, "visibilidad": "private", "ventana": {"restante": 0}},
+    )
+    assert "Ventana cumplida" in texto
+    assert "/publicar electronica" in texto
+    assert "quedan" not in texto
+
+
+def test_estado_sin_ventana_no_habla_de_recordatorios():
+    orden = T.preparar(8671067338, "/estado electronica", CONFIG, SECRETO, AHORA)
+    texto = T.resumen_telegram(orden, {"code": 0, "visibilidad": "public"})
+    assert "Recordatorio" not in texto
+    assert "Ventana" not in texto
+
+
+def test_ejecutar_orden_estado_adjunta_la_ventana_anotada():
+    """El cableado: `/estado` lee la ventana y calcula el restante en capa 3."""
+    import ventana_visibilidad as W
+
+    original_ejecutar, original_ruta = T._ejecutar, W.RUTA_POR_DEFECTO
+    with tempfile.TemporaryDirectory() as tmp:
+        W.RUTA_POR_DEFECTO = Path(tmp) / "ventanas.json"
+        try:
+            T._ejecutar = lambda argv, orden, timeout: {
+                "code": 0,
+                "visibilidad": "private",
+                "ultimo_push": "2026-12-02T10:00:00Z",
+            }
+            import time as _time
+
+            W.registrar(
+                clave="electronica",
+                repo="cero97-ctrl/ELECTRONICA",
+                etiqueta="E",
+                chat_id=8671067338,
+                minutos=30,
+                ahora=_time.time(),
+            )
+            orden = T.preparar(8671067338, "/estado electronica", CONFIG, SECRETO, AHORA)
+            resultado = T.ejecutar_orden(orden)
+            ventana = resultado["ventana"]
+            assert ventana["clave"] == "electronica"
+            assert 28 <= ventana["restante"] <= 30
+
+            # Sin ventana anotada no se inventa un recordatorio.
+            W.descartar("electronica")
+            assert "ventana" not in T.ejecutar_orden(orden)
+        finally:
+            T._ejecutar, W.RUTA_POR_DEFECTO = original_ejecutar, original_ruta
+
+
+def test_los_mensajes_de_repo_no_llevan_marcas_de_markdown():
+    """El gateway los envía con `parse_mode=None`: los asteriscos se verían."""
+    casos = [
+        T.preparar(8671067338, "/estado electronica", CONFIG, SECRETO, AHORA),
+        T.preparar(8671067338, "/ocultar electronica 60", CONFIG, SECRETO, AHORA),
+        T.preparar(8671067338, "/publicar electronica", CONFIG, SECRETO, AHORA),
+        T.preparar(8671067338, "/publicar s02", CONFIG, SECRETO, AHORA),
+    ]
+    resultados = [
+        {"code": 0, "visibilidad": "private", "ventana": {"restante": 10}},
+        {"code": 0, "ventana": {"vence": AHORA + 3600}},
+        {"code": 0, "barrera": {"permitido": True, "avisos": ["x"]}, "visibilidad_actual": "private"},
+        {"code": 0, "archivos": [{"archivo": "rol_rojo_alumno.html"}]},
+    ]
+    for orden, resultado in zip(casos, resultados):
+        texto = T.resumen_telegram(orden, resultado)
+        assert "*" not in texto, texto
+        assert "`" not in texto, texto
+
+
 def test_directiva_y_codigo_declaran_los_mismos_repos():
     """La capa 1 es el dato; `REPOS` es el código. Divergir es un fallo mudo."""
     import yaml

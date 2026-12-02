@@ -145,6 +145,29 @@ def vencidas(estado: dict, ahora: float) -> list[dict]:
     return lista
 
 
+def ventana_de(estado: dict, clave: str) -> dict | None:
+    """La ventana anotada para esa clave, o `None`. Puro.
+
+    Devuelve una copia: quien la formatee puede añadirle campos derivados (por
+    ejemplo los minutos restantes) sin tocar el estado en memoria.
+    """
+    ventana = _solo_ventanas(estado).get(str(clave))
+    return dict(ventana) if isinstance(ventana, dict) else None
+
+
+def minutos_restantes(ventana: dict, ahora: float) -> int:
+    """Minutos que faltan, redondeando hacia arriba. 0 si ya venció. Puro.
+
+    `ceil` y no `floor` a propósito: con 30 s por delante decir «queda 1 min» es
+    cierto y decir «queda 0 min» suena a que ya venció. Al revés que `vencidas`,
+    aquí no hay borde ambiguo: si queda algo, queda.
+    """
+    faltan = float(ventana.get("vence", 0)) - float(ahora)
+    if faltan <= 0:
+        return 0
+    return int(-(-faltan // 60))
+
+
 def debe_cancelar(accion: str, resultado: dict) -> bool:
     """True si la orden deja el repo público: la ventana ya no tiene sentido.
 

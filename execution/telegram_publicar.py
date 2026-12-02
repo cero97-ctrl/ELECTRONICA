@@ -431,6 +431,14 @@ def ejecutar_orden(orden: Orden, timeout: int = 900) -> dict:
         )
     elif W.debe_cancelar(orden.accion, resultado):
         W.descartar(orden.curso)
+    elif orden.accion == "estado":
+        # `/estado` es la pregunta «¿cuánto queda?» durante la ventana de
+        # exámenes. Se adjunta la ventana anotada (si hay) para que el resumen
+        # pueda decir cuántos minutos faltan sin volver a leer el disco.
+        ventana = W.ventana_de(W.cargar(), orden.curso)
+        if ventana is not None:
+            ventana["restante"] = W.minutos_restantes(ventana, time.time())
+            resultado["ventana"] = ventana
     return resultado
 
 
@@ -575,12 +583,29 @@ def _resumen_repo(orden: Orden, resultado: dict) -> str:
     if orden.accion == "estado":
         if code != 0:
             return f"❌ No pude leer el estado: {resultado.get('message', 'error')}"
-        return (
-            f"ℹ️ {orden.etiqueta}\n"
-            f"Repo: {orden.repo}\n"
-            f"Visibilidad: {resultado.get('visibilidad', '?')}\n"
-            f"Último push: {resultado.get('ultimo_push') or 'desconocido'}"
-        )
+        lineas = [
+            f"ℹ️ {orden.etiqueta}",
+            f"Repo: {orden.repo}",
+            f"Visibilidad: {resultado.get('visibilidad', '?')}",
+            f"Último push: {resultado.get('ultimo_push') or 'desconocido'}",
+        ]
+        ventana = resultado.get("ventana")
+        if isinstance(ventana, dict):
+            clave = ventana.get("clave") or orden.curso
+            restante = int(ventana.get("restante", 0))
+            if restante > 0:
+                lineas.append(
+                    f"Recordatorio: quedan {restante} min; al vencer te aviso "
+                    f"por aquí (/confirmar lo cancela)"
+                )
+            else:
+                # Vencida y aún anotada: el aviso sale en el próximo ciclo del
+                # bucle, o ya salió y sólo falta re-publicar.
+                lineas.append(
+                    f"Ventana cumplida: toca /publicar {clave} y "
+                    f"/confirmar {clave} <token>"
+                )
+        return "\n".join(lineas)
     if orden.accion == "preparar":
         barrera = resultado.get("barrera") or {}
         if code != 0 or (barrera and not barrera.get("permitido")):
@@ -588,9 +613,9 @@ def _resumen_repo(orden: Orden, resultado: dict) -> str:
                 barrera.get("motivos") or [resultado.get("message", "error")]
             )
             return (
-                f"🚫 *Bloqueado* — {orden.etiqueta}\n"
+                f"🚫 Bloqueado — {orden.etiqueta}\n"
                 f"{motivos}\n"
-                "No se emite token: corrígelo y vuelve a `/publicar electronica`."
+                "No se emite token: corrígelo y vuelve a /publicar electronica."
             )
         if resultado.get("cambios") is False:
             visibilidad = resultado.get("visibilidad_actual", "public")
@@ -609,17 +634,17 @@ def _resumen_repo(orden: Orden, resultado: dict) -> str:
             return "\n".join(lineas)
         avisos = " | ".join(barrera.get("avisos") or []) or "sin avisos"
         return (
-            f"✅ *Dry-run listo* — {orden.etiqueta}\n"
+            f"✅ Dry-run listo — {orden.etiqueta}\n"
             f"Visibilidad actual: {resultado.get('visibilidad_actual', 'private')}\n"
             f"Barrera: {barrera.get('resumen', 'sin hallazgos')}\n"
             f"Avisos: {avisos}\n"
-            f"Para publicar: `/confirmar {orden.curso} {orden.token}`"
+            f"Para publicar: /confirmar {orden.curso} {orden.token}"
         )
     if orden.accion == "ocultar":
         if code != 0:
             return f"❌ No pude ocultar el repo: {resultado.get('message', 'error')}"
         lineas = [
-            f"✅ *Oculto* — {orden.etiqueta}",
+            f"✅ Oculto — {orden.etiqueta}",
             f"Repo: {orden.repo} · visibilidad: private",
             "La URL responde 404. No se subió contenido.",
         ]
@@ -638,7 +663,7 @@ def _resumen_repo(orden: Orden, resultado: dict) -> str:
                 # ofrecerlo: el repo quedaría privado y nadie avisaría.
                 lineas.append(
                     "⚠️ No pude guardar el recordatorio; acuérdate de "
-                    f"`/publicar {orden.curso}` al terminar."
+                    f"/publicar {orden.curso} al terminar."
                 )
         return "\n".join(lineas)
     # confirmar -> publicar
@@ -646,14 +671,14 @@ def _resumen_repo(orden: Orden, resultado: dict) -> str:
         barrera = resultado.get("barrera") or {}
         if barrera and not barrera.get("permitido", True):
             return (
-                f"🚫 *Bloqueado* — {orden.etiqueta}\n"
+                f"🚫 Bloqueado — {orden.etiqueta}\n"
                 + " ".join(barrera.get("motivos") or [])
             )
         return f"❌ Falló el cambio a público: {resultado.get('message', 'error')}"
     if resultado.get("cambios") is False:
         return f"ℹ️ {orden.etiqueta} ya estaba público; no hubo que cambiar nada."
     return (
-        f"✅ *Público* — {orden.etiqueta}\n"
+        f"✅ Público — {orden.etiqueta}\n"
         f"Repo: {orden.repo} · visibilidad: {resultado.get('visibilidad', 'public')}\n"
         f"URL: https://github.com/{orden.repo}"
     )
@@ -671,19 +696,19 @@ def resumen_telegram(orden: Orden, resultado: dict) -> str:
         archivos = resultado.get("archivos", [])
         nombres = ", ".join(item.get("archivo", "?") for item in archivos)
         return (
-            f"✅ *Dry-run listo* — {orden.etiqueta}\n"
+            f"✅ Dry-run listo — {orden.etiqueta}\n"
             f"Archivos (solo alumno): {nombres or 'ninguno'}\n"
-            f"Para publicar: `/confirmar {orden.curso} {orden.token}`"
+            f"Para publicar: /confirmar {orden.curso} {orden.token}"
         )
     if orden.accion == "ocultar":
         return (
-            f"✅ *Oculto* — {orden.etiqueta}\n"
+            f"✅ Oculto — {orden.etiqueta}\n"
             f"Repo: {orden.repo} · visibilidad: private\n"
             "La URL responde 404. No se subió contenido."
         )
     visibilidad = resultado.get("visibilidad", "?")
     return (
-        f"✅ *Publicado* — {orden.etiqueta}\n"
+        f"✅ Publicado — {orden.etiqueta}\n"
         f"Repo: {orden.repo} · visibilidad: {visibilidad}\n"
         f"URL: {resultado.get('url', '?')}"
     )

@@ -4,7 +4,7 @@ description: >-
   y private -> public) desde el bot de Telegram, sin depender de una sesión de
   OpenCode abierta. Ocultar es un interruptor de un solo paso; publicar exige
   dry-run con barrera determinista y token de confirmación.
-version: 1.1.0
+version: 1.1.1
 
 goal: >-
   Que el servicio `telegram_gateway.service` reciba un comando fijo
@@ -18,6 +18,11 @@ goal: >-
   `execution/publicar_github.py`.
 
 history: >-
+  v1.1.1 (2026-12-02) `/estado` responde «cuanto queda» durante la ventana
+  (minutos restantes, redondeando hacia arriba, o el aviso de que ya vencio y
+  toca re-publicar) y los mensajes del interruptor pasan a texto plano: el
+  gateway los envia con `parse_mode=None`, asi que los asteriscos y las comillas
+  invertidas se veian literales.
   v1.1.0 (2026-12-02) ventana con recordatorio: `/ocultar electronica <minutos>`
   anota un vencimiento y el bucle de long polling avisa al chat cuando se cumple.
   El aviso NO lleva token (uno emitido al ocultar habria caducado antes del
@@ -181,6 +186,17 @@ ventana:
     siguiente ciclo. Un recordatorio perdido deja el repo privado sin que nadie
     se entere; un duplicado tras un corte entre el envío y el borrado es el
     precio aceptado.
+  consulta: >-
+    `/estado electronica` adjunta la ventana anotada y responde «quedan N min»
+    (redondeo hacia arriba: con 30 s por delante se dice 1 min, no 0), o
+    «Ventana cumplida: toca /publicar» si el plazo ya paso y el aviso aun no
+    salio. Es la pregunta que se hace mientras los alumnos tienen los
+    cuestionarios abiertos y no hay que esperar al recordatorio para saberlo.
+  formato: >-
+    Todos los mensajes del interruptor son texto plano (sin `*negrita*` ni
+    comillas invertidas): `flujo_telegram.py` los envia con `parse_mode=None`.
+    No se activa Markdown porque los hallazgos de la barrera traen rutas con `_`
+    y un solo caracter de entidad mal puesto tumba el mensaje entero.
   estado_ilegible: >-
     Un JSON corrupto devuelve `{"ventanas": {}, "_problema": ...}`: se pierde el
     recordatorio (y queda dicho en el log), pero el bot sigue atendiendo
