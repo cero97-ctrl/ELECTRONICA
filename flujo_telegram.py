@@ -7,9 +7,10 @@ from dotenv import load_dotenv
 from execution.telegram_api import get_updates, send_message, leer_offset, guardar_offset
 from execution.mcp_client import call_mcp_tool
 from execution.telegram_publicar import CURSOS, REPOS, despachar, resumen_telegram
+from execution.publicar_github import estado_repo
 from execution import ventana_visibilidad
 
-def avisar_ventanas_vencidas(ahora=None, enviar=None, ruta=None):
+def avisar_ventanas_vencidas(ahora=None, enviar=None, ruta=None, consultar=None):
     """Manda el recordatorio de las ventanas cumplidas y las descarta.
 
     Se llama en cada ciclo del bucle de polling, haya o no mensajes nuevos. Si
@@ -18,10 +19,17 @@ def avisar_ventanas_vencidas(ahora=None, enviar=None, ruta=None):
     que es exactamente lo que esta función existe para evitar. Un duplicado tras
     un corte entre el envío y el borrado es aceptable a cambio de eso.
 
-    `ruta` permite apuntar a un estado de prueba; en producción es la de
-    `ventana_visibilidad.RUTA_POR_DEFECTO`.
+    Antes de enviar se relee la visibilidad: si el repo ya está público (alguien
+    lo cambió desde la web de GitHub, que el bot no ve), el aviso sobra y se
+    descarta la ventana en vez de pedir que se haga algo ya hecho. Si la lectura
+    falla se envía igual: callar por no poder verificar es el fallo caro.
+
+    `ruta` permite apuntar a un estado de prueba y `consultar` inyectar la
+    lectura de visibilidad; en producción son `ventana_visibilidad.RUTA_POR_DEFECTO`
+    y `estado_repo`.
     """
     avisar = enviar or send_message
+    ver = consultar or estado_repo
     estado = ventana_visibilidad.cargar(ruta)
     if estado.get("_problema"):
         print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] ventanas: {estado['_problema']}")
@@ -29,6 +37,17 @@ def avisar_ventanas_vencidas(ahora=None, enviar=None, ruta=None):
     for ventana in ventana_visibilidad.vencidas(
         estado, time.time() if ahora is None else ahora
     ):
+        try:
+            actual = ver(ventana.get("repo", ""))
+        except Exception:  # noqa: BLE001 — no poder leer no impide avisar
+            actual = None
+        if isinstance(actual, dict) and actual.get("visibilidad") == "public":
+            ventana_visibilidad.descartar(ventana.get("clave"), ruta)
+            print(
+                f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] "
+                f"ventana {ventana.get('clave')} descartada: el repo ya es público"
+            )
+            continue
         try:
             avisar(
                 ventana.get("chat_id"),

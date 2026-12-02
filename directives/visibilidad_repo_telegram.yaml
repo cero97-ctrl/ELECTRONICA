@@ -177,10 +177,14 @@ ventana:
     dice cuánto duró la ventana, a qué hora venció, que el repo sigue privado y
     los dos comandos que hay que escribir para volver a público.
   cancelacion: >-
-    Un `/confirmar` que deja el repo público descarta la ventana
-    (`ventana_visibilidad.debe_cancelar`). Sin eso, re-publicar a mano antes del
+    Dos caminos. Un `/confirmar` que deja el repo público descarta la ventana en
+    el acto (`ventana_visibilidad.debe_cancelar`); sin eso, re-publicar antes del
     plazo produciría un aviso falso de «sigue privado» minutos después de haber
-    publicado.
+    publicado. Y al vencer, antes de enviar se relee la visibilidad: si el repo ya
+    es público (cambio hecho desde la web de GitHub, que el bot no ve), el aviso
+    sobra y se descarta la ventana en silencio. Si esa lectura falla se envía
+    igual: no poder verificar no puede convertirse en silencio sobre un repo
+    oculto.
   fallo_de_envio: >-
     Si `send_message` falla, la ventana NO se descarta y se reintenta en el
     siguiente ciclo. Un recordatorio perdido deja el repo privado sin que nadie

@@ -107,6 +107,10 @@ ya usan los cuestionarios.
   del examen `/publicar` no se va a quedar bloqueado.
 - ELECTRONICA **no** tiene GitHub Pages (`has_pages: false`), así que ocultarlo no rompe
   ningún sitio: sólo deja los enlaces en 404. Es lo que se busca.
+- Al vencer, el gateway **relee la visibilidad** antes de avisar: si el repo ya es público
+  (cambio desde la web de GitHub, que el bot no ve), descarta la ventana en vez de pedir
+  algo ya hecho. Si la lectura falla, avisa igual — no verificar no puede volverse silencio
+  sobre un repo oculto. `test_telegram_publicar.py` pasa a 68 pruebas.
 
 ### Hallazgo de seguridad (no causado por esta sesión)
 - `git log --all` conserva un `.env` con credenciales reales (`GOOGLE_API_KEY`,

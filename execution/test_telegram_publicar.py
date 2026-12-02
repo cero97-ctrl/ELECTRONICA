@@ -1008,14 +1008,19 @@ def test_gateway_avisa_la_ventana_vencida():
         )
         enviados = []
         enviar = lambda chat, texto, **kw: enviados.append((chat, texto, kw))
+        privado = lambda repo: {"visibilidad": "private"}
 
         # Antes del plazo: silencio, y la ventana sigue anotada.
-        assert G.avisar_ventanas_vencidas(ahora=AHORA + 3599, enviar=enviar, ruta=ruta) == 0
+        assert G.avisar_ventanas_vencidas(
+            ahora=AHORA + 3599, enviar=enviar, ruta=ruta, consultar=privado
+        ) == 0
         assert enviados == []
         assert "electronica" in W.cargar(ruta)["ventanas"]
 
         # Al cumplirse: un aviso al chat que lo pidió y la ventana se descarta.
-        assert G.avisar_ventanas_vencidas(ahora=AHORA + 3600, enviar=enviar, ruta=ruta) == 1
+        assert G.avisar_ventanas_vencidas(
+            ahora=AHORA + 3600, enviar=enviar, ruta=ruta, consultar=privado
+        ) == 1
         assert len(enviados) == 1
         chat, texto, kw = enviados[0]
         assert chat == 8671067338
@@ -1025,7 +1030,9 @@ def test_gateway_avisa_la_ventana_vencida():
         assert W.cargar(ruta)["ventanas"] == {}
 
         # Un segundo ciclo no repite el aviso.
-        assert G.avisar_ventanas_vencidas(ahora=AHORA + 4000, enviar=enviar, ruta=ruta) == 0
+        assert G.avisar_ventanas_vencidas(
+            ahora=AHORA + 4000, enviar=enviar, ruta=ruta, consultar=privado
+        ) == 0
         assert len(enviados) == 1
 
 
@@ -1041,12 +1048,17 @@ def test_gateway_reintenta_si_el_envio_falla():
         def romper(*a, **k):
             raise RuntimeError("sin red")
 
-        assert G.avisar_ventanas_vencidas(ahora=AHORA + 600, enviar=romper, ruta=ruta) == 0
+        privado = lambda repo: {"visibilidad": "private"}
+        assert G.avisar_ventanas_vencidas(
+            ahora=AHORA + 600, enviar=romper, ruta=ruta, consultar=privado
+        ) == 0
         assert "electronica" in W.cargar(ruta)["ventanas"]
 
         enviados = []
         enviar = lambda chat, texto, **kw: enviados.append(chat)
-        assert G.avisar_ventanas_vencidas(ahora=AHORA + 601, enviar=enviar, ruta=ruta) == 1
+        assert G.avisar_ventanas_vencidas(
+            ahora=AHORA + 601, enviar=enviar, ruta=ruta, consultar=privado
+        ) == 1
         assert enviados == [42]
         assert W.cargar(ruta)["ventanas"] == {}
 
@@ -1056,7 +1068,53 @@ def test_gateway_con_estado_ilegible_no_revienta():
     with tempfile.TemporaryDirectory() as tmp:
         ruta = Path(tmp) / "ventanas.json"
         ruta.write_text("{roto", encoding="utf-8")
-        assert G.avisar_ventanas_vencidas(ahora=AHORA, enviar=lambda *a, **k: None, ruta=ruta) == 0
+        assert G.avisar_ventanas_vencidas(
+            ahora=AHORA,
+            enviar=lambda *a, **k: None,
+            ruta=ruta,
+            consultar=lambda repo: {"visibilidad": "private"},
+        ) == 0
+
+
+def test_gateway_descarta_la_ventana_si_ya_es_publico():
+    """Publicado a mano desde la web (fuera del bot): el aviso sobra."""
+    G = _importar_gateway()
+    W = G.ventana_visibilidad
+
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "ventanas.json"
+        W.registrar("electronica", "o/r", "E", 42, 10, AHORA, ruta=ruta)
+        enviados = []
+        enviar = lambda chat, texto, **kw: enviados.append(chat)
+        assert G.avisar_ventanas_vencidas(
+            ahora=AHORA + 600,
+            enviar=enviar,
+            ruta=ruta,
+            consultar=lambda repo: {"visibilidad": "public"},
+        ) == 0
+        assert enviados == []
+        assert W.cargar(ruta)["ventanas"] == {}
+
+
+def test_gateway_avisa_aunque_no_pueda_leer_la_visibilidad():
+    """No poder verificar no puede convertirse en silencio sobre un repo oculto."""
+    G = _importar_gateway()
+    W = G.ventana_visibilidad
+
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "ventanas.json"
+        W.registrar("electronica", "o/r", "E", 42, 10, AHORA, ruta=ruta)
+
+        def sin_red(repo):
+            raise RuntimeError("gh sin sesión")
+
+        enviados = []
+        enviar = lambda chat, texto, **kw: enviados.append(chat)
+        assert G.avisar_ventanas_vencidas(
+            ahora=AHORA + 600, enviar=enviar, ruta=ruta, consultar=sin_red
+        ) == 1
+        assert enviados == [42]
+        assert W.cargar(ruta)["ventanas"] == {}
 
 
 def test_gateway_despacha_estado():
