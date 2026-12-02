@@ -25,6 +25,12 @@ ya usan los cuestionarios.
    historial, incluido el `.env` descrito abajo: convertirlo en bloqueo impediría
    publicar el repo para siempre hasta reescribir la historia, y eso es una decisión
    aparte.
+5. **Uso previsto (aclarado por el usuario al cerrar la sesión):** el repo ELECTRONICA
+   es **público por defecto** y se oculta **solo durante la ventana de presentación de
+   los cuestionarios** (~60 minutos), volviendo a público al terminar. Es una clausura
+   temporal que se repite en cada examen, no un modo de operación permanente. De ahí se
+   sigue que la barrera histórica sea aviso: un bloqueo dejaría el repo sin forma de
+   volver a público tras la ventana.
 
 ## Actividades
 - Capa 3 pura nueva `execution/visibilidad_repo.py::evaluar_barrera`: recibe las tres
@@ -56,6 +62,11 @@ ya usan los cuestionarios.
 - Verificación end-to-end de solo lectura: `/estado electronica` devuelve
   `public` y `2026-11-30T18:53:26Z`; `/publicar electronica` responde «ya está público;
   nada que hacer» y aun así enseña la exposición actual. No se cambió la visibilidad.
+- `directives/visibilidad_repo_telegram.yaml` sube a v1.0.1 con el bloque
+  `uso_previsto`: el ciclo `/ocultar` → exámenes → `/publicar` + `/confirmar` que se
+  repite en cada ventana, por qué el aviso histórico no puede ser bloqueo, y qué **no**
+  cubre la clausura (los repos de cuestionarios son aparte y el contenido de
+  `cursos/*/evaluaciones/` no está en este repo).
 
 ### Hallazgo de seguridad (no causado por esta sesión)
 - `git log --all` conserva un `.env` con credenciales reales (`GOOGLE_API_KEY`,
@@ -69,12 +80,14 @@ ya usan los cuestionarios.
 
 ## Pendientes
 - **Rotar** las cuatro credenciales expuestas en el histórico y actualizar `.env`.
+  Sigue vigente y ahora con más motivo: el repo pasa la mayor parte del tiempo público,
+  así que la exposición no es puntual.
 - Decidir si se reescribe la historia con `git filter-repo --path .env --invert-paths`
   (como ya se hizo con los exámenes en 2026-11-08) y su force-push correspondiente.
 - Revisar los 11 ficheros con patrones de cédula y anonimizar o sustituir por fixtures
-  cuando proceda.
-- Verificar el interruptor real (`/ocultar electronica` y luego `/publicar` +
-  `/confirmar`) en una ventana acordada: esta sesión no cambió la visibilidad.
+  cuando proceda. Se vuelven visibles en cada ventana pública, no solo al publicar.
+- Primera ventana real: cerrar con `/ocultar electronica` y abrir con `/publicar` +
+  `/confirmar` cronometrados, para medir cuánto tarda el ciclo completo.
 - Siguen abiertos los pendientes docentes del detector S02: veredicto en las 2 filas
   `indeterminada`, el estudiante del grupo 4/Legal sin entrega y la posible reentrega a
   los 3 del grupo 2.

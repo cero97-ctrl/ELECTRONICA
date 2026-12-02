@@ -4,7 +4,7 @@ description: >-
   y private -> public) desde el bot de Telegram, sin depender de una sesión de
   OpenCode abierta. Ocultar es un interruptor de un solo paso; publicar exige
   dry-run con barrera determinista y token de confirmación.
-version: 1.0.0
+version: 1.0.1
 
 goal: >-
   Que el servicio `telegram_gateway.service` reciba un comando fijo
@@ -18,6 +18,9 @@ goal: >-
   `execution/publicar_github.py`.
 
 history: >-
+  v1.0.1 (2026-12-02) documenta el uso previsto: el repo es publico por defecto
+  y se oculta solo durante la ventana de presentacion de cuestionarios. Ese es
+  el motivo de que los hallazgos historicos sean aviso y no bloqueo.
   v1.0.0 (2026-12-02) primera versión. Extiende `telegram_publicar.py` con un
   registro `REPOS` (clave `electronica`) en paralelo al registro `CURSOS`
   (`s02`, `s03`), reutilizando el mismo parser, el mismo chat autorizado y el
@@ -39,6 +42,32 @@ scope:
     Decision del usuario (2026-12-02): solo el repo principal. Nunca se acepta
     un `owner/repo` escrito en el mensaje de Telegram: el destino sale de
     `repositorios`.
+
+uso_previsto:
+  patron: >-
+    Decision del usuario (2026-12-02): el repo ELECTRONICA es PUBLICO por
+    defecto y se oculta SOLO durante la ventana de presentacion de los
+    cuestionarios (del orden de 60 minutos), volviendo a publico al terminar.
+    El interruptor no es un modo de operacion permanente: es una clausura
+    temporal, y el ciclo se repite cada vez que hay examen.
+  ciclo: >-
+    `/ocultar electronica` al empezar la ventana -> examenes -> `/publicar
+    electronica` (dry-run) -> `/confirmar electronica <token>` al cerrar. Ocultar
+    es de un paso porque no expone nada; publicar es de dos pasos porque expone
+    el historial completo.
+  consecuencia_en_la_barrera: >-
+    Por eso la barrera trata los hallazgos historicos (nombres sensibles en
+    `git log --all`, entre ellos el `.env` borrado en `acdb783`) como AVISO y no
+    como bloqueo: un bloqueo permanente impediria devolver el repo a publico
+    despues de cada examen, y el ciclo entero quedaria inutilizable. Los
+    secretos en ficheros trackeados del HEAD si bloquean, porque esos se pueden
+    borrar sin reescribir historia.
+  no_cubre: >-
+    Ocultar ELECTRONICA no retira nada de los repos de cuestionarios (SEMANA_02,
+    SEMANA_03): son repos aparte, publicos por GitHub Pages, y el contenido de
+    `cursos/*/evaluaciones/` no esta en este repo (esta gitignored y se purgo del
+    historial en 2026-11-08). Ocultar tampoco retira copias ya clonadas o
+    cacheadas: clausura la URL, no el pasado.
 
 security:
   chat_ids: [8671067338]   # procede de telegram_gateway.yaml (fuente única)
