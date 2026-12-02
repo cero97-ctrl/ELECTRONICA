@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 from execution.telegram_api import get_updates, send_message, leer_offset, guardar_offset
 from execution.mcp_client import call_mcp_tool
-from execution.telegram_publicar import despachar, resumen_telegram
+from execution.telegram_publicar import CURSOS, REPOS, despachar, resumen_telegram
 
 def load_config():
     directive_path = os.path.join("directives", "telegram_gateway.yaml")
@@ -34,15 +34,23 @@ def process_message(message, config, idempotencia=""):
     # 2. Command Parsing (Simple mapping)
     text = text.strip()
     if text == "/start" or text == "/help":
+        # El vocabulario se toma de los registros de la capa 3: añadir un curso
+        # o un repo allí lo muestra aquí sin tocar este texto.
+        cursos = "|".join(CURSOS)
+        repos = "|".join(REPOS)
         help_text = (
             "🤖 *Telegram Gateway MCP*\n\n"
             "Comandos disponibles:\n"
             "`/ping` - Prueba de conectividad\n"
             "`/diagnostico` - Ejecuta el servidor de diagnóstico\n"
             "`/latex <código>` - Compila código LaTeX\n"
-            "`/publicar s02|s03` - Prepara los cuestionarios (dry-run)\n"
-            "`/confirmar s02|s03 <token>` - Publica tras revisar el dry-run\n"
-            "`/ocultar s02|s03` - Deja la página en 404 sin borrar contenido\n"
+            f"`/publicar {cursos}` - Prepara los cuestionarios (dry-run)\n"
+            f"`/confirmar {cursos} <token>` - Publica tras revisar el dry-run\n"
+            f"`/ocultar {cursos}` - Deja la página en 404 sin borrar contenido\n"
+            f"`/publicar {repos}` - Dry-run de visibilidad del repo (con barrera)\n"
+            f"`/confirmar {repos} <token>` - Pasa el repo a público\n"
+            f"`/ocultar {repos}` - Pasa el repo a privado (un solo paso)\n"
+            f"`/estado {repos}` - Visibilidad actual y último push\n"
             "*(Otros comandos en desarrollo)*"
         )
         send_message(chat_id, help_text)
@@ -57,8 +65,9 @@ def process_message(message, config, idempotencia=""):
     # El gateway NO interpreta lenguaje natural ni depende de una sesión abierta:
     # valida el comando y ejecuta el publicador oficial desde el propio servicio.
     # La decisión vive en execution/telegram_publicar.py, no en el chat ni en un
-    # prompt; la barrera anti-fuga sigue en execution/publicar_cuestionario.py.
-    if text.startswith(("/publicar ", "/confirmar ", "/ocultar ")):
+    # prompt; la barrera anti-fuga sigue en execution/publicar_cuestionario.py y
+    # la del interruptor de visibilidad en execution/visibilidad_repo.py.
+    if text.startswith(("/publicar ", "/confirmar ", "/ocultar ", "/estado ")):
         secreto = os.getenv("TELEGRAM_PUBLISH_SECRET") or os.getenv("TELEGRAM_BOT_TOKEN") or ""
         orden, resultado = despachar(chat_id, text, config, secreto)
         print(

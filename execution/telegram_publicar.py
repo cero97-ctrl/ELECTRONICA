@@ -3,27 +3,36 @@
 
 El gateway (capa 2) NO interpreta lenguaje natural: recibe un comando fijo y
 llama a `despachar()` de este módulo. Aquí vive toda la lógica de decisión, con
-un vocabulario cerrado y funciones puras verificables sin red:
+un vocabulario cerrado y funciones puras verificables sin red.
 
-    preparar(chat_id, token, "/publicar s03")  -> orden de dry-run
-    preparar(chat_id, token, "/confirmar s03") -> orden de push
-    preparar(chat_id, token, "/ocultar s03")   -> orden de visibilidad private
+Dos clases de objeto, un solo parser y un solo token:
 
-Publicar es siempre de dos pasos: `/publicar <curso>` sólo prepara y muestra el
-payload; `/confirmar <curso>` lo publica. Un token de confirmación ligado al
-dry-run evita que un `/confirmar` aislado publique algo que nadie revisó.
-`/ocultar <curso>` es de un solo paso: cambia la visibilidad a `private` sin
+    /publicar|/confirmar|/ocultar <curso>   -> publica u oculta un cuestionario
+    /publicar|/confirmar|/ocultar electronica -> interruptor del repo principal
+    /estado electronica                     -> solo lectura, visibilidad actual
+
+Publicar es siempre de dos pasos: `/publicar <clave>` sólo prepara y muestra el
+payload o la barrera; `/confirmar <clave>` ejecuta. Un token de confirmación
+ligado al dry-run evita que un `/confirmar` aislado haga algo que nadie revisó.
+`/ocultar <clave>` es de un solo paso: cambia la visibilidad a `private` sin
 subir contenido. Es un interruptor de emergencia; no hay payload que revisar.
 
+Para el repositorio, `/publicar electronica` no sube nada: corre la barrera
+determinista de `execution/visibilidad_repo.py` (secretos, cédulas, histórico) y
+sólo con el token se pasa a `public`. La barrera se repite al confirmar: entre
+el dry-run y el `/confirmar` pueden haber commiteado un secreto.
+
 `ejecutar_orden()` es el único punto con efectos externos: delega en
-`flujo_publicar_cuestionario.py` (capa 2 de publicación) y, en última instancia,
-en `execution/publicar_cuestionario.py` (barrera anti-fuga). Esta capa no
-reimplementa esa barrera; sólo valida la orden y reporta el resultado.
+`flujo_publicar_cuestionario.py` o en `flujo_visibilidad_repo.py` (capa 2) y, en
+última instancia, en `execution/publicar_github.py` (mecánica de GitHub). Esta
+capa no reimplementa la barrera anti-fuga ni el interruptor de visibilidad; sólo
+valida la orden y reporta el resultado.
 
 Desde 2026-11-28 el modo operativo es **directo**: el propio servicio de
 Telegram ejecuta la orden, sin requerir una sesión de OpenCode abierta. Las
 funciones del puente (`reenviar_a_sesion`, `mensaje_puente`) se conservan como
-compatibilidad/opción, pero el gateway ya no las usa.
+compatibilidad/opción, pero el gateway ya no las usa y sólo aceptan cursos: el
+interruptor del repo no es accesible por el puente legado.
 
 Códigos de salida (CLI): 0 ok · 2 comando/token inválido · 3 chat no autorizado ·
 4 fallo del publicador.
@@ -50,6 +59,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 PYTHON = sys.executable
 FLUJO_PUBLICAR = RAIZ / "flujo_publicar_cuestionario.py"
+FLUJO_VISIBILIDAD = RAIZ / "flujo_visibilidad_repo.py"
 
 # Vocabulario cerrado. No se aceptan rutas ni nombres de repo desde Telegram.
 CURSOS: dict[str, dict[str, str]] = {
@@ -65,9 +75,23 @@ CURSOS: dict[str, dict[str, str]] = {
     },
 }
 
+# Repositorios cuyo interruptor de visibilidad se puede accionar desde Telegram.
+# Sólo el principal, por decisión del usuario (2026-12-02). Añadir uno aquí
+# exige añadirlo también en directives/visibilidad_repo_telegram.yaml: la capa 1
+# es el dato y la capa 2 lo valida; el test de vocabulario cruzado detecta la
+# divergencia. Nunca se acepta un owner/repo escrito en el mensaje.
+REPOS: dict[str, dict[str, str]] = {
+    "electronica": {
+        "repo": "cero97-ctrl/ELECTRONICA",
+        "etiqueta": "Repositorio ELECTRONICA (workspace)",
+    },
+}
+
 # Una sola definición del vocabulario para mensajes y para el puente legado:
 # añadir un curso aquí lo habilita en los tres sitios a la vez.
 CURSOS_ADMITIDOS = ", ".join(CURSOS)
+REPOS_ADMITIDOS = ", ".join(REPOS)
+DESTINOS_ADMITIDOS = ", ".join([*CURSOS, *REPOS])
 _CURSOS_REGEX = "(?:" + "|".join(re.escape(curso) for curso in CURSOS) + ")"
 
 
@@ -75,14 +99,15 @@ _CURSOS_REGEX = "(?:" + "|".join(re.escape(curso) for curso in CURSOS) + ")"
 class Orden:
     """Orden ya validada, lista para ejecutar."""
 
-    accion: str  # "preparar" | "confirmar" | "ocultar"
-    curso: str
+    accion: str  # "preparar" | "confirmar" | "ocultar" | "estado"
+    curso: str  # clave del registro (un curso o un repo)
     web_dir: str
     repo: str
     etiqueta: str
     token: str = ""
     codigo: int = 0
     motivo: str = ""
+    objeto: str = "cuestionario"  # "cuestionario" | "repo"
 
 
 def _chat_autorizado(chat_id: int, config: dict) -> bool:
@@ -105,39 +130,125 @@ def _token_esperado(chat_id: int, curso: str, nonce: str, secreto: str) -> str:
     return hmac.new(secreto.encode("utf-8"), mensaje, hashlib.sha256).hexdigest()[:16]
 
 
+def _verificar_token(
+    chat_id: int, clave: str, token: str, config: dict, ahora: float, secreto: str
+) -> bool:
+    """True si el token corresponde a un `/publicar` de la misma clave y chat.
+
+    El nonce se genera con `int(time.time())`, es decir, un segundo arbitrario.
+    Buscar sólo en saltos de 30 s hacía que un token válido se rechazara salvo
+    que la diferencia de segundos fuera múltiplo de 30 (fallo real 2026-11-28).
+    Son <=901 HMAC baratos; la ventana se respeta exactamente.
+    """
+    try:
+        ventana = int(config["configuration"]["telegram"].get("confirm_window_seconds", 900))
+    except (KeyError, TypeError, ValueError):
+        ventana = 900
+    for delta in range(0, ventana + 1):
+        esperado = _token_esperado(chat_id, clave, str(int(ahora) - delta), secreto)
+        if hmac.compare_digest(token, esperado):
+            return True
+    return False
+
+
+def _preparar_repo(
+    comando: str,
+    clave: str,
+    partes: list[str],
+    chat_id: int,
+    config: dict,
+    secreto: str,
+    ahora: float,
+) -> Orden:
+    """Órdenes del interruptor de visibilidad del repositorio.
+
+    `/ocultar` y `/estado` son de un paso (el primero no sube contenido y el
+    segundo no cambia nada). `/publicar` emite token; `/confirmar` lo exige.
+    """
+    datos = REPOS[clave]
+    base = {
+        "curso": clave,
+        "web_dir": "",
+        "repo": datos["repo"],
+        "etiqueta": datos["etiqueta"],
+        "objeto": "repo",
+    }
+    if comando in ("/publicar", "/ocultar", "/estado"):
+        if len(partes) != 2:
+            return Orden(
+                "", "", "", "", "",
+                codigo=2,
+                motivo=f"uso: {comando} {clave} (sin argumentos adicionales)",
+            )
+        if comando == "/estado":
+            return Orden(accion="estado", **base)
+        if comando == "/ocultar":
+            return Orden(accion="ocultar", **base)
+        nonce = str(int(ahora))
+        return Orden(
+            accion="preparar",
+            token=_token_esperado(chat_id, clave, nonce, secreto),
+            **base,
+        )
+
+    # /confirmar: exige exactamente el token del dry-run y dentro de la ventana.
+    if len(partes) != 3:
+        return Orden("", "", "", "", "", codigo=2, motivo=f"uso: /confirmar {clave} <token>")
+    if not _verificar_token(chat_id, clave, partes[2], config, ahora, secreto):
+        return Orden(
+            "", "", "", "", "",
+            codigo=2,
+            motivo=f"token ausente, incorrecto o caducado; vuelve a /publicar {clave}",
+        )
+    return Orden(accion="confirmar", token=partes[2], **base)
+
+
 def preparar(
     chat_id: int, texto: str, config: dict, secreto: str, ahora: float | None = None
 ) -> Orden:
     """Parsea un comando fijo y devuelve una orden validada o un error.
 
     Formatos aceptados (sin argumentos extra, sin texto libre):
-        /publicar <curso>
-        /confirmar <curso> <token>
-        /ocultar <curso>
+        /publicar <clave>              /confirmar <clave> <token>
+        /ocultar <clave>               /estado <clave>
 
-    El `<curso>` es una clave de CURSOS; hoy `s02` y `s03`.
+    `<clave>` es un curso (`s02`, `s03`) o un repositorio con interruptor
+    (`electronica`). `/estado` sólo aplica a repositorios.
     """
     ahora = time.time() if ahora is None else ahora
     if not _chat_autorizado(chat_id, config):
         return Orden("", "", "", "", "", codigo=3, motivo="chat no autorizado")
 
     partes = (texto or "").strip().split()
-    if len(partes) < 2 or partes[0] not in ("/publicar", "/confirmar", "/ocultar"):
+    if len(partes) < 2 or partes[0] not in ("/publicar", "/confirmar", "/ocultar", "/estado"):
         return Orden(
             "", "", "", "", "",
             codigo=2,
             motivo=(
-                f"comando no reconocido; usa /publicar {CURSOS_ADMITIDOS}, "
-                f"/confirmar <curso> <token> o /ocultar {CURSOS_ADMITIDOS}"
+                f"comando no reconocido; usa /publicar {DESTINOS_ADMITIDOS}, "
+                f"/confirmar <clave> <token>, /ocultar {DESTINOS_ADMITIDOS} "
+                f"o /estado {REPOS_ADMITIDOS}"
             ),
         )
-    comando, curso = partes[0], partes[1]
-    datos = CURSOS.get(curso)
+    comando, clave = partes[0], partes[1]
+    if clave in REPOS:
+        return _preparar_repo(comando, clave, partes, chat_id, config, secreto, ahora)
+
+    datos = CURSOS.get(clave)
     if datos is None:
         return Orden(
             "", "", "", "", "",
             codigo=2,
-            motivo=f"curso {curso!r} no permitido; disponibles: {', '.join(CURSOS)}",
+            motivo=f"destino {clave!r} no permitido; disponibles: {DESTINOS_ADMITIDOS}",
+        )
+    if comando == "/estado":
+        return Orden(
+            "", "", "", "", "",
+            codigo=2,
+            motivo=(
+                f"uso: /estado {REPOS_ADMITIDOS} "
+                f"(los cuestionarios se revisan con /publicar {clave})"
+            ),
         )
 
     if comando == "/publicar":
@@ -145,16 +256,16 @@ def preparar(
             return Orden(
                 "", "", "", "", "",
                 codigo=2,
-                motivo=f"uso: /publicar {curso} (sin argumentos adicionales)",
+                motivo=f"uso: /publicar {clave} (sin argumentos adicionales)",
             )
         nonce = str(int(ahora))
         return Orden(
             "preparar",
-            curso,
+            clave,
             datos["web_dir"],
             datos["repo"],
             datos["etiqueta"],
-            token=_token_esperado(chat_id, curso, nonce, secreto),
+            token=_token_esperado(chat_id, clave, nonce, secreto),
         )
 
     # /ocultar: un solo paso, sin token. Sólo cambia visibilidad; NO hace push
@@ -164,10 +275,10 @@ def preparar(
             return Orden(
                 "", "", "", "", "",
                 codigo=2,
-                motivo=f"uso: /ocultar {curso} (sin argumentos adicionales)",
+                motivo=f"uso: /ocultar {clave} (sin argumentos adicionales)",
             )
         return Orden(
-            "ocultar", curso, datos["web_dir"], datos["repo"], datos["etiqueta"]
+            "ocultar", clave, datos["web_dir"], datos["repo"], datos["etiqueta"]
         )
 
     # /confirmar: exige exactamente el token del dry-run y dentro de la ventana.
@@ -175,32 +286,16 @@ def preparar(
         return Orden(
             "", "", "", "", "",
             codigo=2,
-            motivo=f"uso: /confirmar {curso} <token>",
+            motivo=f"uso: /confirmar {clave} <token>",
         )
-    token = partes[2]
-    try:
-        ventana = int(config["configuration"]["telegram"].get("confirm_window_seconds", 900))
-    except (KeyError, TypeError, ValueError):
-        ventana = 900
-    # El nonce se genera con `int(time.time())`, es decir, un segundo arbitrario.
-    # Buscar sólo en saltos de 30 s hacía que un token válido se rechazara salvo
-    # que la diferencia de segundos fuera múltiplo de 30 (fallo real 2026-11-28).
-    # Son <=901 HMAC baratos; la ventana se respeta exactamente.
-    for delta in range(0, ventana + 1):
-        esperado = _token_esperado(chat_id, curso, str(int(ahora) - delta), secreto)
-        if hmac.compare_digest(token, esperado):
-            return Orden(
-                "confirmar",
-                curso,
-                datos["web_dir"],
-                datos["repo"],
-                datos["etiqueta"],
-                token=token,
-            )
+    if not _verificar_token(chat_id, clave, partes[2], config, ahora, secreto):
+        return Orden(
+            "", "", "", "", "",
+            codigo=2,
+            motivo=f"token ausente, incorrecto o caducado; vuelve a /publicar {clave}",
+        )
     return Orden(
-        "", "", "", "", "",
-        codigo=2,
-        motivo=f"token ausente, incorrecto o caducado; vuelve a /publicar {curso}",
+        "confirmar", clave, datos["web_dir"], datos["repo"], datos["etiqueta"], token=partes[2]
     )
 
 
@@ -224,14 +319,31 @@ def comando_publicar(orden: Orden) -> list[str]:
     return base + ["--push", "--visibilidad", "public"]
 
 
-def ejecutar_orden(orden: Orden, timeout: int = 900) -> dict:
-    """Ejecuta la orden ya validada y devuelve un dict serializable."""
-    if orden.codigo:
-        return {"status": "error", "code": orden.codigo, "message": orden.motivo}
-    cmd = comando_publicar(orden)
+def comando_visibilidad(orden: Orden) -> list[str]:
+    """argv del orquestador del interruptor de visibilidad (sin shell)."""
+    accion = {
+        "preparar": "preparar",
+        "confirmar": "publicar",
+        "ocultar": "ocultar",
+        "estado": "estado",
+    }[orden.accion]
+    return [
+        PYTHON,
+        str(FLUJO_VISIBILIDAD),
+        "--repo",
+        orden.repo,
+        "--accion",
+        accion,
+        "--json",
+        "--no-alert",
+    ]
+
+
+def _ejecutar(argv: list[str], orden: Orden, timeout: int) -> dict:
+    """Corre el orquestador y normaliza su salida JSON a un dict."""
     try:
         proc = subprocess.run(
-            cmd, cwd=RAIZ, capture_output=True, text=True, timeout=timeout
+            argv, cwd=RAIZ, capture_output=True, text=True, timeout=timeout
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return {"status": "error", "code": 4, "message": f"no se pudo ejecutar: {exc}"}
@@ -248,6 +360,15 @@ def ejecutar_orden(orden: Orden, timeout: int = 900) -> dict:
     datos["curso"] = orden.curso
     datos["etiqueta"] = orden.etiqueta
     return datos
+
+
+def ejecutar_orden(orden: Orden, timeout: int = 900) -> dict:
+    """Ejecuta la orden ya validada y devuelve un dict serializable."""
+    if orden.codigo:
+        return {"status": "error", "code": orden.codigo, "message": orden.motivo}
+    if orden.objeto == "repo":
+        return _ejecutar(comando_visibilidad(orden), orden, timeout)
+    return _ejecutar(comando_publicar(orden), orden, timeout)
 
 
 def despachar(
@@ -385,10 +506,84 @@ def mensaje_puente(orden: Orden, reenvio: dict) -> str:
     )
 
 
+def _resumen_repo(orden: Orden, resultado: dict) -> str:
+    """Mensaje del interruptor de visibilidad: corto y sin datos personales."""
+    code = resultado.get("code", 1)
+    if orden.accion == "estado":
+        if code != 0:
+            return f"❌ No pude leer el estado: {resultado.get('message', 'error')}"
+        return (
+            f"ℹ️ {orden.etiqueta}\n"
+            f"Repo: {orden.repo}\n"
+            f"Visibilidad: {resultado.get('visibilidad', '?')}\n"
+            f"Último push: {resultado.get('ultimo_push') or 'desconocido'}"
+        )
+    if orden.accion == "preparar":
+        barrera = resultado.get("barrera") or {}
+        if code != 0 or (barrera and not barrera.get("permitido")):
+            motivos = " ".join(
+                barrera.get("motivos") or [resultado.get("message", "error")]
+            )
+            return (
+                f"🚫 *Bloqueado* — {orden.etiqueta}\n"
+                f"{motivos}\n"
+                "No se emite token: corrígelo y vuelve a `/publicar electronica`."
+            )
+        if resultado.get("cambios") is False:
+            visibilidad = resultado.get("visibilidad_actual", "public")
+            lineas = [
+                f"ℹ️ {orden.etiqueta} ya está "
+                f"{'público' if visibilidad == 'public' else 'privado'}; nada que hacer."
+            ]
+            barrera = resultado.get("barrera") or {}
+            hallazgos = list(barrera.get("motivos") or []) + list(barrera.get("avisos") or [])
+            if hallazgos:
+                # El dry-run es también la pregunta «¿es seguro que esto siga
+                # público?». Si no se muestran los hallazgos, la barrera existe
+                # pero nadie la lee, que es como no tenerla.
+                lineas.append("Exposición actual del repo:")
+                lineas.extend(f"• {hallazgo}" for hallazgo in hallazgos)
+            return "\n".join(lineas)
+        avisos = " | ".join(barrera.get("avisos") or []) or "sin avisos"
+        return (
+            f"✅ *Dry-run listo* — {orden.etiqueta}\n"
+            f"Visibilidad actual: {resultado.get('visibilidad_actual', 'private')}\n"
+            f"Barrera: {barrera.get('resumen', 'sin hallazgos')}\n"
+            f"Avisos: {avisos}\n"
+            f"Para publicar: `/confirmar {orden.curso} {orden.token}`"
+        )
+    if orden.accion == "ocultar":
+        if code != 0:
+            return f"❌ No pude ocultar el repo: {resultado.get('message', 'error')}"
+        return (
+            f"✅ *Oculto* — {orden.etiqueta}\n"
+            f"Repo: {orden.repo} · visibilidad: private\n"
+            "La URL responde 404. No se subió contenido."
+        )
+    # confirmar -> publicar
+    if code != 0:
+        barrera = resultado.get("barrera") or {}
+        if barrera and not barrera.get("permitido", True):
+            return (
+                f"🚫 *Bloqueado* — {orden.etiqueta}\n"
+                + " ".join(barrera.get("motivos") or [])
+            )
+        return f"❌ Falló el cambio a público: {resultado.get('message', 'error')}"
+    if resultado.get("cambios") is False:
+        return f"ℹ️ {orden.etiqueta} ya estaba público; no hubo que cambiar nada."
+    return (
+        f"✅ *Público* — {orden.etiqueta}\n"
+        f"Repo: {orden.repo} · visibilidad: {resultado.get('visibilidad', 'public')}\n"
+        f"URL: https://github.com/{orden.repo}"
+    )
+
+
 def resumen_telegram(orden: Orden, resultado: dict) -> str:
     """Texto corto para Telegram; nunca incluye la clave ni rutas privadas."""
     if orden.codigo:
         return f"❌ {orden.motivo}"
+    if orden.objeto == "repo":
+        return _resumen_repo(orden, resultado)
     if resultado.get("code", 1) != 0:
         return f"❌ Falló la publicación: {resultado.get('message', 'error')}"
     if orden.accion == "preparar":

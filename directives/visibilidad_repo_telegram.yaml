@@ -1,0 +1,223 @@
+name: Interruptor de visibilidad del repo desde Telegram
+description: >-
+  SOP para cambiar la visibilidad del repositorio ELECTRONICA (public -> private
+  y private -> public) desde el bot de Telegram, sin depender de una sesión de
+  OpenCode abierta. Ocultar es un interruptor de un solo paso; publicar exige
+  dry-run con barrera determinista y token de confirmación.
+version: 1.0.0
+
+goal: >-
+  Que el servicio `telegram_gateway.service` reciba un comando fijo
+  (`/ocultar electronica`, `/publicar electronica`, `/confirmar electronica
+  <token>`, `/estado electronica`), valide el chat, mida el estado del repo y
+  ejecute el cambio de visibilidad con la misma primitiva REST que ya usan los
+  cuestionarios (`execution/publicar_github.py::cambiar_visibilidad`). Ninguna
+  decisión se toma en el chat ni en un prompt: el vocabulario y el token viven
+  en `execution/telegram_publicar.py`, el veredicto en
+  `execution/visibilidad_repo.py` y la mecánica de GitHub en
+  `execution/publicar_github.py`.
+
+history: >-
+  v1.0.0 (2026-12-02) primera versión. Extiende `telegram_publicar.py` con un
+  registro `REPOS` (clave `electronica`) en paralelo al registro `CURSOS`
+  (`s02`, `s03`), reutilizando el mismo parser, el mismo chat autorizado y el
+  mismo token HMAC. No duplica la máquina de órdenes ni la llamada REST.
+
+# Registro de repositorios con interruptor. Es la copia en DATO de
+# `REPOS` en `execution/telegram_publicar.py`; `--check` y el test de
+# vocabulario cruzado fallan si divergen. Añadir uno aquí no lo habilita en
+# Telegram hasta añadirlo también allí.
+repositorios:
+  electronica:
+    repo: cero97-ctrl/ELECTRONICA
+    etiqueta: Repositorio ELECTRONICA (workspace)
+
+repositorio_defecto: electronica
+
+scope:
+  nota: >-
+    Decision del usuario (2026-12-02): solo el repo principal. Nunca se acepta
+    un `owner/repo` escrito en el mensaje de Telegram: el destino sale de
+    `repositorios`.
+
+security:
+  chat_ids: [8671067338]   # procede de telegram_gateway.yaml (fuente única)
+  token:
+    origen: TELEGRAM_PUBLISH_SECRET o, si falta, TELEGRAM_BOT_TOKEN (.env)
+    formula: HMAC-SHA256(chat_id|clave|nonce_epoch)[:16]
+    window_seconds: 900
+    note: >-
+      La clave entra en el mensaje HMAC, así que un token de `s02` o `s03`
+      nunca confirma `electronica` y viceversa. Se valida con compare_digest
+      antes de ejecutar y no se guarda en disco.
+  idempotencia: >-
+    El offset de Telegram se persiste en `.tmp/telegram_offset.txt` antes de
+    procesar cada update (ya existe en el gateway). Un reinicio no reprocesa un
+    `/confirmar` antiguo.
+
+execution_mode:
+  modo: directo
+  entrada: flujo_telegram.py::process_message (capa 2, sin lógica de negocio)
+  punto_unico: execution/telegram_publicar.py::despachar (capa 3)
+  efecto: execution/telegram_publicar.py::ejecutar_orden -> flujo_visibilidad_repo.py
+  respuesta: execution/telegram_publicar.py::resumen_telegram -> send_message
+  sesion_opencode: no requerida
+  bloqueo: >-
+    El bucle de long polling queda bloqueado mientras corre el flujo (timeout
+    900 s). La medición de secretos recorre los ficheros no ignorados del repo:
+    en este equipo son ~1-2 s, no el minuto de la auditoría completa.
+
+comandos:
+  estado:
+    texto: /estado electronica
+    pasos: 1
+    efecto: >-
+      Solo lectura: visibilidad actual (`gh api repos/<repo> --jq`), último push
+      y URL. No cambia nada y no emite token.
+  ocultar:
+    texto: /ocultar electronica
+    pasos: 1
+    efecto: >-
+      Pasa el repo a `private` por API REST (`PATCH private=true`), sin push y
+      sin subir contenido. Es un interruptor de emergencia: no hay payload que
+      revisar, igual que `/ocultar s02`. Idempotente: si ya está privado no
+      llama a la API.
+  publicar:
+    texto: /publicar electronica
+    pasos: 1 de 2
+    efecto: >-
+      Dry-run. Lee la visibilidad actual; si ya es pública, responde «nada que
+      hacer» y no emite token. Si es privada, corre la barrera
+      (`correr_barrera`) y devuelve el veredicto. Solo emite token si la
+      barrera permite.
+  confirmar:
+    texto: "/confirmar electronica <token>"
+    pasos: 2 de 2
+    efecto: >-
+      Vuelve a correr la barrera (entre el dry-run y la confirmación alguien
+      pudo commitear un secreto) y, solo si sigue permitiendo, llama a
+      `cambiar_visibilidad(repo, "public")`. Verifica el resultado releyendo.
+
+asimetria:
+  razon: >-
+    Ocultar reduce exposición y se corrige volviendo a publicar; publicar la
+    aumenta y no tiene vuelta atrás trivial. Además, publicar expone el
+    HISTORIAL completo, incluido lo commiteado mientras el repo estuvo privado.
+    Por eso publicar exige revisar el dry-run y un token, y ocultar no.
+
+barrera:
+  funcion_pura: execution/visibilidad_repo.py::evaluar_barrera
+  mide: flujo_visibilidad_repo.py::correr_barrera
+  entradas:
+    secretos: execution/auditar_repo.py::comprobar_secretos (estado + evidencia)
+    cedulas: git grep -lE 'V-[0-9]{7,9}' sobre ficheros trackeados
+    historico: git log --all --diff-filter=A --name-only, filtrado por nombre sensible
+  bloquea:
+    - secretos.estado == "fallo"  # secreto en fichero trackeado: ya está publicado
+    - secretos.estado != "ok" y != "aviso"  # no_verificado o desconocido: fail-closed
+  avisa_sin_bloquear:
+    - secretos latentes (sin trackear): un `git add .` los publicaría
+    - patrones de cédula en ficheros trackeados: datos personales
+    - nombres sensibles que estuvieron en el histórico aunque hoy no existan
+  nunca_devuelve_el_valor: >-
+    Solo ruta y línea de un secreto, nunca su contenido, ni siquiera ofuscado.
+  exencion_fixtures: >-
+    Las rutas bajo `execution/test_` se excluyen del conteo de cédulas porque
+    usan datos inventados (V-12345678); contarlas haría que el aviso saltara
+    siempre y dejara de significar algo.
+
+steps:
+  - action: parsear
+    layer: 3
+    script: execution/telegram_publicar.py::preparar
+    description: >-
+      Chat autorizado, comando del vocabulario cerrado, clave del registro
+      (`electronica`) y aridad exacta. `/estado` solo aplica a repositorios.
+  - action: resolver_repo
+    layer: 2
+    script: flujo_visibilidad_repo.py::resolver_repo + repo_permitido
+    description: >-
+      El repo sale del registro; el `--repo` del argv se coteja contra la
+      directiva y se rechaza con código 3 si no figura en ella.
+  - action: medir_y_decidir
+    layer: 3
+    script: execution/visibilidad_repo.py::evaluar_barrera
+    description: >-
+      Función pura: mismo estado -> mismo veredicto. No hace red ni toca git.
+  - action: cambiar_visibilidad
+    layer: 3
+    script: execution/publicar_github.py::cambiar_visibilidad
+    description: >-
+      `gh api -X PATCH repos/<repo> -F private=<bool>`, y después relee para
+      verificar. Devuelve None en éxito o el motivo del fallo.
+  - action: responder
+    layer: 3
+    script: execution/telegram_publicar.py::resumen_telegram
+    description: >-
+      Mensaje corto, sin claves ni rutas privadas: veredicto, visibilidad,
+      avisos y, en el dry-run, el comando exacto de confirmación.
+
+expected_outputs:
+  - Comando de Telegram reconocido o rechazado con motivo y código.
+  - JSON en stdout del orquestador (capa 2) con `status`, `code`, `repo`,
+    `visibilidad`, `barrera` y `ultimo_push` según la acción.
+  - Cambio de visibilidad verificado por relectura, nunca asumido.
+  - "Códigos: 0 ok · 2 uso/token inválido · 3 chat o repo no permitido · 4 barrera bloquea · 5 fallo de GitHub."
+
+edge_cases:
+  - caso: El repo ya está en la visibilidad pedida
+    protocolo: >-
+      No se llama a la API. `cambios: false` y mensaje «nada que hacer». Un
+      PATCH redundante no es peligroso, pero sí es una escritura innecesaria.
+  - caso: La barrera bloquea en el dry-run
+    protocolo: >-
+      No se emite token. El mensaje dice qué secreto y en qué fichero:línea, y
+      que hay que rotarlo. Borrar el fichero no lo saca del histórico.
+  - caso: La barrera bloqueaba en el dry-run pero al confirmar ya no (o al revés)
+    protocolo: >-
+      Manda la medición de la confirmación. Por eso se repite: el veredicto del
+      dry-run no es un permiso permanente, es una foto.
+  - caso: "`gh` sin sesión o sin permiso de admin"
+    protocolo: >-
+      `estado_repo`/`visibilidad_actual` devuelven None -> código 5 con mensaje
+      explícito. No se intenta adivinar la visibilidad. El servicio necesita el
+      token en `~/.config/gh/hosts.yml` (`--insecure-storage`), no en keyring.
+  - caso: El cambio devuelve 200 pero la relectura no coincide
+    protocolo: >-
+      `cambiar_visibilidad` devuelve el motivo («el repo sigue en X después de
+      pedir Y») y el flujo sale con código 5. Nunca se reporta éxito sin
+      verificar.
+  - caso: "`git grep` sale con código 1 (sin coincidencias)"
+    protocolo: >-
+      Es el caso normal, no un error: lista vacía. Cualquier otro código no
+      cero se añade como aviso («no se pudo medir cédulas»).
+  - caso: Se pide `/estado s02`
+    protocolo: >-
+      Código 2 con el uso correcto: los cuestionarios se revisan con
+      `/publicar s02`, que enseña el payload. `/estado` es solo de repositorios.
+  - caso: Se escribe un repo literal (`/ocultar cero97-ctrl/otro`)
+    protocolo: >-
+      Código 2: `destino 'cero97-ctrl/otro' no permitido`. El vocabulario es
+      cerrado y no se aceptan rutas ni owners desde el chat.
+
+determinismo:
+  - El mismo comando y el mismo estado producen el mismo veredicto y el mismo argv.
+  - La decisión es código puro (`evaluar_barrera`), sin LLM y sin créditos OpenRouter.
+  - La lista de repositorios vive una vez en `REPOS` (código) y una vez en esta
+    directiva (dato); `--check` y el test de vocabulario cruzado impiden que
+    diverjan en silencio.
+
+tests:
+  - execution/test_visibilidad_repo.py   # barrera pura, 48 aserciones, sin red
+  - execution/test_telegram_publicar.py  # parser y token, sin red
+  - python3 flujo_visibilidad_repo.py --check
+
+related:
+  - directives/telegram_gateway.yaml
+  - directives/telegram_publicar_cuestionario.yaml
+  - directives/auditar_repo.yaml
+  - execution/visibilidad_repo.py
+  - execution/telegram_publicar.py
+  - execution/publicar_github.py
+  - flujo_visibilidad_repo.py
+  - docs/AGENTE_IA/visibilidad_repo_flujo.pdf

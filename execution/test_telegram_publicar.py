@@ -533,6 +533,241 @@ def test_gateway_despacha_ocultar():
     assert enviados[0][2] == {"parse_mode": None}
 
 
+def test_repo_publicar_emite_token_y_no_sube_nada():
+    """`/publicar electronica` es un dry-run: ni push ni cambio de visibilidad."""
+    orden = T.preparar(8671067338, "/publicar electronica", CONFIG, SECRETO, AHORA)
+    assert orden.codigo == 0
+    assert orden.accion == "preparar"
+    assert orden.objeto == "repo"
+    assert orden.curso == "electronica"
+    assert orden.repo == "cero97-ctrl/ELECTRONICA"
+    assert orden.web_dir == ""
+    assert len(orden.token) == 16
+
+    argv = T.comando_visibilidad(orden)
+    assert str(T.FLUJO_VISIBILIDAD) in argv
+    assert argv[argv.index("--accion") + 1] == "preparar"
+    assert argv[argv.index("--repo") + 1] == "cero97-ctrl/ELECTRONICA"
+    assert "--push" not in argv and "--dry-run" not in argv
+    assert ";" not in " ".join(argv)
+
+
+def test_repo_confirmar_cambia_a_publicar():
+    preparada = T.preparar(8671067338, "/publicar electronica", CONFIG, SECRETO, AHORA)
+    orden = T.preparar(
+        8671067338,
+        f"/confirmar electronica {preparada.token}",
+        CONFIG,
+        SECRETO,
+        AHORA + 60,
+    )
+    assert orden.codigo == 0
+    assert orden.accion == "confirmar"
+    argv = T.comando_visibilidad(orden)
+    assert argv[argv.index("--accion") + 1] == "publicar"
+
+
+def test_repo_ocultar_es_un_paso_y_pide_private():
+    orden = T.preparar(8671067338, "/ocultar electronica", CONFIG, SECRETO, AHORA)
+    assert orden.codigo == 0
+    assert orden.accion == "ocultar"
+    assert orden.token == ""  # sin token: no hay payload que revisar
+    argv = T.comando_visibilidad(orden)
+    assert argv[argv.index("--accion") + 1] == "ocultar"
+    assert "private" not in argv  # la dirección la fija la acción, no el argv
+
+
+def test_repo_estado_es_solo_lectura():
+    orden = T.preparar(8671067338, "/estado electronica", CONFIG, SECRETO, AHORA)
+    assert orden.codigo == 0
+    assert orden.accion == "estado"
+    argv = T.comando_visibilidad(orden)
+    assert argv[argv.index("--accion") + 1] == "estado"
+    assert "--push" not in argv
+
+
+def test_estado_no_aplica_a_los_cuestionarios():
+    orden = T.preparar(8671067338, "/estado s02", CONFIG, SECRETO, AHORA)
+    assert orden.codigo == 2
+    assert "publicar s02" in orden.motivo
+
+
+def test_token_de_repo_no_confirma_un_curso():
+    """La clave entra en el HMAC: el vocabulario no se cruza."""
+    de_repo = T.preparar(8671067338, "/publicar electronica", CONFIG, SECRETO, AHORA)
+    de_s02 = T.preparar(8671067338, "/publicar s02", CONFIG, SECRETO, AHORA)
+    assert de_repo.token != de_s02.token
+
+    cruzada = T.preparar(
+        8671067338, f"/confirmar s02 {de_repo.token}", CONFIG, SECRETO, AHORA
+    )
+    assert cruzada.codigo == 2
+    correcta = T.preparar(
+        8671067338, f"/confirmar electronica {de_repo.token}", CONFIG, SECRETO, AHORA
+    )
+    assert correcta.codigo == 0
+
+
+def test_repo_literal_escrito_en_el_mensaje_se_rechaza():
+    for texto in (
+        "/ocultar cero97-ctrl/ELECTRONICA",
+        "/publicar cero97-ctrl/otro",
+        "/estado github.com",
+        "/confirmar cero97-ctrl/ELECTRONICA abcdef0123456789",
+    ):
+        orden = T.preparar(8671067338, texto, CONFIG, SECRETO, AHORA)
+        assert orden.codigo == 2, texto
+        assert orden.accion == "", texto
+
+
+def test_repo_argumentos_de_mas_se_rechazan():
+    for texto in ("/ocultar electronica ya", "/estado electronica todo", "/publicar electronica ahora"):
+        orden = T.preparar(8671067338, texto, CONFIG, SECRETO, AHORA)
+        assert orden.codigo == 2, texto
+
+
+def test_confirmar_repo_sin_token_se_rechaza():
+    orden = T.preparar(8671067338, "/confirmar electronica", CONFIG, SECRETO, AHORA)
+    assert orden.codigo == 2
+    assert "token" in orden.motivo
+
+
+def test_resumen_repo_dry_run_da_el_comando_de_confirmar():
+    orden = T.preparar(8671067338, "/publicar electronica", CONFIG, SECRETO, AHORA)
+    texto = T.resumen_telegram(
+        orden,
+        {
+            "code": 0,
+            "visibilidad_actual": "private",
+            "cambios": True,
+            "barrera": {"permitido": True, "resumen": "sin hallazgos", "avisos": []},
+        },
+    )
+    assert "Dry-run listo" in texto
+    assert f"/confirmar electronica {orden.token}" in texto
+    assert "private" in texto
+
+
+def test_resumen_repo_bloqueado_no_ofrece_token():
+    orden = T.preparar(8671067338, "/publicar electronica", CONFIG, SECRETO, AHORA)
+    texto = T.resumen_telegram(
+        orden,
+        {
+            "code": 4,
+            "barrera": {
+                "permitido": False,
+                "motivos": ["1 secreto(s) en ficheros trackeados (config.py:3)"],
+            },
+        },
+    )
+    assert "Bloqueado" in texto
+    assert "config.py:3" in texto
+    assert orden.token not in texto
+    assert "confirmar" not in texto.lower()
+
+
+def test_resumen_repo_ya_publico_no_ofrece_token():
+    orden = T.preparar(8671067338, "/publicar electronica", CONFIG, SECRETO, AHORA)
+    texto = T.resumen_telegram(
+        orden, {"code": 0, "visibilidad_actual": "public", "cambios": False}
+    )
+    assert "nada que hacer" in texto
+    assert orden.token not in texto
+
+
+def test_resumen_repo_ya_publico_muestra_la_exposicion():
+    """Si ya es público, el dry-run igualmente enseña qué hay expuesto."""
+    orden = T.preparar(8671067338, "/publicar electronica", CONFIG, SECRETO, AHORA)
+    texto = T.resumen_telegram(
+        orden,
+        {
+            "code": 0,
+            "visibilidad_actual": "public",
+            "cambios": False,
+            "barrera": {
+                "permitido": True,
+                "motivos": [],
+                "avisos": ["3 nombre(s) sensible(s) estuvieron en el histórico (.env)"],
+            },
+        },
+    )
+    assert "nada que hacer" in texto
+    assert "Exposición actual" in texto
+    assert ".env" in texto
+    assert orden.token not in texto
+
+
+def test_resumen_repo_estado_no_filtra_rutas():
+    orden = T.preparar(8671067338, "/estado electronica", CONFIG, SECRETO, AHORA)
+    texto = T.resumen_telegram(
+        orden,
+        {"code": 0, "visibilidad": "private", "ultimo_push": "2026-12-02T10:00:00Z"},
+    )
+    assert "private" in texto
+    assert "2026-12-02T10:00:00Z" in texto
+    assert "/home/" not in texto
+
+
+def test_directiva_y_codigo_declaran_los_mismos_repos():
+    """La capa 1 es el dato; `REPOS` es el código. Divergir es un fallo mudo."""
+    import yaml
+
+    ruta = Path(__file__).resolve().parent.parent / "directives" / "visibilidad_repo_telegram.yaml"
+    datos = yaml.safe_load(ruta.read_text(encoding="utf-8")) or {}
+    declarados = {
+        str(item.get("repo", "")).strip().lower()
+        for item in (datos.get("repositorios") or {}).values()
+    }
+    en_codigo = {str(item["repo"]).strip().lower() for item in T.REPOS.values()}
+    assert declarados == en_codigo
+    assert declarados == {"cero97-ctrl/electronica"}
+
+
+def test_resumen_repo_confirmar_idempotente():
+    preparada = T.preparar(8671067338, "/publicar electronica", CONFIG, SECRETO, AHORA)
+    orden = T.preparar(
+        8671067338,
+        f"/confirmar electronica {preparada.token}",
+        CONFIG,
+        SECRETO,
+        AHORA,
+    )
+    texto = T.resumen_telegram(orden, {"code": 0, "cambios": False})
+    assert "ya estaba público" in texto
+    assert "URL" not in texto
+
+
+def test_gateway_despacha_estado():
+    """El gateway reconoce /estado (solo lectura) y responde al chat autorizado."""
+    G = _importar_gateway()
+
+    enviados = []
+    despachos = []
+    originales = (G.send_message, G.despachar)
+
+    G.send_message = lambda chat, texto, **kw: enviados.append((chat, texto, kw))
+    G.despachar = lambda chat, texto, config, secreto: (
+        despachos.append((chat, texto))
+        or (
+            T.preparar(chat, texto, config, secreto, AHORA),
+            {"code": 0, "visibilidad": "private", "ultimo_push": "2026-12-02T10:00:00Z"},
+        )
+    )
+    try:
+        G.process_message(
+            {"chat": {"id": 8671067338, "username": "u"}, "text": "/estado electronica"},
+            CONFIG,
+            idempotencia="1000",
+        )
+    finally:
+        G.send_message, G.despachar = originales
+
+    assert despachos == [(8671067338, "/estado electronica")]
+    assert len(enviados) == 1
+    assert "private" in enviados[0][1]
+    assert enviados[0][2] == {"parse_mode": None}
+
+
 def main() -> int:
     pruebas = [obj for nombre, obj in sorted(globals().items()) if nombre.startswith("test_")]
     fallos = 0

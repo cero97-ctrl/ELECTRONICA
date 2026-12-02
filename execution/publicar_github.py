@@ -157,6 +157,23 @@ def cambiar_visibilidad(repo: str, visibilidad: str) -> str | None:
     return None
 
 
+def estado_repo(repo: str) -> dict | None:
+    """Visibilidad y último push en una sola llamada; None si no se pudo leer.
+
+    Se usa `|@tsv` para que una sola petición devuelva los dos campos y no haya
+    dos lecturas que puedan discrepar entre sí.
+    """
+    proc = ejecutar(
+        ["gh", "api", f"repos/{repo}", "--jq", "[.visibility, .pushed_at] | @tsv"]
+    )
+    if proc.returncode != 0:
+        return None
+    campos = (proc.stdout or "").strip().split("\t")
+    if len(campos) != 2 or not campos[0]:
+        return None
+    return {"visibilidad": campos[0], "ultimo_push": campos[1] or None}
+
+
 def es_respuesta_vacia_gh(salida: str) -> bool:
     """True cuando `gh` (Go) recibió un cuerpo JSON vacío de la API.
 

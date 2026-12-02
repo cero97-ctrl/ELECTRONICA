@@ -1,6 +1,6 @@
 name: Telegram Gateway Orchestrator
 description: SOP and configuration for the Telegram Long Polling Bot acting as an MCP Gateway
-version: 1.2.0
+version: 1.3.0
 
 configuration:
   telegram:
@@ -35,6 +35,22 @@ configuration:
     confirmar: "/confirmar s02 <token>"
     ocultar: /ocultar s02
     script: execution/telegram_publicar.py
+    timeout_seconds: 900
+
+  # Interruptor de visibilidad del repositorio principal (public <-> private).
+  # Mismo parser y mismo token que los cuestionarios; el vocabulario y el
+  # registro de repos viven en execution/telegram_publicar.py (REPOS) y en
+  # directives/visibilidad_repo_telegram.yaml. Publicar exige dry-run con
+  # barrera determinista (secretos, cédulas, histórico); ocultar es de un paso.
+  visibilidad_repo:
+    modo: directo
+    repositorios: [electronica]   # debe coincidir con REPOS (--check lo verifica)
+    estado: /estado electronica
+    preparar: /publicar electronica
+    confirmar: "/confirmar electronica <token>"
+    ocultar: /ocultar electronica
+    script: flujo_visibilidad_repo.py
+    barrera: execution/visibilidad_repo.py
     timeout_seconds: 900
 
 guidelines:
