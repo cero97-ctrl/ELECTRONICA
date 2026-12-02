@@ -6,9 +6,68 @@ from dotenv import load_dotenv
 
 from execution.telegram_api import get_updates, send_message, leer_offset, guardar_offset
 from execution.mcp_client import call_mcp_tool
-from execution.telegram_publicar import CURSOS, REPOS, despachar, resumen_telegram
+from execution.telegram_publicar import (
+    CURSOS,
+    REPOS,
+    Orden,
+    despachar,
+    ejecutar_orden,
+    resumen_telegram,
+)
 from execution.publicar_github import estado_repo
 from execution import ventana_visibilidad
+
+def _ocultar_repo(programada):
+    """Oculta el repo por el MISMO camino que `/ocultar electronica`.
+
+    No hay una segunda ruta de ocultamiento: se construye la orden ya validada y
+    se pasa por `ejecutar_orden`, que a su vez ejecuta el orquestador
+    `flujo_visibilidad_repo.py`. Si el comando manual funciona, esto funciona;
+    si el manual se rompe, esto se rompe igual y se nota en los dos sitios.
+    """
+    clave = str(programada.get("clave") or "electronica")
+    registro = REPOS.get(clave, {})
+    orden = Orden(
+        accion="ocultar",
+        curso=clave,
+        web_dir="",
+        repo=str(programada.get("repo") or registro.get("repo", "")),
+        etiqueta=str(programada.get("etiqueta") or registro.get("etiqueta", clave)),
+        objeto="repo",
+    )
+    return ejecutar_orden(orden)
+
+
+def ocultar_programadas(ahora=None, enviar=None, ruta=None, consultar=None, ocultar=None, chat_id=0):
+    """Cierra el repo cuando la ventana del examen ya está encima.
+
+    Se llama en cada ciclo del bucle de polling, igual que el recordatorio. La
+    diferencia con un cron es que este bucle siempre está corriendo mientras el
+    equipo está encendido: si estaba apagado a la hora, la primera pasada oculta
+    en cuanto arranca (mientras la ventana siga abierta).
+
+    `enviar`, `consultar`, `ocultar` y `ruta` existen para las pruebas; en
+    producción son `send_message`, `estado_repo`, `_ocultar_repo` y el estado
+    por defecto.
+    """
+    resumen = ventana_visibilidad.ocultar_si_toca(
+        time.time() if ahora is None else ahora,
+        ocultar=ocultar or _ocultar_repo,
+        consultar=consultar or estado_repo,
+        avisar=enviar or send_message,
+        chat_id=int(chat_id),
+        ruta=ruta,
+    )
+    if resumen.get("problema"):
+        print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] programadas: {resumen['problema']}")
+    if resumen["ocultados"] or resumen["fallos"] or resumen["caducadas"]:
+        print(
+            f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] ocultación automática: "
+            f"{resumen['ocultados']} ocultado(s), {resumen['fallos']} fallo(s), "
+            f"{resumen['caducadas']} caducada(s)"
+        )
+    return resumen
+
 
 def avisar_ventanas_vencidas(ahora=None, enviar=None, ruta=None, consultar=None):
     """Manda el recordatorio de las ventanas cumplidas y las descarta.
@@ -73,6 +132,25 @@ def load_config():
     directive_path = os.path.join("directives", "telegram_gateway.yaml")
     with open(directive_path, "r", encoding="utf-8") as f:
         return yaml.safe_load(f)
+
+
+def chat_id_operador(config):
+    """Chat al que se mandan los avisos automáticos: el primero de la lista blanca.
+
+    Se resuelve en el momento del aviso y no se guarda: si la lista blanca
+    cambia (otro celular), el cierre automático tiene que avisar al nuevo. `0`
+    si la lista está vacía: el aviso se pierde, pero nada revienta.
+    """
+    ids = (
+        (config.get("configuration", {}).get("security", {}) or {}).get(
+            "allowed_chat_ids"
+        )
+        or []
+    )
+    try:
+        return int(ids[0])
+    except (IndexError, TypeError, ValueError):
+        return 0
 
 def process_message(message, config, idempotencia=""):
     chat_id = message["chat"]["id"]
@@ -211,6 +289,19 @@ def main():
                 print(
                     f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] "
                     f"fallo al revisar ventanas: {exc}"
+                )
+
+            # Ocultación automática: la ventana del examen se conoce desde el
+            # despliegue del Worker, así que el cierre no depende de que nadie
+            # escriba un comando desde el celular. Va después del recordatorio
+            # para que, si ambos coinciden, el orden de los mensajes sea el
+            # esperado (primero «venció», después «oculté»).
+            try:
+                ocultar_programadas(chat_id=chat_id_operador(config))
+            except Exception as exc:  # noqa: BLE001
+                print(
+                    f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] "
+                    f"fallo al ocultar programadas: {exc}"
                 )
 
             time.sleep(1) # Pequeña pausa para no saturar la CPU en caso de errores continuos

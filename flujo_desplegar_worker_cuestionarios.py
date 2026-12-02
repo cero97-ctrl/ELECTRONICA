@@ -31,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -57,7 +58,9 @@ sys.path.insert(0, str(EJECUCION))
 import descargar_resultados  # noqa: E402  (capa 3: lector único del JSONC del Worker)
 import md_a_html  # noqa: E402  (capa 3: parser y validación de la fuente)
 import run_state  # noqa: E402  (capa 3: vista por corrida)
+import telegram_publicar  # noqa: E402  (capa 2: registro único de repos del interruptor)
 import token_resultados  # noqa: E402  (capa 3: nombre del token, compartido con el acta)
+import ventana_visibilidad  # noqa: E402  (capa 3: ocultación automática del repo)
 
 
 def _trazar(run_id: str, tipo: str, datos: dict) -> bool:
@@ -325,6 +328,19 @@ def main() -> int:
         default=40,
         help="Mínimo de caracteres por justificación (por defecto 40).",
     )
+    parser.add_argument(
+        "--auto-ocultar",
+        default="electronica",
+        help=(
+            "Clave del repo del interruptor (REPOS) que se oculta solo 10 min "
+            "antes de --inicio (por defecto electronica)."
+        ),
+    )
+    parser.add_argument(
+        "--sin-auto-ocultar",
+        action="store_true",
+        help="No programar el cierre automático del repo (solo despliega el Worker).",
+    )
     parser.add_argument("--json", action="store_true", help="Salida JSON.")
     parser.add_argument("--no-alert", action="store_true", help="Sin alerta audible.")
     args = parser.parse_args()
@@ -366,6 +382,22 @@ def main() -> int:
                 if resultado.get("secretos"):
                     for nombre, presente in resultado["secretos"].items():
                         print(f"  {'ok  ' if presente else 'FALTA'} {nombre}")
+                auto = resultado.get("auto_ocultar") or {}
+                programada = auto.get("programada")
+                if programada:
+                    estado = (
+                        "programada" if auto.get("guardada")
+                        else "validada, no persistida"
+                    )
+                    print(
+                        f"  ocultación automática {estado}: "
+                        f"{ventana_visibilidad.instante(programada['ocultar_en'])}"
+                        f" · ventana hasta {ventana_visibilidad.instante(programada['fin'])}"
+                    )
+                    if auto.get("aviso"):
+                        print(f"  AVISO: {auto['aviso']}")
+                if auto.get("motivo"):
+                    print(f"  ocultación automática: {auto['motivo']}")
             else:
                 print(f"FALLA: {resultado.get('message', 'error')}", file=sys.stderr)
         return codigo
@@ -421,6 +453,78 @@ def main() -> int:
         ).hexdigest(),
     }
 
+    # ── Ventana del examen → ocultación automática del repo ────────────────
+    # Se valida ANTES de tocar Cloudflare. Un `--inicio` mal escrito se sube
+    # como secreto, el Worker rechaza TODA entrega con «VENTANA_INICIO inválida»
+    # y el fallo aparece en plena prueba en vez de al desplegar. La hora de
+    # cierre automático sale de aquí: es la misma que ya usa el Worker, así que
+    # no hay un segundo calendario que se pueda desincronizar.
+    auto = {"clave": args.auto_ocultar, "programada": None, "motivo": "", "guardada": False}
+    ini = fm = None
+    if args.inicio:
+        ini, motivo = ventana_visibilidad.instante_de(args.inicio)
+        if ini is None:
+            return terminar(
+                {"status": "error", "code": 3, "message": f"--inicio: {motivo}", **resumen},
+                3,
+                "error",
+            )
+    if args.fin:
+        fm, motivo = ventana_visibilidad.instante_de(args.fin)
+        if fm is None:
+            return terminar(
+                {"status": "error", "code": 3, "message": f"--fin: {motivo}", **resumen},
+                3,
+                "error",
+            )
+    if ini is not None and fm is not None and fm <= ini:
+        return terminar(
+            {
+                "status": "error",
+                "code": 3,
+                "message": (
+                    "--fin no es posterior a --inicio: el Worker dejaría la entrega "
+                    "cerrada todo el tiempo y ningún alumno podría entregar"
+                ),
+                **resumen,
+            },
+            3,
+            "error",
+        )
+    registro = telegram_publicar.REPOS.get(args.auto_ocultar)
+    if args.sin_auto_ocultar:
+        auto["motivo"] = "desactivada con --sin-auto-ocultar"
+    elif registro is None:
+        return terminar(
+            {
+                "status": "error",
+                "code": 3,
+                "message": (
+                    f"--auto-ocultar {args.auto_ocultar!r} no está en REPOS "
+                    f"({', '.join(telegram_publicar.REPOS)}): el repo del "
+                    "interruptor se declara en execution/telegram_publicar.py"
+                ),
+                **resumen,
+            },
+            3,
+            "error",
+        )
+    elif ini is None or fm is None:
+        auto["motivo"] = "faltan --inicio y --fin: sin ventana no hay hora de cierre"
+    else:
+        programada, motivo = ventana_visibilidad.programar(
+            args.auto_ocultar,
+            registro["repo"],
+            registro["etiqueta"],
+            args.inicio,
+            args.fin,
+            ahora=time.time(),
+            env=args.env or "base",
+        )
+        auto["programada"] = programada
+        auto["motivo"] = motivo
+    resumen["auto_ocultar"] = auto
+
     try:
         wrangler = _wrangler(args.wrangler)
     except FileNotFoundError as exc:
@@ -435,6 +539,7 @@ def main() -> int:
         if proc.returncode != 0:
             mensaje = ((proc.stdout or "") + (proc.stderr or ""))[-800:]
             return terminar({"status": "error", "code": 4, "message": mensaje, **resumen}, 4, "error")
+        auto["motivo"] = auto["motivo"] or "dry-run: no se programó nada"
         return terminar(
             {"status": "ok", "code": 0, "deploy": "dry-run", **resumen}, 0, "ok"
         )
@@ -640,6 +745,34 @@ def main() -> int:
             f"python3 flujo_evaluacion_web.py --fuente {fuente}",
             "python3 flujo_publicar_cuestionario.py --push",
         ]
+
+    # El despliegue ya está sano: se arma el cierre automático. Se persiste aquí
+    # y no antes para que un despliegue fallido no deje el repo programado para
+    # ocultarse en una prueba que nunca llegó a montarse.
+    if auto.get("programada"):
+        guardada, motivo = ventana_visibilidad.programar_en_disco(
+            args.auto_ocultar,
+            registro["repo"],
+            registro["etiqueta"],
+            args.inicio,
+            args.fin,
+            ahora=time.time(),
+            env=args.env or "base",
+        )
+        auto["guardada"] = guardada is not None
+        if guardada is None:
+            auto["motivo"] = motivo
+        else:
+            # `guardada` es la envolvente real (fusionada si hay grupos de la
+            # misma sesión). Sustituir una clausura aún vigente de otra jornada
+            # es un fail-open raro: se avisa en vez de perderla en silencio.
+            auto["programada"] = guardada
+            if guardada.get("sustituyo_pendiente"):
+                auto["aviso"] = (
+                    "había otra ocultación programada de una jornada distinta y se "
+                    "sustituyó por esta; si esa otra prueba sigue en pie, el repo NO "
+                    "se ocultará para ella"
+                )
 
     resultado = {
         "status": "ok",

@@ -1,10 +1,24 @@
 #!/usr/bin/env python3
 """Capa 3: ventana de ocultación de un repo, con recordatorio de re-publicación.
 
-`/ocultar electronica 60` hace dos cosas: oculta el repo (un paso, como siempre)
-y anota una ventana de 60 minutos. Mientras el servicio de Telegram sigue
-haciendo *long polling*, consulta `vencidas()` en cada ciclo y, cuando el plazo
-vence, manda el recordatorio al mismo chat que pidió el cierre.
+Dos caminos, el mismo estado
+----------------------------
+1. Manual: `/ocultar electronica 60` oculta el repo (un paso, como siempre) y
+   anota una ventana de 60 minutos.
+2. Automático: el despliegue del Worker del cuestionario ya conoce la ventana
+   del examen (`VENTANA_INICIO`/`VENTANA_FIN`, que son la única fuente de
+   verdad). `programar()` la anota y `ocultar_si_toca()` oculta el repo
+   `MARGEN_ANTES` minutos antes del inicio, sin que nadie mande un comando.
+
+En ambos casos el bucle de *long polling* consulta `vencidas()` en cada ciclo y,
+cuando el plazo vence, manda el recordatorio de re-publicar al mismo chat.
+
+Simetría de los fallos (la razón de que sólo se automatice el cierre)
+--------------------------------------------------------------------
+Ocultar de más falla cerrado: el peor caso es que el material no esté visible
+unos minutos. Publicar de más falla abierto: el peor caso es que el examen se
+lea antes de tiempo. Por eso el automatismo sólo oculta; volver a público
+sigue exigiendo `/publicar` + `/confirmar`.
 
 Por qué el recordatorio no lleva token
 --------------------------------------
@@ -22,21 +36,32 @@ de corrida ni la purga):
 
     {"ventanas": {"electronica": {"clave": ..., "repo": ..., "etiqueta": ...,
                                   "chat_id": ..., "minutos": 60,
-                                  "oculta_en": <epoch>, "vence": <epoch>}}}
+                                  "oculta_en": <epoch>, "vence": <epoch>}},
+     "programadas": {"electronica": {"clave": ..., "repo": ..., "inicio": <epoch>,
+                                     "fin": <epoch>, "ocultar_en": <epoch>,
+                                     "intentos": 0, "env": "s2_azul"}}}
+
+`ventanas` son recordatorios ya abiertos; `programadas` son ocultaciones que
+aún no han ocurrido. Al ocultar, la programada se consume y se convierte en una
+ventana normal, así que el recordatorio, los minutos restantes de `/estado` y la
+cancelación al re-publicar siguen viviendo en un solo sitio.
 
 La escritura es la de `run_state.escribir_vista` (temporal + fsync + rename), no
 una segunda implementación del mismo baile.
 
 Funciones puras: `minutos_de`, `crear`, `anotar`, `quitar`, `vencidas`,
-`debe_cancelar`, `mensaje_recordatorio`. Con efectos: `cargar`, `guardar`,
-`registrar`, `descartar` (sólo tocan el fichero indicado).
+`debe_cancelar`, `mensaje_recordatorio`, `instante_de`, `programar`,
+`anotar_programada`, `quitar_programada`, `programada_de`, `debidas`,
+`caducadas`. Con efectos: `cargar`, `guardar`, `registrar`, `descartar`,
+`programar_en_disco`, `descartar_programada` y `ocultar_si_toca` (este último
+sólo a través de los callables que recibe: no importa ni red ni subprocesos).
 """
 
 from __future__ import annotations
 
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 EXECUTION_DIR = Path(__file__).resolve().parent
@@ -53,6 +78,31 @@ RUTA_POR_DEFECTO = RAIZ / ".tmp" / "visibilidad_ventanas.json"
 #: usando el interruptor como modo permanente y eso es otra conversación.
 MIN_MINUTOS = 1
 MAX_MINUTOS = 1440
+
+#: Minutos con que se oculta ANTES del inicio declarado del examen. El repo debe
+#: estar privado cuando el primer alumno abra el enlace; 10 min cubren un
+#: despliegue tardío y el desfase de reloj sin dejar el material oculto mucho
+#: antes de una clase que puede retrasarse.
+MARGEN_ANTES = 10
+
+#: Reintentos del ocultamiento automático antes de rendirse y avisar en voz
+#: alta. Mismo presupuesto que el resto del framework (máx 3): insistir para
+#: siempre convertiría un fallo de `gh` en un mensaje cada 30 segundos.
+MAX_INTENTOS = 3
+
+#: Hueco máximo entre el fin de una ocultación programada y el inicio de la
+#: siguiente para considerarlas la MISMA sesión de exámenes y fusionarlas en la
+#: envolvente (los grupos rojo/azul/púrpura/legal se despliegan escalonados,
+#: con minutos de diferencia). Por encima, son jornadas distintas y la nueva
+#: SUSTITUYE a la anterior: fusionarlas dejaría el repo privado de un día para
+#: otro, que es el modo permanente que el interruptor existe para evitar.
+FUSION_MISMA_SESION = 2 * 3600
+
+#: Las horas se muestran en hora de Caracas (UTC−4, sin horario de verano) y no
+#: en UTC: el operador lee los avisos desde el celular y escribe las horas del
+#: aula. Un «13:45 UTC» le obliga a hacer la resta mentalmente a las 6 de la
+#: mañana, y una hora mal restada en la puerta de un examen es un problema real.
+ZONA_LOCAL = timezone(timedelta(hours=-4))
 
 
 def minutos_de(texto: str) -> tuple[int | None, str]:
@@ -84,11 +134,23 @@ def crear(
     chat_id: int,
     minutos: int,
     ahora: float,
+    *,
+    vence: float | None = None,
 ) -> dict:
-    """Ventana nueva. El vencimiento es una función de `ahora`, no del reloj."""
+    """Ventana nueva. El vencimiento es una función de `ahora`, no del reloj.
+
+    `vence` explícito lo usa el ocultamiento automático: ahí el plazo no es «60
+    minutos desde ahora» sino el fin declarado de la ventana del examen, que ya
+    se conoce. `minutos` sigue siendo el número que sale en el recordatorio.
+    """
     if not MIN_MINUTOS <= int(minutos) <= MAX_MINUTOS:
         raise ValueError(f"minutos fuera de rango: {minutos}")
     oculta_en = float(ahora)
+    limite = oculta_en + int(minutos) * 60 if vence is None else float(vence)
+    if limite <= oculta_en:
+        raise ValueError(
+            f"el vencimiento ({limite}) no es posterior al ocultamiento ({oculta_en})"
+        )
     return {
         "clave": clave,
         "repo": repo,
@@ -96,8 +158,77 @@ def crear(
         "chat_id": int(chat_id),
         "minutos": int(minutos),
         "oculta_en": oculta_en,
-        "vence": oculta_en + int(minutos) * 60,
+        "vence": limite,
     }
+
+
+def instante_de(texto: str) -> tuple[float | None, str]:
+    """ISO 8601 → epoch. Devuelve `(epoch, motivo)`; motivo no vacío = rechazo.
+
+    Exige zona horaria. Una fecha sin zona (`2026-12-07T09:45:00`) es ambigua:
+    el Worker la interpreta en la zona del proceso de Cloudflare y aquí en la
+    del equipo, así que el repo se ocultaría a una hora y el examen empezaría a
+    otra. Rechazarla es la única respuesta honesta.
+    """
+    crudo = (texto or "").strip()
+    if not crudo:
+        return None, "falta la fecha (ISO 8601, p. ej. 2026-12-07T13:45:00Z)"
+    normalizado = crudo[:-1] + "+00:00" if crudo[-1] in "Zz" else crudo
+    try:
+        momento = datetime.fromisoformat(normalizado)
+    except ValueError:
+        return None, f"fecha inválida: {crudo!r}; usa ISO 8601 con zona (…Z)"
+    if momento.tzinfo is None:
+        return None, (
+            f"la fecha {crudo!r} no declara zona horaria; sin ella, la hora del "
+            "ocultamiento y la del examen no tienen por qué coincidir"
+        )
+    if momento.year < 2000:
+        return None, f"fecha fuera de rango: {crudo!r}"
+    return momento.timestamp(), ""
+
+
+def programar(
+    clave: str,
+    repo: str,
+    etiqueta: str,
+    inicio: str,
+    fin: str,
+    *,
+    ahora: float,
+    margen: int = MARGEN_ANTES,
+    env: str = "",
+) -> tuple[dict | None, str]:
+    """Ocultación programada a partir de la ventana del examen. No toca disco.
+
+    `ocultar_en = inicio − margen`. No se recorta a `ahora` cuando el inicio ya
+    pasó: la entrada se queda vencida y `ocultar_si_toca()` la ejecuta de
+    inmediato. Así un equipo apagado a la hora del cierre produce un retraso de
+    minutos (al arrancar), no un hueco de horas.
+    """
+    ini, motivo = instante_de(inicio)
+    if ini is None:
+        return None, motivo
+    fm, motivo = instante_de(fin)
+    if fm is None:
+        return None, motivo
+    if fm <= ini:
+        return None, f"el fin ({fin}) no es posterior al inicio ({inicio})"
+    if fm <= float(ahora):
+        return None, f"la ventana ya terminó (fin {fin}); no hay nada que ocultar"
+    return (
+        {
+            "clave": clave,
+            "repo": repo,
+            "etiqueta": etiqueta,
+            "env": env,
+            "inicio": ini,
+            "fin": fm,
+            "ocultar_en": ini - int(margen) * 60,
+            "intentos": 0,
+        },
+        "",
+    )
 
 
 def _solo_ventanas(estado: dict) -> dict[str, dict]:
@@ -155,6 +286,136 @@ def ventana_de(estado: dict, clave: str) -> dict | None:
     return dict(ventana) if isinstance(ventana, dict) else None
 
 
+# ── Ocultaciones programadas ────────────────────────────────────────────────
+def _solo_programadas(estado: dict) -> dict[str, dict]:
+    programadas = (estado or {}).get("programadas")
+    return programadas if isinstance(programadas, dict) else {}
+
+
+def _poner_programada(estado: dict, programada: dict) -> dict:
+    """Estado NUEVO con esa programada tal cual (sin fusionar). Puro."""
+    nuevo = dict(estado or {})
+    programadas = dict(_solo_programadas(estado))
+    programadas[str(programada["clave"])] = dict(programada)
+    nuevo["programadas"] = programadas
+    nuevo.pop("_problema", None)
+    return nuevo
+
+
+def anotar_programada(estado: dict, programada: dict, ahora: float) -> dict:
+    """Estado NUEVO con la programada, fusionando con la previa si es la misma sesión.
+
+    Desplegar los cuatro grupos de un mismo examen produce cuatro ventanas casi
+    iguales: quedarse con la última dejaría fuera al grupo que empieza antes. Se
+    toma la envolvente (`min(inicio)`, `max(fin)`), que es justo lo que necesita
+    el repo, que es uno solo para todos los grupos.
+
+    Dos casos NO se fusionan, porque fusionar alargaría la clausura sin motivo:
+      - una programada ya consumida o vencida (`fin <= ahora`): la nueva es la
+        única vigente;
+      - otra a más de `FUSION_MISMA_SESION` (otra jornada): la nueva SUSTITUYE a
+        la anterior. Es un fail-open raro (desplegar dos exámenes futuros a la
+        vez pierde la clausura del primero), pero es la intención explícita del
+        operador al redesplegar, y `programar_en_disco` lo avisa.
+    """
+    anterior = _solo_programadas(estado).get(str(programada["clave"]))
+    if not isinstance(anterior, dict):
+        return _poner_programada(estado, programada)
+    try:
+        fin_previo = float(anterior.get("fin", 0))
+    except (TypeError, ValueError):
+        return _poner_programada(estado, programada)
+    if fin_previo <= float(ahora):
+        return _poner_programada(estado, programada)
+    if float(programada["inicio"]) - fin_previo > FUSION_MISMA_SESION:
+        return _poner_programada(estado, programada)
+    fusionada = dict(programada)
+    fusionada["inicio"] = min(float(anterior.get("inicio", 0)), float(programada["inicio"]))
+    fusionada["fin"] = max(fin_previo, float(programada["fin"]))
+    fusionada["ocultar_en"] = min(
+        float(anterior.get("ocultar_en", 0)), float(programada["ocultar_en"])
+    )
+    fusionada["intentos"] = 0
+    return _poner_programada(estado, fusionada)
+
+
+def sustituye_pendiente(estado: dict, programada: dict, ahora: float) -> bool:
+    """True si anotar `programada` DESCARTA una previa aún vigente (fail-open).
+
+    Sólo es cierto cuando hay una programada sin consumir de una jornada
+    distinta: la nueva la reemplaza y el examen anterior se quedaría sin
+    clausura automática. El despliegue lo usa para avisar al operador en vez de
+    perder la ventana en silencio.
+    """
+    anterior = _solo_programadas(estado).get(str(programada["clave"]))
+    if not isinstance(anterior, dict):
+        return False
+    try:
+        fin_previo = float(anterior.get("fin", 0))
+    except (TypeError, ValueError):
+        return False
+    if fin_previo <= float(ahora):
+        return False  # ya consumida/vencida: no se pierde nada vigente
+    return float(programada["inicio"]) - fin_previo > FUSION_MISMA_SESION
+
+
+def quitar_programada(estado: dict, clave: str) -> dict:
+    """Estado NUEVO sin la programada de esa clave. Puro."""
+    nuevo = dict(estado or {})
+    programadas = dict(_solo_programadas(estado))
+    programadas.pop(str(clave), None)
+    nuevo["programadas"] = programadas
+    return nuevo
+
+
+def programada_de(estado: dict, clave: str) -> dict | None:
+    """La ocultación pendiente para esa clave, o `None`. Puro (devuelve copia)."""
+    programada = _solo_programadas(estado).get(str(clave))
+    return dict(programada) if isinstance(programada, dict) else None
+
+
+def debidas(estado: dict, ahora: float) -> list[dict]:
+    """Ocultaciones que ya toca ejecutar, ordenadas por hora y clave.
+
+    El borde es `ocultar_en <= ahora`. Se excluyen las que ya cerraron
+    (`fin <= ahora`): si el equipo estuvo apagado toda la prueba, ocultar el
+    repo a toro pasado no protege nada y sí desconcierta.
+    """
+    lista = []
+    for programada in _solo_programadas(estado).values():
+        if not isinstance(programada, dict):
+            continue
+        try:
+            ocultar_en = float(programada.get("ocultar_en", 0))
+            fin = float(programada.get("fin", 0))
+        except (TypeError, ValueError):
+            continue
+        if ocultar_en <= float(ahora) < fin:
+            lista.append(dict(programada))
+    lista.sort(key=lambda p: (float(p.get("ocultar_en", 0)), str(p.get("clave", ""))))
+    return lista
+
+
+def caducadas(estado: dict, ahora: float) -> list[dict]:
+    """Ocultaciones cuya ventana cerró sin haberse ejecutado. Puro.
+
+    Existen para poder avisar de ellas una vez y borrarlas: una programada que
+    se queda para siempre en el estado no oculta nada y hace creer que sí.
+    """
+    lista = []
+    for programada in _solo_programadas(estado).values():
+        if not isinstance(programada, dict):
+            continue
+        try:
+            fin = float(programada.get("fin", 0))
+        except (TypeError, ValueError):
+            continue
+        if fin <= float(ahora):
+            lista.append(dict(programada))
+    lista.sort(key=lambda p: (float(p.get("fin", 0)), str(p.get("clave", ""))))
+    return lista
+
+
 def minutos_restantes(ventana: dict, ahora: float) -> int:
     """Minutos que faltan, redondeando hacia arriba. 0 si ya venció. Puro.
 
@@ -181,9 +442,10 @@ def debe_cancelar(accion: str, resultado: dict) -> bool:
     )
 
 
-def _instante(epoch: float) -> str:
-    momento = datetime.fromtimestamp(float(epoch), tz=timezone.utc)
-    return momento.strftime("%Y-%m-%d %H:%M UTC")
+def instante(epoch: float) -> str:
+    """Hora legible en hora de Caracas (UTC−4), sin adornos de markdown."""
+    momento = datetime.fromtimestamp(float(epoch), tz=ZONA_LOCAL)
+    return momento.strftime("%Y-%m-%d %H:%M (hora de Caracas)")
 
 
 def mensaje_recordatorio(ventana: dict) -> str:
@@ -198,33 +460,109 @@ def mensaje_recordatorio(ventana: dict) -> str:
     return (
         f"⏰ Ventana cumplida — {etiqueta}\n"
         f"Se ocultó hace {minutos} min y el plazo venció a las "
-        f"{_instante(ventana.get('vence', 0))}.\n"
+        f"{instante(ventana.get('vence', 0))}.\n"
         "Sigue en private: la URL responde 404.\n"
         f"Para volver a público: /publicar {clave} y después "
         f"/confirmar {clave} <token>."
     )
 
 
+def mensaje_ocultado(programada: dict, ventana: dict | None, ahora: float) -> str:
+    """Confirmación del cierre automático: qué se ocultó, hasta cuándo y qué sigue.
+
+    El aviso es obligatorio, no cortesía: el operador no está mirando la
+    pantalla y un automatismo silencioso que falla (o que acierta) deja el repo
+    en un estado que nadie conoce.
+    """
+    clave = programada.get("clave", "?")
+    etiqueta = programada.get("etiqueta") or programada.get("repo", "?")
+    desde = (
+        "ahora (la hora de ocultar ya había pasado)"
+        if float(programada.get("ocultar_en", 0)) < float(ahora)
+        else f"a las {instante(programada.get('ocultar_en', 0))}"
+    )
+    lineas = [
+        f"🔒 Oculté automáticamente — {etiqueta}",
+        f"Ventana del examen: {instante(programada.get('inicio', 0))} → "
+        f"{instante(programada.get('fin', 0))}",
+        f"Repo en private desde {desde}.",
+    ]
+    if isinstance(ventana, dict):
+        lineas.append(
+            f"⏰ Recordatorio de re-publicar a las {instante(ventana.get('vence', 0))}."
+        )
+    else:
+        lineas.append(
+            "⚠️ No pude guardar el recordatorio de re-publicar: acuérdate de "
+            f"/publicar {clave} al terminar."
+        )
+    lineas.append(f"Para volver a público: /publicar {clave}")
+    return "\n".join(lineas)
+
+
+def mensaje_programada(programada: dict) -> str:
+    """Una línea para `/estado`: cuándo se ocultará solo y hasta cuándo."""
+    return (
+        f"Ocultación automática: {instante(programada.get('ocultar_en', 0))}, "
+        f"ventana hasta las {instante(programada.get('fin', 0))}"
+    )
+
+
+def mensaje_caducada(programada: dict) -> str:
+    """La ventana cerró sin que el repo llegara a ocultarse. Se dice, no se calla."""
+    clave = programada.get("clave", "?")
+    etiqueta = programada.get("etiqueta") or programada.get("repo", "?")
+    return (
+        f"⚠️ No llegué a ocultar — {etiqueta}\n"
+        f"La ventana cerró a las {instante(programada.get('fin', 0))} y el repo "
+        "siguió público todo el tiempo.\n"
+        "Revisa si el equipo estaba encendido; la ocultación automática no se "
+        f"repite. Para el próximo examen basta con redesplegar el Worker "
+        "o usar /ocultar " + str(clave) + "."
+    )
+
+
+def mensaje_fallo(programada: dict, resultado: dict, intentos: int) -> str:
+    """Fallo del ocultamiento. Si es el último intento, lo dice con todas las letras."""
+    clave = programada.get("clave", "?")
+    etiqueta = programada.get("etiqueta") or programada.get("repo", "?")
+    motivo = resultado.get("message") or f"código {resultado.get('code', '?')}"
+    if intentos < MAX_INTENTOS:
+        return (
+            f"⚠️ No pude ocultar {etiqueta} (intento {intentos} de "
+            f"{MAX_INTENTOS}): {motivo}. Reintento en el próximo ciclo."
+        )
+    return (
+        f"❌ No pude ocultar {etiqueta} tras {intentos} intentos: {motivo}\n"
+        f"EL REPO SIGUE EN PUBLIC. Ocúltalo a mano: /ocultar {clave}"
+    )
+
+
 def cargar(ruta: Path | None = None) -> dict:
     """Lee el estado. Un fichero ausente o roto NO tumba el gateway.
 
-    Un estado corrupto devuelve `{"ventanas": {}, "_problema": "..."}`: se pierde
-    el recordatorio (y se dice), pero el servicio sigue atendiendo comandos. Lo
-    contrario —reventar el bucle de polling por un JSON a medias— dejaría el bot
-    sordo justo cuando hay un repo oculto esperando volver a público.
+    Un estado corrupto devuelve `{"ventanas": {}, "programadas": {}, "_problema":
+    "..."}`: se pierden el recordatorio y la ocultación programada (y se dice),
+    pero el servicio sigue atendiendo comandos. Lo contrario —reventar el bucle
+    de polling por un JSON a medias— dejaría el bot sordo justo cuando hay un
+    repo oculto esperando volver a público.
     """
+    vacio = {"ventanas": {}, "programadas": {}}
     destino = Path(ruta) if ruta is not None else RUTA_POR_DEFECTO
     try:
         datos = json.loads(destino.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return {"ventanas": {}}
+        return vacio
     except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
-        return {"ventanas": {}, "_problema": f"estado ilegible ({exc})"}
+        return {**vacio, "_problema": f"estado ilegible ({exc})"}
     if not isinstance(datos, dict):
-        return {"ventanas": {}, "_problema": "el estado no es un objeto JSON"}
+        return {**vacio, "_problema": "el estado no es un objeto JSON"}
     if not isinstance(datos.get("ventanas", {}), dict):
-        return {"ventanas": {}, "_problema": "'ventanas' no es un objeto"}
+        return {**vacio, "_problema": "'ventanas' no es un objeto"}
+    if not isinstance(datos.get("programadas", {}), dict):
+        return {**vacio, "_problema": "'programadas' no es un objeto"}
     datos.setdefault("ventanas", {})
+    datos.setdefault("programadas", {})
     return datos
 
 
@@ -233,6 +571,7 @@ def guardar(estado: dict, ruta: Path | None = None) -> bool:
     destino = Path(ruta) if ruta is not None else RUTA_POR_DEFECTO
     limpio = {k: v for k, v in (estado or {}).items() if k != "_problema"}
     limpio.setdefault("ventanas", {})
+    limpio.setdefault("programadas", {})
     return escribir_vista(destino, limpio)
 
 
@@ -244,6 +583,8 @@ def registrar(
     minutos: int,
     ahora: float,
     ruta: Path | None = None,
+    *,
+    vence: float | None = None,
 ) -> dict | None:
     """Anota la ventana y la persiste. `None` si no se pudo guardar.
 
@@ -251,11 +592,166 @@ def registrar(
     recordatorio», no callarse. Un aviso que se cree programado y no existe es
     peor que no ofrecerlo.
     """
-    ventana = crear(clave, repo, etiqueta, chat_id, minutos, ahora)
+    ventana = crear(clave, repo, etiqueta, chat_id, minutos, ahora, vence=vence)
     estado = anotar(cargar(ruta), ventana)
     if not guardar(estado, ruta):
         return None
     return ventana
+
+
+def programar_en_disco(
+    clave: str,
+    repo: str,
+    etiqueta: str,
+    inicio: str,
+    fin: str,
+    *,
+    ahora: float,
+    margen: int = MARGEN_ANTES,
+    env: str = "",
+    ruta: Path | None = None,
+) -> tuple[dict | None, str]:
+    """`programar()` + persistencia. Devuelve `(programada, motivo)`.
+
+    `programada` es la que quedó GUARDADA (la envolvente si se fusionó con una
+    previa de la misma sesión), con un campo extra `sustituyo_pendiente` que
+    dice si al anotarla se descartó una clausura aún vigente de otra jornada
+    (fail-open raro que el despliegue debe avisar). Un `motivo` no vacío
+    significa que NO quedó nada programado, y quien llama tiene que decirlo: es
+    lo que impide creer que el examen se ocultará solo cuando nadie lo hará.
+    """
+    programada, motivo = programar(
+        clave, repo, etiqueta, inicio, fin, ahora=ahora, margen=margen, env=env
+    )
+    if programada is None:
+        return None, motivo
+    previo = cargar(ruta)
+    sustituyo = sustituye_pendiente(previo, programada, ahora)
+    estado = anotar_programada(previo, programada, ahora)
+    if not guardar(estado, ruta):
+        return None, "no pude guardar la programación en el estado (disco)"
+    guardada = programada_de(estado, clave) or programada
+    guardada["sustituyo_pendiente"] = sustituyo
+    return guardada, ""
+
+
+def descartar_programada(clave: str, ruta: Path | None = None) -> bool:
+    """Quita la programada de esa clave. Idempotente."""
+    estado = cargar(ruta)
+    if str(clave) not in _solo_programadas(estado):
+        return True
+    return guardar(quitar_programada(estado, clave), ruta)
+
+
+def _ventana_del_cierre(programada: dict, ahora: float, chat_id: int) -> dict | None:
+    """Recordatorio de re-publicar a la hora de cierre, o `None` si no aplica."""
+    fin = float(programada.get("fin", 0))
+    faltan = fin - float(ahora)
+    # Fuera del rango que `crear` admite: la ventana ya cerró o dura más de un
+    # día (otra conversación, y `crear` la rechazaría).
+    if faltan < MIN_MINUTOS * 60 or faltan > MAX_MINUTOS * 60:
+        return None
+    return crear(
+        clave=str(programada["clave"]),
+        repo=str(programada["repo"]),
+        etiqueta=str(programada.get("etiqueta", "")),
+        chat_id=chat_id,
+        minutos=int(-(-faltan // 60)),
+        ahora=ahora,
+        vence=fin,
+    )
+
+
+def ocultar_si_toca(
+    ahora: float,
+    *,
+    ocultar,
+    consultar,
+    avisar,
+    chat_id: int,
+    ruta: Path | None = None,
+) -> dict:
+    """Ejecuta las ocultaciones vencidas y avisa de cada una. Efectos inyectados.
+
+    `ocultar(programada) -> dict` debe devolver `{"code": 0, ...}` en éxito y usar
+    `programada["repo"]`. `consultar(repo) -> {"visibilidad": ...}` evita ocultar
+    lo que ya está privado (y abre igualmente el recordatorio). `avisar(chat_id,
+    texto, parse_mode=None)` es el envío; se llama siempre, también al fallar,
+    porque el fallo silencioso es el que deja el repo público sin que nadie lo
+    sepa.
+
+    Idempotente entre ciclos: la programada se consume al ejecutarse (se
+    convierte en una ventana normal) y se borra. Si persistir falla, el
+    siguiente ciclo la repite; el coste es un aviso duplicado, no un repo
+    expuesto.
+    """
+    estado = cargar(ruta)
+    resumen = {
+        "problema": estado.get("_problema", ""),
+        "ocultados": 0,
+        "fallos": 0,
+        "caducadas": 0,
+    }
+
+    for programada in caducadas(estado, ahora):
+        _avisar(avisar, chat_id, mensaje_caducada(programada))
+        estado = quitar_programada(estado, programada.get("clave"))
+        resumen["caducadas"] += 1
+    if resumen["caducadas"]:
+        guardar(estado, ruta)
+
+    for programada in debidas(estado, ahora):
+        resultado = _ejecutar_ocultar(programada, consultar, ocultar)
+        if int(resultado.get("code", 1)) != 0:
+            intentos = int(programada.get("intentos", 0)) + 1
+            if intentos >= MAX_INTENTOS:
+                estado = quitar_programada(estado, programada.get("clave"))
+                resumen["fallos"] += 1
+            else:
+                estado = _poner_programada(estado, dict(programada, intentos=intentos))
+            guardar(estado, ruta)
+            _avisar(avisar, chat_id, mensaje_fallo(programada, resultado, intentos))
+            continue
+
+        ventana = _ventana_del_cierre(programada, ahora, chat_id)
+        estado = quitar_programada(estado, programada.get("clave"))
+        if ventana is not None:
+            estado = anotar(estado, ventana)
+        guardar(estado, ruta)
+        _avisar(avisar, chat_id, mensaje_ocultado(programada, ventana, ahora))
+        resumen["ocultados"] += 1
+
+    return resumen
+
+
+def _ejecutar_ocultar(programada: dict, consultar, ocultar) -> dict:
+    """Oculta el repo salvo que ya esté privado. Un fallo de lectura no salta la ocultación.
+
+    Una excepción del ocultador se convierte en resultado de fallo: si se
+    propagara, `intentos` no crecería jamás y el reintento sería infinito y
+    sin avisos, que es justo lo que MAX_INTENTOS existe para acotar.
+    """
+    repo = str(programada.get("repo", ""))
+    try:
+        actual = consultar(repo) if consultar else None
+    except Exception:  # noqa: BLE001 — no poder leer no es excusa para no ocultar
+        actual = None
+    if isinstance(actual, dict) and actual.get("visibilidad") == "private":
+        return {"code": 0, "visibilidad": "private", "ya_estaba": True}
+    try:
+        resultado = ocultar(programada)
+    except Exception as exc:  # noqa: BLE001 — acotar el reintento, no propagar
+        return {"code": 4, "message": f"el ocultador lanzó: {exc}"}
+    return resultado if isinstance(resultado, dict) else {"code": 0}
+
+
+
+def _avisar(avisar, chat_id: int, texto: str) -> None:
+    """Envía sin propagar el fallo: el ocultamiento ya ocurrió y es lo que importa."""
+    try:
+        avisar(chat_id, texto, parse_mode=None)
+    except Exception:  # noqa: BLE001 — un aviso perdido no deshace el cierre
+        pass
 
 
 def descartar(clave: str, ruta: Path | None = None) -> bool:

@@ -2,22 +2,34 @@ name: Interruptor de visibilidad del repo desde Telegram
 description: >-
   SOP para cambiar la visibilidad del repositorio ELECTRONICA (public -> private
   y private -> public) desde el bot de Telegram, sin depender de una sesión de
-  OpenCode abierta. Ocultar es un interruptor de un solo paso; publicar exige
-  dry-run con barrera determinista y token de confirmación.
-version: 1.1.1
+  OpenCode abierta. Ocultar es un interruptor de un solo paso (y se programa
+  solo al desplegar el Worker del cuestionario); publicar exige dry-run con
+  barrera determinista y token de confirmación.
+version: 1.2.0
 
 goal: >-
   Que el servicio `telegram_gateway.service` reciba un comando fijo
   (`/ocultar electronica`, `/publicar electronica`, `/confirmar electronica
   <token>`, `/estado electronica`), valide el chat, mida el estado del repo y
   ejecute el cambio de visibilidad con la misma primitiva REST que ya usan los
-  cuestionarios (`execution/publicar_github.py::cambiar_visibilidad`). Ninguna
-  decisión se toma en el chat ni en un prompt: el vocabulario y el token viven
-  en `execution/telegram_publicar.py`, el veredicto en
-  `execution/visibilidad_repo.py` y la mecánica de GitHub en
+  cuestionarios (`execution/publicar_github.py::cambiar_visibilidad`). Que el
+  CIERRE no dependa de que el docente escriba nada a la hora exacta: el
+  despliegue del Worker (`--inicio`/`--fin`) arma la ocultación automática y el
+  bucle de polling la ejecuta. Ninguna decisión se toma en el chat ni en un
+  prompt: el vocabulario y el token viven en `execution/telegram_publicar.py`,
+  el veredicto en `execution/visibilidad_repo.py`, la ventana y el cierre
+  automático en `execution/ventana_visibilidad.py` y la mecánica de GitHub en
   `execution/publicar_github.py`.
 
 history: >-
+  v1.2.0 (2026-12-02) cierre automático: el despliegue del Worker conoce la
+  ventana del examen (`VENTANA_INICIO`/`VENTANA_FIN`) y la anota como
+  ocultación programada; el gateway oculta el repo 10 min antes del inicio sin
+  ningún comando y confirma por Telegram. Decisión del usuario: automatizar
+  SOLO el cierre (falla cerrado), nunca la reapertura (fallaría abierto). Las
+  horas de los mensajes pasan a zona de Caracas (UTC-4): el operador las lee
+  desde el celular. Motivo real: el 2026-11-29 una llamada telefónica retrasó
+  el `/ocultar` manual ~15 min.
   v1.1.1 (2026-12-02) `/estado` responde «cuanto queda» durante la ventana
   (minutos restantes, redondeando hacia arriba, o el aviso de que ya vencio y
   toca re-publicar) y los mensajes del interruptor pasan a texto plano: el
@@ -34,6 +46,7 @@ history: >-
   registro `REPOS` (clave `electronica`) en paralelo al registro `CURSOS`
   (`s02`, `s03`), reutilizando el mismo parser, el mismo chat autorizado y el
   mismo token HMAC. No duplica la máquina de órdenes ni la llamada REST.
+
 
 # Registro de repositorios con interruptor. Es la copia en DATO de
 # `REPOS` en `execution/telegram_publicar.py`; `--check` y el test de
@@ -164,9 +177,14 @@ ventana:
     no una segunda implementación del mismo baile.
   esquema: >-
     {"ventanas": {"electronica": {clave, repo, etiqueta, chat_id, minutos,
-    oculta_en, vence}}} — una entrada por clave; volver a ocultar con otro
+    oculta_en, vence}}, "programadas": {"electronica": {clave, repo, etiqueta,
+    env, inicio, fin, ocultar_en, intentos}}} — `ventanas` son recordatorios ya
+    abiertos y `programadas` ocultaciones que aún no ocurrieron (ver
+    `cierre_automatico`). Una entrada por clave; volver a ocultar con otro
     número REEMPLAZA la anterior (quedarse con la más corta avisaría antes de
-    tiempo y con la más larga perdería el cierre pedido).
+    tiempo y con la más larga perdería el cierre pedido). Un fichero escrito por
+    una versión anterior (sin `programadas`) se acepta: la clave aparece vacía.
+
   entrega: >-
     `flujo_telegram.py::avisar_ventanas_vencidas` se ejecuta en cada ciclo del
     bucle de long polling (haya o no mensajes nuevos) y compara `vence` con el
@@ -213,6 +231,98 @@ asimetria:
     aumenta y no tiene vuelta atrás trivial. Además, publicar expone el
     HISTORIAL completo, incluido lo commiteado mientras el repo estuvo privado.
     Por eso publicar exige revisar el dry-run y un token, y ocultar no.
+
+cierre_automatico:
+  decision_usuario: >-
+    2026-12-02, tras el fallo real del 2026-11-29 (una llamada telefónica
+    retrasó el `/ocultar` manual ~15 min): automatizar SOLO el cierre. La
+    asimetría manda: ocultar de más falla cerrado (el peor caso es material no
+    visible unos minutos) y publicar de más falla abierto (el examen se lee
+    antes de tiempo). La reapertura sigue siendo manual (`/publicar` +
+    `/confirmar`), con el recordatorio de siempre al fin de la ventana.
+  origen_de_la_hora: >-
+    La ventana del examen YA está declarada en el despliegue del Worker
+    (`flujo_desplegar_worker_cuestionarios.py --inicio <ISO> --fin <ISO>`, los
+    mismos valores que los secretos `VENTANA_INICIO`/`VENTANA_FIN`). Es la única
+    fuente de verdad: no hay un segundo calendario que desincronizar. Si la
+    hora cambia, se redespliega y la programación se actualiza sola.
+  regla: >-
+    `ocultar_en = inicio - MARGEN_ANTES` (10 min: cubren un despliegue tardío y
+    el desfase de reloj sin dejar el material oculto mucho antes de una clase
+    que puede retrasarse). El recordatorio de re-publicar vence al `fin`.
+    Regla pura en `execution/ventana_visibilidad.py::programar`.
+  validacion_en_el_despliegue: >-
+    Las fechas se validan ANTES de tocar Cloudflare (código 3): ISO 8601 sin
+    zona horaria se rechaza (el Worker la interpretaría en su zona y el equipo
+    en la suya: el repo se ocultaría a una hora y el examen empezaría a otra) y
+    `fin <= inicio` también (dejaría la entrega cerrada todo el tiempo). La
+    programación se persiste sólo tras un despliegue SANO: una prueba que no
+    llegó a montarse no debe ocultar el repo. En `--check`/dry-run se valida
+    pero no se persiste.
+  varios_grupos: >-
+    Desplegar base/azul/púrpura/legal anota cuatro veces la misma clave. Si las
+    ventanas son de la misma sesión (hueco <= FUSION_MISMA_SESION, 2 h) se
+    fusionan en la ENVOLVENTE (min inicio, max fin): el repo es uno solo y debe
+    estar privado desde antes del primer grupo hasta después del último. De
+    otra jornada, la nueva SUSTITUYE a la anterior y el flujo lo avisa
+    (`sustituyo_pendiente` en el JSON y AVISO en stdout) porque la jornada
+    sustituida se queda sin cierre automático. Un examen aplazado y
+    redesplegado dentro de las 2 h produce la envolvente de ambas horas, que es
+    lo correcto: se oculta antes y se avisa después, fail-closed.
+  entrega: >-
+    `flujo_telegram.py::ocultar_programadas` corre en cada ciclo del bucle de
+    long polling (después de `avisar_ventanas_vencidas`). La lógica es
+    `ventana_visibilidad.ocultar_si_toca` con los efectos inyectados (ocultar,
+    consultar, avisar, chat): en producción `_ocultar_repo`, `estado_repo`,
+    `send_message` y `chat_id_operador(config)` (el primer chat de la lista
+    blanca, resuelto al avisar y no guardado: si cambia el celular, el aviso va
+    al nuevo). Peor retraso: el `poll_timeout` (~30 s).
+  misma_ruta_que_el_comando: >-
+    `_ocultar_repo` construye una `Orden` ya validada y la pasa por
+    `ejecutar_orden` -> `flujo_visibilidad_repo.py`: NO hay una segunda ruta de
+    ocultamiento. Si el comando manual funciona, el automático funciona; si se
+    rompe, se rompe en los dos sitios a la vez y se nota.
+  ejecucion: >-
+    En el borde `ocultar_en <= ahora < fin`: se relee la visibilidad; si ya
+    está privado no se llama a la API (pero el recordatorio SÍ se arma: el repo
+    está privado y habrá que avisar al final igual). Si está público, se oculta
+    y se confirma al operador con la ventana, la hora del recordatorio y el
+    comando para reabrir. La programada se consume: se convierte en una ventana
+    normal, así que recordatorio, minutos restantes de `/estado` y cancelación
+    al re-publicar siguen viviendo en un solo sitio.
+  recuperacion_al_arrancar: >-
+    Si el equipo estaba apagado a la hora, la primera pasada al volver oculta
+    en cuanto arranca mientras la ventana siga abierta: el fallo pasa de «hueco
+    de horas» a «retraso de minutos» (y el mensaje lo dice: «ahora (la hora de
+    ocultar ya había pasado)»). Si la ventana ya cerró, la programada CADUCA:
+    no se oculta a toro pasado (no protegería nada) y se avisa «No llegué a
+    ocultar» una vez y se borra. Una programada que se queda para siempre en el
+    estado no oculta nada y hace creer que sí.
+  reintentos: >-
+    Máximo 3 (MAX_INTENTOS, el presupuesto del framework), uno por ciclo. Los
+    fallos intermedios avisan («intento N de 3»); al rendirse, el aviso grita
+    «EL REPO SIGUE EN PUBLIC» y da la salida manual (`/ocultar electronica`).
+    Un automatismo que falla en silencio es peor que el manual: el operador ya
+    no está mirando.
+  nunca_silencio: >-
+    Todo desenlace envía un mensaje al operador: ocultado (con horas en zona de
+    Caracas, no UTC: las lee desde el celular en la puerta del aula), ya
+    privado, fallo intermedio, rendición, caducada y hasta el estado ilegible
+    (que se registra y no tumba el bucle). Si `send_message` falla, el cierre NO
+    se deshace: perder el aviso no cambia que el repo ya está privado.
+  cancelacion: >-
+    No hay comando de cancelación: un examen cancelado se resuelve redesplegando
+    (sustituye/fusiona) o dejando que el cierre ocurra y re-publicando desde el
+    celular (fail-closed: el coste es material inaccesible unos minutos, nunca
+    exposición). `/confirmar` descarta la VENTANA (recordatorio) pero no una
+    programada futura: publicar hoy no debe cancelar el cierre del próximo
+    examen.
+  consulta: >-
+    `/estado electronica` muestra la ocultación programada («Ocultación
+    automática: <hora>, ventana hasta <hora>») además de la visibilidad y la
+    ventana en curso: desde el celular se puede verificar que el cierre está
+    armado sin esperar a la hora.
+
 
 barrera:
   funcion_pura: execution/visibilidad_repo.py::evaluar_barrera
@@ -335,6 +445,41 @@ edge_cases:
     protocolo: >-
       Código 2: `destino 'cero97-ctrl/otro' no permitido`. El vocabulario es
       cerrado y no se aceptan rutas ni owners desde el chat.
+  - caso: El equipo estaba apagado a la hora de la ocultación automática
+    protocolo: >-
+      Al arrancar, la primera pasada del bucle ve `ocultar_en <= ahora < fin` y
+      oculta en ese momento (retraso de minutos, no hueco de horas); el mensaje
+      dice «ahora (la hora de ocultar ya había pasado)». Si la ventana ya
+      cerró, la programada caduca: se avisa «No llegué a ocultar» una vez y se
+      borra. Nunca se oculta a toro pasado.
+  - caso: "`gh` falla a la hora de la ocultación automática"
+    protocolo: >-
+      Máximo 3 intentos (uno por ciclo de polling), con aviso intermedio
+      («intento N de 3»). Al rendirse: «EL REPO SIGUE EN PUBLIC» + la salida
+      manual (`/ocultar electronica`) y la programada se borra para no avisar
+      cada 30 s para siempre.
+  - caso: El repo ya está privado cuando toca la ocultación automática
+    protocolo: >-
+      No se llama a la API (idempotencia), pero el recordatorio de re-publicar
+      SÍ se arma: el repo está privado y al final de la prueba habrá que
+      avisar igual.
+  - caso: Se redespliega otra jornada con una ocultación aún pendiente
+    protocolo: >-
+      La nueva sustituye a la anterior (fail-open raro) y el flujo lo avisa en
+      stdout y en el JSON (`sustituyo_pendiente`). Ventanas de la misma sesión
+      (hueco <= 2 h) no sustituyen: se fusionan en la envolvente.
+  - caso: "`--inicio` sin zona horaria o `--fin <= --inicio`"
+    protocolo: >-
+      Código 3 ANTES de tocar Cloudflare: una fecha ambigua desincronizaría la
+      hora de ocultar de la del examen, y un fin anterior al inicio dejaría la
+      entrega cerrada todo el tiempo. El fallo aparece al desplegar, no en
+      plena prueba.
+  - caso: El examen se cancela con la ocultación ya programada
+    protocolo: >-
+      No hay comando de cancelación: o se redespliega (sustituye/fusiona) o se
+      deja que el cierre ocurra y se re-publica desde el celular. Fail-closed:
+      el coste es material inaccesible unos minutos, nunca exposición.
+
 
 determinismo:
   - El mismo comando y el mismo estado producen el mismo veredicto y el mismo argv.
@@ -342,12 +487,18 @@ determinismo:
   - La lista de repositorios vive una vez en `REPOS` (código) y una vez en esta
     directiva (dato); `--check` y el test de vocabulario cruzado impiden que
     diverjan en silencio.
+  - El cierre automático es regla pura (`programar`, `debidas`, `caducadas`) —
+    misma ventana y mismo reloj, misma decisión. El reloj es un parámetro
+    (`ahora`) y los efectos (gh, Telegram, disco) están inyectados, así que las
+    pruebas no usan red ni esperas.
 
 tests:
-  - execution/test_ventana_visibilidad.py  # ventana y recordatorio, sin red ni esperas
+  - execution/test_ventana_visibilidad.py  # ventana, recordatorio y cierre automático (49 pruebas / 223 aserciones), sin red ni esperas
   - execution/test_visibilidad_repo.py     # barrera pura, 48 aserciones, sin red
-  - execution/test_telegram_publicar.py    # parser, token y aviso diferido, sin red
+  - execution/test_telegram_publicar.py    # parser, token, aviso diferido y gancho del gateway (72 pruebas), sin red
+  - execution/test_desplegar_worker.py     # validación del flujo de despliegue, sin red
   - python3 flujo_visibilidad_repo.py --check
+
 
 related:
   - directives/telegram_gateway.yaml

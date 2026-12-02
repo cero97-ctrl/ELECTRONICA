@@ -434,11 +434,17 @@ def ejecutar_orden(orden: Orden, timeout: int = 900) -> dict:
     elif orden.accion == "estado":
         # `/estado` es la pregunta «¿cuánto queda?» durante la ventana de
         # exámenes. Se adjunta la ventana anotada (si hay) para que el resumen
-        # pueda decir cuántos minutos faltan sin volver a leer el disco.
-        ventana = W.ventana_de(W.cargar(), orden.curso)
+        # pueda decir cuántos minutos faltan sin volver a leer el disco, y la
+        # ocultación programada (si la hay) para que se pueda verificar desde el
+        # celular que el cierre automático está armado.
+        estado = W.cargar()
+        ventana = W.ventana_de(estado, orden.curso)
         if ventana is not None:
             ventana["restante"] = W.minutos_restantes(ventana, time.time())
             resultado["ventana"] = ventana
+        programada = W.programada_de(estado, orden.curso)
+        if programada is not None:
+            resultado["programada"] = programada
     return resultado
 
 
@@ -590,6 +596,9 @@ def _resumen_repo(orden: Orden, resultado: dict) -> str:
             f"Último push: {resultado.get('ultimo_push') or 'desconocido'}",
         ]
         ventana = resultado.get("ventana")
+        programada = resultado.get("programada")
+        if isinstance(programada, dict):
+            lineas.append(W.mensaje_programada(programada))
         if isinstance(ventana, dict):
             clave = ventana.get("clave") or orden.curso
             restante = int(ventana.get("restante", 0))
@@ -651,12 +660,9 @@ def _resumen_repo(orden: Orden, resultado: dict) -> str:
         if orden.minutos:
             ventana = resultado.get("ventana")
             if isinstance(ventana, dict):
-                vence = datetime.fromtimestamp(
-                    float(ventana.get("vence", 0)), tz=timezone.utc
-                ).strftime("%Y-%m-%d %H:%M UTC")
                 lineas.append(
                     f"⏰ Recordatorio programado: {orden.minutos} min "
-                    f"(vence {vence}). Te aviso por aquí."
+                    f"(vence {W.instante(ventana.get('vence', 0))}). Te aviso por aquí."
                 )
             else:
                 # Prometer un aviso que no se pudo guardar sería peor que no

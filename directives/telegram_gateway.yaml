@@ -42,6 +42,10 @@ configuration:
   # registro de repos viven en execution/telegram_publicar.py (REPOS) y en
   # directives/visibilidad_repo_telegram.yaml. Publicar exige dry-run con
   # barrera determinista (secretos, cédulas, histórico); ocultar es de un paso.
+  # El bucle de polling lleva DOS ganchos de ventana (flujo_telegram.py):
+  # avisar_ventanas_vencidas (recordatorio de re-publicar) y
+  # ocultar_programadas (cierre automático armado por el despliegue del Worker
+  # con --inicio/--fin; SOP en visibilidad_repo_telegram.yaml::cierre_automatico).
   visibilidad_repo:
     modo: directo
     repositorios: [electronica]   # debe coincidir con REPOS (--check lo verifica)

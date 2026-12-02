@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1146,6 +1147,123 @@ def test_gateway_despacha_estado():
     assert len(enviados) == 1
     assert "private" in enviados[0][1]
     assert enviados[0][2] == {"parse_mode": None}
+
+
+# ── cierre automático: el gancho del gateway ────────────────────────────────
+def _iso(epoch: float) -> str:
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat()
+
+
+def test_chat_id_operador():
+    """El destinatario de los avisos automáticos sale de la lista blanca."""
+    G = _importar_gateway()
+    assert G.chat_id_operador(CONFIG) == 8671067338
+    assert G.chat_id_operador({}) == 0
+    assert G.chat_id_operador({"configuration": {"security": {"allowed_chat_ids": []}}}) == 0
+    # Un ID escrito como string en el YAML sigue llegando como int.
+    assert G.chat_id_operador(
+        {"configuration": {"security": {"allowed_chat_ids": ["7"]}}}
+    ) == 7
+
+
+def test_gateway_ocultar_repo_usa_el_camino_del_comando():
+    """El cierre automático pasa por la MISMA primitiva que /ocultar electronica."""
+    G = _importar_gateway()
+    capturadas = []
+    original = G.ejecutar_orden
+    G.ejecutar_orden = lambda orden: capturadas.append(orden) or {"code": 0}
+    try:
+        resultado = G._ocultar_repo(
+            {
+                "clave": "electronica",
+                "repo": "cero97-ctrl/ELECTRONICA",
+                "etiqueta": "Repositorio ELECTRONICA (workspace)",
+            }
+        )
+    finally:
+        G.ejecutar_orden = original
+    assert resultado == {"code": 0}
+    assert len(capturadas) == 1
+    orden = capturadas[0]
+    assert orden.accion == "ocultar" and orden.objeto == "repo"
+    assert orden.curso == "electronica"
+    assert orden.repo == "cero97-ctrl/ELECTRONICA"
+    # El argv resultante es idéntico al del comando manual: una sola ruta a GitHub.
+    argv = T.comando_visibilidad(orden)
+    assert argv[argv.index("--accion") + 1] == "ocultar"
+    assert argv[argv.index("--repo") + 1] == "cero97-ctrl/ELECTRONICA"
+
+
+def test_gateway_oculta_programadas_al_llegar_la_hora():
+    """El bucle cierra el repo cuando la ventana del examen ya está encima."""
+    G = _importar_gateway()
+    W = G.ventana_visibilidad
+
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "ventanas.json"
+        inicio, fin = AHORA + 3600, AHORA + 3600 + 65 * 60
+        programada, motivo = W.programar_en_disco(
+            "electronica", "cero97-ctrl/ELECTRONICA",
+            "Repositorio ELECTRONICA (workspace)",
+            _iso(inicio), _iso(fin), ahora=AHORA, ruta=ruta,
+        )
+        assert motivo == "" and programada is not None
+        ocultar_en = programada["ocultar_en"]
+
+        ocultadas, enviados = [], []
+        ocultar = lambda p: ocultadas.append(p["repo"]) or {"code": 0}
+        enviar = lambda chat, texto, **kw: enviados.append((chat, texto, kw))
+        publico = lambda repo: {"visibilidad": "public"}
+
+        # Antes de la hora: silencio y la programación intacta.
+        resumen = G.ocultar_programadas(
+            ahora=ocultar_en - 1, enviar=enviar, ruta=ruta,
+            consultar=publico, ocultar=ocultar, chat_id=42,
+        )
+        assert resumen["ocultados"] == 0 and ocultadas == [] and enviados == []
+        assert W.programada_de(W.cargar(ruta), "electronica") is not None
+
+        # En la hora exacta: cierra, confirma al operador y arma el recordatorio.
+        resumen = G.ocultar_programadas(
+            ahora=ocultar_en, enviar=enviar, ruta=ruta,
+            consultar=publico, ocultar=ocultar, chat_id=42,
+        )
+        assert resumen["ocultados"] == 1
+        assert ocultadas == ["cero97-ctrl/ELECTRONICA"]
+        assert len(enviados) == 1
+        chat, texto, kw = enviados[0]
+        assert chat == 42 and kw == {"parse_mode": None}
+        assert "Oculté automáticamente" in texto
+        assert "/publicar electronica" in texto
+        v = W.ventana_de(W.cargar(ruta), "electronica")
+        assert v is not None and v["vence"] == fin, "el recordatorio debe vencer al fin"
+        assert W.programada_de(W.cargar(ruta), "electronica") is None
+
+        # Y el recordatorio de re-publicar sale por el camino ya probado
+        # (con el repo aún privado: si estuviera público, el aviso se descarta).
+        privado = lambda repo: {"visibilidad": "private"}
+        assert G.avisar_ventanas_vencidas(
+            ahora=fin, enviar=enviar, ruta=ruta, consultar=privado
+        ) == 1
+        assert "Ventana cumplida" in enviados[-1][1]
+
+
+def test_gateway_programadas_con_estado_ilegible_no_revienta():
+    """Un JSON a medias no puede apagar el bucle de ocultación automática."""
+    G = _importar_gateway()
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "ventanas.json"
+        ruta.write_text("{roto", encoding="utf-8")
+        resumen = G.ocultar_programadas(
+            ahora=AHORA,
+            enviar=lambda *a, **k: None,
+            ruta=ruta,
+            consultar=lambda repo: {"visibilidad": "public"},
+            ocultar=lambda p: {"code": 0},
+            chat_id=42,
+        )
+        assert resumen["ocultados"] == 0
+        assert resumen["problema"], "el estado ilegible debe declararse, no callarse"
 
 
 def main() -> int:

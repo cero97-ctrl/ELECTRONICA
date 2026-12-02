@@ -71,6 +71,12 @@ required_inputs:
       queda abierta (los secretos persisten entre despliegues: para cerrar de
       nuevo hay que sobreescribirlos).
 
+      **Se validan ANTES de tocar Cloudflare** (código 3): una fecha sin zona
+      horaria se rechaza porque el Worker la interpretaría en su zona y el
+      equipo en la suya, y `--fin <= --inicio` se rechaza porque dejaría la
+      entrega cerrada todo el tiempo. Antes este fallo aparecía en plena
+      prueba; ahora aparece al desplegar.
+
       **La hora se escribe en UTC, no en VET.** Venezuela es UTC−4 todo el año
       (no aplica horario de verano), así que un examen de las 08:00 VET empieza a
       las `12:00:00Z`. Escribir `08:00:00Z` abre la ventana cuatro horas antes y
@@ -84,6 +90,30 @@ required_inputs:
       aparezca. El cierre es **común para todos** (11:35) y no se mueve por
       retrasos: un cierre distinto por alumno exigiría un endpoint de inicio y
       no existe (el Worker solo ve el POST).
+
+      **Efecto secundario (v2026-12-02):** estas dos fechas son la fuente de
+      verdad del cierre automático del repo ELECTRONICA — ver `--auto-ocultar`.
+  - name: --auto-ocultar / --sin-auto-ocultar
+    description: |
+      Con `--inicio` y `--fin` válidos y un despliegue sano, el flujo programa
+      la ocultación automática del repo del interruptor (clave `electronica` de
+      `REPOS`, cambiable con `--auto-ocultar <clave>`): el gateway oculta el
+      repo **10 minutos antes del inicio** (`MARGEN_ANTES`) y arma el
+      recordatorio de re-publicar al `--fin`. Es lo que evita el fallo real del
+      2026-11-29 (ocultar a mano 15 min tarde por una distracción): el cierre
+      ya no depende de que el docente escriba un comando a la hora exacta.
+
+      Desplegar los cuatro grupos (base/azul/púrpura/legal) fusiona las
+      ventanas en la envolvente (`min(inicio)`, `max(fin)`) si son de la misma
+      sesión (hueco ≤ 2 h); de otra jornada, la nueva sustituye a la anterior y
+      el flujo lo avisa (`sustituyo_pendiente`) porque la jornada sustituida se
+      queda SIN cierre automático.
+
+      `--sin-auto-ocultar` despliega sin programar nada (p. ej. un redespliegue
+      de prueba a mitad de semana). En `--check`/dry-run se valida la ventana
+      pero NO se persiste. SOP completo: `directives/visibilidad_repo_telegram.yaml`
+      (sección `cierre_automatico`).
+
   - name: --fuente <cuestionario.md>
     description: |
       Fuente con front matter. La clave NO se escribe a mano: se lee de
@@ -160,6 +190,11 @@ steps:
       que debe devolver `{ok, ventana, inscritas}` con el número de la nómina. Con `--env` el despliegue y los
       secretos van al Worker de ese entorno (`cuestionarios-worker-<grupo>`) y
       se verifica que la URL devuelta sea la suya antes de escribir nada.
+      Con el despliegue sano y `--inicio`/`--fin` presentes, programa además el
+      cierre automático del repo ELECTRONICA 10 min antes del inicio (ver
+      `--auto-ocultar` en required_inputs y `cierre_automatico` en
+      `directives/visibilidad_repo_telegram.yaml`).
+
   - paso: 4
     script: python3 flujo_desplegar_worker_cuestionarios.py [--env <grupo>] --actualizar-fuente
     description: |

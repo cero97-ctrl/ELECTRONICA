@@ -48,6 +48,17 @@ ya usan los cuestionarios.
      recordatorio de re-publicar del propio gateway no depende de esto.
    - Se envió un mensaje de **prueba** por el mismo camino para no descubrir el lunes que
      el envío no funcionaba.
+8. **Cierre automático, sólo el cierre** (preguntado al usuario tras el fallo real del
+   S02: una llamada telefónica le hizo ocultar ~15 min tarde). Tres decisiones:
+   - **La hora sale del despliegue del Worker** (`--inicio`/`--fin`, los mismos valores
+     de `VENTANA_INICIO`/`VENTANA_FIN`): no hay un segundo calendario que desincronizar
+     y redesplegar reprograma solo.
+   - **No hay reapertura automática**: al cierre sólo llega el recordatorio de siempre;
+     volver a público sigue exigiendo `/publicar` + `/confirmar`. La asimetría manda:
+     ocultar de más falla cerrado, publicar de más falla abierto (expone el examen).
+   - **La laptop queda encendida y con la tapa abierta** durante los cuestionarios, así
+     que no se toca `logind` (`HandleLidSwitch` se queda en su valor por defecto).
+
 
 ## Actividades
 - Capa 3 pura nueva `execution/visibilidad_repo.py::evaluar_barrera`: recibe las tres
@@ -142,6 +153,47 @@ ya usan los cuestionarios.
   interactivo e ignora los argumentos. El comando correcto es
   `systemctl restart telegram_gateway.service`.
 
+### Cierre automático desde el despliegue del Worker (v1.2.0)
+- Motivo (del usuario): en el cuestionario S02 una llamada telefónica le hizo ocultar el
+  repo ~15 min tarde. Desde el celular no siempre se puede escribir el comando a la hora.
+- Diseño: la ventana del examen YA está declarada en el despliegue (`--inicio`/`--fin` =
+  secretos `VENTANA_INICIO`/`VENTANA_FIN`), así que `flujo_desplegar_worker_cuestionarios.py`
+  la anota como **ocultación programada** y el bucle del gateway la ejecuta 10 min antes
+  del inicio (`MARGEN_ANTES`). Regla pura en capa 3
+  (`ventana_visibilidad.programar/debidas/caducadas/ocultar_si_toca`), efectos inyectados.
+- Sólo se automatiza el cierre (decisión 8): ocultar de más falla cerrado; publicar de
+  más falla abierto. La reapertura sigue siendo `/publicar` + `/confirmar`, con el
+  recordatorio de siempre al `fin` (la programada se convierte en una ventana normal al
+  ocultar, así que recordatorio, `/estado` y cancelación viven en un solo sitio).
+- Validación nueva ANTES de tocar Cloudflare (código 3): ISO sin zona horaria se rechaza
+  (el Worker y el equipo interpretarían horas distintas) y `fin <= inicio` también.
+  Persistencia sólo tras despliegue sano; en `--check` se valida sin persistir.
+- Varios grupos (base/azul/púrpura/legal) se fusionan en la envolvente si el hueco es
+  ≤ 2 h (`FUSION_MISMA_SESION`); de otra jornada la nueva sustituye y el flujo lo avisa
+  (`sustituyo_pendiente`). Un examen aplazado y redesplegado produce la envolvente de
+  ambas horas: fail-closed.
+- Recuperación al arrancar: si el equipo estaba apagado, la primera pasada oculta mientras
+  la ventana siga abierta (retraso de minutos, no hueco de horas); si ya cerró, la
+  programada CADUCA con un aviso «No llegué a ocultar» y se borra. Reintentos máx 3 con
+  aviso por intento; al rendirse: «EL REPO SIGUE EN PUBLIC» + salida manual.
+- Las horas de TODOS los mensajes del interruptor pasan de UTC a **zona de Caracas**
+  (UTC−4): el operador las lee desde el celular en la puerta del aula.
+- `_ocultar_repo` construye una `Orden` y pasa por `ejecutar_orden` → misma ruta que el
+  comando manual; no hay una segunda ruta de ocultamiento. El destinatario de los avisos
+  es `chat_id_operador(config)` (primer chat de la lista blanca, resuelto al avisar).
+- Pruebas: `test_ventana_visibilidad.py` de 25 a **50 pruebas / 230 aserciones** (cierre
+  automático completo con efectos inyectados, sin red ni esperas) y
+  `test_telegram_publicar.py` de 68 a **72 pruebas** (gancho del gateway, `_ocultar_repo`
+  por el camino del comando, `chat_id_operador`, estado ilegible). `test_desplegar_worker.py`
+  13/13 sin cambios.
+- Directivas: `visibilidad_repo_telegram.yaml` → **v1.2.0** (sección `cierre_automatico`,
+  esquema con `programadas`, 7 edge cases nuevos); `entregar_respuestas_worker.yaml`
+  (validación de fechas, `--auto-ocultar`/`--sin-auto-ocultar`, paso 3);
+  `telegram_gateway.yaml` (los dos ganchos del bucle documentados).
+- Trampa YAML encontrada: un `: ` dentro de un escalar plano de lista rompe el parseo
+  (`could not find expected ':'`); en `determinismo` se sustituyó por ` — `. Los escalares
+  bloque (`>-`, `|`) no tienen ese problema.
+
 ### Hallazgo de seguridad (no causado por esta sesión)
 - `git log --all` conserva un `.env` con credenciales reales (`GOOGLE_API_KEY`,
   `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `GITHUB_TOKEN`), añadido en `6333d32`/`98730c8`
@@ -158,17 +210,31 @@ ya usan los cuestionarios.
   riesgo aceptado en la decisión 6; la barrera lo sigue mostrando en cada dry-run.
 - Revisar los 11 ficheros con patrones de cédula y anonimizar o sustituir por fixtures
   cuando proceda. Se vuelven visibles en cada ventana pública, no solo al publicar.
-- **Primera ventana real: lunes 2026-12-07** (dato del usuario). Objetivo de esa sesión:
-  cerrar con `/ocultar electronica 60` y abrir con `/publicar` + `/confirmar`
-  cronometrados, para medir cuánto tarda el ciclo completo y si el retraso del aviso
-  (hasta el `poll_timeout`, ~30 s) es aceptable.
-  - Comprobar antes de la sesión que el aviso de las 06:30 sigue `active`
-    (`aut_2376491c9001V7r5jYT0kPEdGB`); si la sesión es a otra hora, moverlo.
-  - Si ese lunes el repo aparece oculto y **no** llega el recordatorio, mirar primero
-    `systemctl is-active telegram_gateway.service` y el contenido de
-    `.tmp/visibilidad_ventanas.json`.
+- **Primera ventana real: lunes 2026-12-07** (dato del usuario). Con el cierre automático
+  (v1.2.0) el ciclo esperado es:
+  1. Desplegar el Worker del cuestionario con `--inicio <ISO> --fin <ISO>` **antes del
+     lunes** — eso arma la ocultación automática (10 min antes del inicio). OJO: un
+     Worker desplegado antes de v1.2 NO la tiene armada; redesplegar con la ventana nueva
+     es necesario de todos modos porque `VENTANA_INICIO`/`VENTANA_FIN` se fijan al
+     desplegar.
+  2. Verificar desde el celular con `/estado electronica` que aparece «Ocultación
+     automática: <hora>».
+  3. Al cierre llega el recordatorio; re-publicar con `/publicar` + `/confirmar`
+     cronometrados (medir el retraso del aviso, hasta el `poll_timeout` ~30 s).
+  - Comprobar antes que el aviso de las 06:30 sigue `active`
+    (`aut_237b98659001IK1FR95vWz9WE4`, recreado el 2026-12-02 con el texto del
+    flujo automático; el anterior `aut_2376491c9001V7r5jYT0kPEdGB` se borró para
+    no duplicar); si la sesión es a otra hora, moverlo.
+  - Si el lunes el repo NO se oculta solo: mirar `systemctl is-active
+    telegram_gateway.service`, el contenido de `.tmp/visibilidad_ventanas.json`
+    (clave `programadas`) y si el despliegue llegó a programar (línea «ocultación
+    automática programada» en su salida).
+  - Respaldo manual intacto: `/ocultar electronica 60` sigue funcionando igual.
+- Actualizar el diagrama `docs/AGENTE_IA/visibilidad_repo_flujo.{tex,pdf}` con la rama
+  del cierre automático (despliegue → programada → bucle del gateway → ocultar/avisar).
 - Siguen abiertos los pendientes docentes del detector S02: veredicto en las 2 filas
   `indeterminada`, el estudiante del grupo 4/Legal sin entrega y la posible reentrega a
   los 3 del grupo 2.
 - `cursos/LABORATORIO_I_FISICA/practicas/web/` y `publicar_lab1_practicas_web.sh`
   siguen sin trackear a propósito.
+
