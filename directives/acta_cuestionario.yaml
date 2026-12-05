@@ -15,12 +15,19 @@ layer: orchestration
 
 references:
   orchestrator: flujo_acta_cuestionario.py
-  scripts: execution/descargar_resultados.py, execution/test_descargar_resultados.py
+  scripts:
+    - execution/descargar_resultados.py
+    - execution/test_descargar_resultados.py
+    - execution/notas_definitivas.py (libro de notas definitivas, compartido con el registro)
+    - execution/test_notas_definitivas.py
   input: repo privado `cero97-ctrl/cuestionarios-resultados` → `resultados/<cuestionario>/grupo_<NN>/<cedula>.json`
   clave: cursos/<CURSO>/evaluaciones/web/[SEMANA_NN/]fuentes/<CUESTIONARIO>.md (+ `_respuestas.md`)
   output: cursos/<CURSO>/evaluaciones/resultados/acta_<cuestionario>.{csv,pdf}
+  libro: cursos/<CURSO>/evaluaciones/resultados/notas_definitivas_<cuestionario>.csv
+  justificaciones: cursos/<CURSO>/evaluaciones/resultados/justificaciones_<cuestionario>.pdf
   backend: directives/entregar_respuestas_worker.yaml (quien archiva las entregas)
-  tests: python3 execution/test_descargar_resultados.py
+  nota_final: directives/registrar_nota_definitiva.yaml (quien registra la decisión docente)
+  tests: python3 execution/test_descargar_resultados.py && python3 execution/test_notas_definitivas.py
 
 required_inputs:
   - name: --fuente MD
@@ -115,13 +122,27 @@ contract:
     Grupo ascendente, nota recalculada descendente, cédula ascendente. Mismo
     contenido del repo → mismos bytes de acta. No hay "fecha de hoy": la fecha
     del acta es la del último envío (`--fecha` la sobrescribe).
+  nota_definitiva: |
+    La columna `nota_definitiva` **no la calcula este flujo**: la copia del libro
+    `notas_definitivas_<cuestionario>.csv` si existe (ver
+    `directives/registrar_nota_definitiva.yaml`). Sin libro, la columna queda
+    vacía y el PDF muestra `--`: es el estado correcto antes de corregir, no un
+    error. Un libro con cédulas que no están en el acta produce un aviso, no un
+    fallo. Así, volver a descargar resultados no borra la decisión docente.
+  justificaciones_pdf: |
+    Además del acta, el flujo emite `justificaciones_<cuestionario>.pdf`: los
+    enunciados y opciones una sola vez, y por alumno solo la opción elegida y el
+    texto de su justificación, con la nota preliminar y la definitiva (si ya
+    existe). Es el documento con el que se decide la nota final. Se omite con
+    `--sin-justificaciones` o se redirige con `--justificaciones <ruta.pdf>`.
 
 steps:
   - paso: 1
-    script: python3 execution/test_descargar_resultados.py
+    script: python3 execution/test_descargar_resultados.py && python3 execution/test_notas_definitivas.py
     description: |
-      83 aserciones sobre las funciones puras, sin red. Correrlo tras cualquier
-      cambio en la normalización, el recálculo o el LaTeX del acta.
+      143 + 95 aserciones sobre las funciones puras, sin red. Correrlos tras
+      cualquier cambio en la normalización, el recálculo, el LaTeX del acta o el
+      libro de notas definitivas.
   - paso: 2
     script: python3 flujo_acta_cuestionario.py
     description: |

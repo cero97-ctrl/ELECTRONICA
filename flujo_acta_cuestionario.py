@@ -160,6 +160,18 @@ def _verificar(resultado: dict, sin_pdf: bool, calificaciones: bool = False) -> 
         elif Path(ruta_pdf).stat().st_size < 2048:
             problemas.append(f"el acta PDF es sospechosamente pequeño: {ruta_pdf}")
 
+        ruta_just = resultado.get("justificaciones_pdf")
+        if not ruta_just:
+            problemas.append(
+                "se pidió PDF y la capa 3 no reportó `justificaciones_pdf`"
+            )
+        elif not Path(ruta_just).is_file():
+            problemas.append(f"el PDF de justificaciones no existe: {ruta_just}")
+        elif Path(ruta_just).stat().st_size < 2048:
+            problemas.append(
+                f"el PDF de justificaciones es sospechosamente pequeño: {ruta_just}"
+            )
+
     return problemas
 
 
@@ -393,6 +405,13 @@ def main() -> int:
             print(f"  CSV: {resultado.get('acta_csv')}")
             if resultado.get("acta_pdf"):
                 print(f"  PDF: {resultado.get('acta_pdf')}")
+            if resultado.get("justificaciones_pdf"):
+                print(f"  Justificaciones: {resultado.get('justificaciones_pdf')}")
+            if resultado.get("definitivas_registradas"):
+                print(
+                    f"  Notas definitivas: {resultado.get('definitivas_registradas')} "
+                    f"en {resultado.get('libro_definitivas')}"
+                )
             cobertura = resultado.get("cobertura")
             if cobertura:
                 print(

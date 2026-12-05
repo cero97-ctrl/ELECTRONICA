@@ -1,0 +1,192 @@
+goal: |
+  Registrar la nota **definitiva** que el docente decide tras leer las
+  justificaciones de cada alumno, sin perder esa decisión al volver a descargar
+  resultados.
+
+  El Worker calcula una nota **preliminar** con los aciertos y la devuelve al
+  alumno; esa nota no es la calificación del curso, porque no lee las
+  justificaciones. La definitiva es un juicio docente y se guarda en un libro
+  aparte (`notas_definitivas_<cuestionario>.csv`) que el acta fusiona al
+  generarse. Así, la decisión sobrevive a una descarga nueva: el acta es una
+  vista y el libro es la fuente de verdad.
+
+  El flujo no decide ninguna nota: transporta la decisión al libro, valida la
+  cédula contra el acta (no se puede inventar un alumno) y, si se pide, regenera
+  el acta y comprueba que la muestre.
+
+layer: orchestration
+
+references:
+  orchestrator: flujo_registrar_nota_definitiva.py
+  scripts:
+    - execution/registrar_nota_definitiva.py
+    - execution/notas_definitivas.py
+    - execution/test_notas_definitivas.py
+    - execution/descargar_resultados.py (fusiona el libro y emite el PDF de justificaciones)
+  acta: cursos/<CURSO>/evaluaciones/resultados/acta_<cuestionario>.csv
+  libro: cursos/<CURSO>/evaluaciones/resultados/notas_definitivas_<cuestionario>.csv
+  justificaciones: cursos/<CURSO>/evaluaciones/resultados/justificaciones_<cuestionario>.pdf
+  backend: directives/acta_cuestionario.yaml (produce el acta y el PDF de justificaciones)
+  worker: directives/entregar_respuestas_worker.yaml (produce la nota preliminar)
+  tests: python3 execution/test_notas_definitivas.py
+
+required_inputs:
+  - name: --libro CSV
+    description: |
+      Libro de notas definitivas. Si se omite, se deduce de `--acta`
+      (`notas_definitivas_<cuestionario>.csv` en la misma carpeta) o del nombre
+      del libro (`acta_<cuestionario>.csv`). Debe estar ignorado por git: lleva
+      cédulas, notas y observaciones.
+  - name: --acta CSV
+    description: |
+      Acta generada por `flujo_acta_cuestionario.py`. Es la lista de cédulas
+      válidas: una nota para una cédula que no está en el acta se rechaza con
+      código 3. Sin acta no se puede validar y el flujo no escribe.
+  - name: --cedula + --nota (una nota)
+    description: |
+      La cédula del alumno y su nota definitiva 0..10 (acepta coma o punto). Se
+      guarda con dos decimales. `--observaciones` es opcional (máx. 500
+      caracteres) y aparece en el acta.
+  - name: --notas CSV (lote)
+    description: |
+      Alternativa a `--cedula/--nota`: un CSV con `cedula,nota[,observaciones]`.
+      Excluyente con la forma de una nota. El lote es todo-o-nada: una fila
+      inválida no escribe ninguna.
+  - name: --borrar --cedula
+    description: |
+      Elimina la nota definitiva de esa cédula (el acta vuelve a mostrar `--`).
+      Sirve para corregir una decisión; no se combina con `--nota`/`--notas`.
+  - name: --regenerar --fuente MD
+    description: |
+      Opcional. Tras registrar, vuelve a generar el acta (y su PDF de
+      justificaciones) y comprueba que cada nota registrada aparezca en la
+      columna `nota_definitiva`. Exige la fuente markdown del cuestionario y,
+      como el acta, hace red contra el repo privado de resultados.
+
+contract:
+  libro: |
+    El libro es un CSV con columnas `cedula,nota,observaciones,actualizado_en`,
+    ordenado por cédula ascendente. `actualizado_en` es la marca UTC del último
+    registro de esa cédula. Es la **única** fuente de verdad de la nota
+    definitiva: el acta la copia, no la inventa. Borrar el libro borra las
+    decisiones, así que vive junto al acta en `resultados/` (ignorado por git).
+  validacion_cedula: |
+    La cédula se normaliza con `normalizar_cedula` (misma regla que el Worker y
+    que el acta: prefijo `V` por defecto, sin puntos ni espacios) y debe estar en
+    la columna `cedula` del acta. Una cédula fuera del acta es un dedazo o un
+    alumno de otro curso; en ambos casos se rechaza en vez de crear una fila
+    fantasma que el acta reportaría como «libro con cédulas que no están en el
+    acta».
+  nota: |
+    Solo se acepta un número en 0..10 (coma o punto). Un valor fuera de rango,
+    vacío o no numérico es código 3. No se redondea hacia dentro: un 10.5 no es
+    un 10, es un error de quien lo escribió.
+  todo_o_nada: |
+    `aplicar_notas` valida **todas** las filas antes de devolver el libro nuevo.
+    Si una sola es inválida, no se escribe ninguna. Un registro a medias dejaría
+    al docente sin saber qué se guardó.
+  escritura: |
+    La escritura es atómica (temporal en la misma carpeta + `os.replace`): un
+    corte a mitad no deja el libro truncado. Un libro con líneas inválidas no se
+    sobrescribe a ciegas: se detiene y pide corregirlo a mano.
+  fusion: |
+    `descargar_resultados.py` lee el libro (si existe) y copia `nota_definitiva`
+    y `observaciones` sobre cada fila del acta. Un libro ausente es normal antes
+    de corregir: el acta sale con la columna Final en `--`. Un libro con cédulas
+    que no están en el acta produce un aviso, no un fallo.
+  justificaciones: |
+    El mismo acta emite `justificaciones_<cuestionario>.pdf`: los enunciados y
+    opciones una sola vez, y por alumno solo la opción elegida y el texto de su
+    justificación. Es el documento con el que se decide la nota definitiva. Un
+    cuestionario sin preguntas que exijan justificación produce un PDF que lo
+    dice, no un PDF vacío.
+  promedio: |
+    El acta conserva `promedio` (entregas) y `promedio_final` (con ceros por
+    inasistencia) tal como estaban, y añade `definitivas` y
+    `promedio_definitivo` (solo sobre las notas ya decididas). No se mezclan:
+    un promedio definitivo calculado con tres de once notas sería engañoso.
+
+steps:
+  - name: validar entradas
+    run: |
+      El orquestador exige `--regenerar` con `--fuente`. La capa 3 comprueba que
+      el libro y el acta caen en una ruta ignorada por git, que el acta existe y
+      tiene cédulas, y que el libro (si existe) es legible. Cualquier fallo es
+      código 3 y no escribe.
+  - name: registrar
+    run: python3 execution/registrar_nota_definitiva.py --libro <libro.csv> --acta <acta.csv> --cedula <V-...> --nota <N> --json
+    description: |
+      Valida la cédula contra el acta, valida la nota, aplica el cambio y escribe
+      el libro de forma atómica. Con `--dry-run` hace todo menos escribir.
+  - name: verificar el libro
+    run: |
+      El orquestador relee el libro y comprueba que cada nota aplicada quedó con
+      el valor exacto pedido y que cada cédula borrada ya no está. Una capa 3 que
+      diga "ok" sin haber escrito no pasa.
+  - name: regenerar el acta (opcional)
+    run: python3 flujo_acta_cuestionario.py --fuente <md> --salida <acta.csv> --json
+    description: |
+      Solo con `--regenerar`. Vuelve a descargar las entregas, fusiona el libro y
+      reescribe el acta (CSV + PDF) y el PDF de justificaciones.
+  - name: verificar el acta
+    run: |
+      Con `--regenerar`, el orquestador lee el acta regenerada y comprueba que
+      cada cédula afectada muestra exactamente la nota registrada. Una nota que
+      se guarda y no aparece en el acta es indistinguible de una nota perdida.
+  - name: reportar
+    run: |
+      Imprime las notas registradas/eliminadas, las rutas del libro y del acta, y
+      los avisos (por ejemplo, cédulas del libro que no están en el acta). Con
+      `--json` la salida es un objeto JSON.
+
+expected_outputs:
+  - notas_definitivas_<cuestionario>.csv con la decisión docente (fuente de verdad)
+  - acta_<cuestionario>.csv|.pdf con la columna Final (si se regeneró)
+  - justificaciones_<cuestionario>.pdf para leer antes de decidir (si se regeneró)
+  - resumen en stdout: notas aplicadas, cédulas borradas, avisos
+
+edge_cases:
+  - case: la cédula no está en el acta
+    protocol: |
+      Código 3, sin escribir. Revisar la cédula (prefijo y dígitos) o comprobar
+      que el acta es de la semana correcta. No se permite crear una nota para un
+      alumno que el acta no conoce.
+  - case: la nota está fuera de 0..10 o no es un número
+    protocol: |
+      Código 3, sin escribir. Un 10.5 no se recorta a 10: es un error de quien lo
+      escribió. Corregir el valor y repetir.
+  - case: una fila del lote es inválida
+    protocol: |
+      Código 3 y no se escribe ninguna fila. Se listan los problemas por fila.
+      Corregir el CSV completo y repetir: un registro parcial no es un resultado.
+  - case: el libro tiene líneas inválidas o cédulas repetidas
+    protocol: |
+      Código 3 y no se sobrescribe. Corregir el libro a mano (o borrarlo si no
+      tenía notas válidas) antes de registrar. Escribir encima escondería el
+      problema.
+  - case: no existe el acta
+    protocol: |
+      Código 3. Generarla primero con `flujo_acta_cuestionario.py`; sin acta no
+      hay lista de cédulas válidas.
+  - case: se registra una nota y no se regenera el acta
+    protocol: |
+      El libro ya tiene la decisión; el acta la mostrará la próxima vez que se
+      genere. No es un fallo: `--regenerar` es una comodidad, no un requisito.
+  - case: se regenera el acta y el alumno ya no aparece
+    protocol: |
+      Código 1 de verificación. Significa que el acta nueva no trae esa entrega
+      (se borró el JSON en el repo privado o cambió la fuente). Revisar antes de
+      publicar: la nota sigue en el libro, pero no hay fila que la muestre.
+  - case: el docente se equivoca de nota y quiere corregirla
+    protocol: |
+      Volver a registrar la misma cédula con la nota nueva: sobrescribe la
+      anterior y actualiza `actualizado_en`. Para dejarla sin nota, `--borrar`.
+  - case: la salida está fuera de resultados/ y de .tmp/
+    protocol: |
+      Código 3. El libro lleva cédulas y notas y el repo es público; solo se
+      escribe donde git lo ignora.
+
+exit_codes:
+  0: nota registrada (y acta verificada si se regeneró)
+  1: error de E/S o verificación fallida (el libro no contiene lo que se dijo)
+  3: datos inválidos (cédula fuera del acta, nota fuera de 0..10, lote parcial, libro corrupto, ruta no ignorada, falta el acta) o uso incorrecto

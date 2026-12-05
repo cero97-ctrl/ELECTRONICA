@@ -65,6 +65,15 @@ sys.path.insert(0, str(RAIZ / "execution"))
 
 import md_a_html  # noqa: E402  (capa 3: formato del cuestionario y su clave)
 import token_resultados  # noqa: E402  (capa 3: nombre del token por repo, compartido con el despliegue)
+from execution.notas_definitivas import (  # noqa: E402
+    COLUMNAS as COLUMNAS_DEFINITIVAS,
+    cedulas_de_acta,
+    cuestionario_de_acta,
+    formatear_nota,
+    fusionar,
+    leer_ledger,
+    normalizar_cedula,
+)
 
 API = "https://api.github.com"
 API_VERSION = "2022-11-28"
@@ -80,7 +89,6 @@ LETRAS_VALIDAS = ("A", "B", "C", "D", "E")
 # falsos el acta y hacía creer que faltaba corregir algo.
 ESTADO_OK = "ok"
 ESTADO_SIN_ENTREGA = "sin_entrega"
-CEDULA_RE = re.compile(r"^([VEJ])?-?(\d{5,9})$")
 RUTA_ARCHIVO = re.compile(
     r"^resultados/(?P<cid>[a-z0-9_]{3,60})/grupo_(?P<grupo>\d{2})/"
     r"(?P<cedula>[VEJ]-\d{5,9})\.json$"
@@ -93,6 +101,8 @@ CABECERA_CSV = [
     "total",
     "nota",
     "nota_recalculada",
+    "nota_definitiva",
+    "observaciones",
     "enviado_en",
     "estado",
     "archivo",
@@ -112,17 +122,6 @@ EXIT_INVALIDOS = 5
 # --------------------------------------------------------------------------- #
 # Funciones puras (sin red): las prueba execution/test_descargar_resultados.py
 # --------------------------------------------------------------------------- #
-def normalizar_cedula(valor: Any) -> str | None:
-    """Misma regla que `normalizarCedula` del Worker: `v 12.345.678` -> `V-12345678`."""
-    if not isinstance(valor, str):
-        return None
-    texto = valor.strip().upper().replace(".", "").replace(" ", "")
-    partes = CEDULA_RE.match(texto)
-    if not partes:
-        return None
-    return f"{partes.group(1) or 'V'}-{partes.group(2)}"
-
-
 def _es_nombre(texto: str) -> bool:
     """Equivalente de `/^[\\p{L}\\p{M} .'-]+$/u`: letras, marcas, espacio, . ' -."""
     for ch in texto:
@@ -360,6 +359,7 @@ def validar_registro(
         "total": total_clave,
         "nota": nota_archivada if nota_archivada is not None else nota,
         "nota_recalculada": nota,
+        "respuestas": respuestas,
         "enviado_en": enviado_en,
         "archivo": archivo,
         "avisos": list(problemas),
@@ -409,6 +409,8 @@ def csv_texto(registros: list[dict]) -> str:
                     else f"{float(r['nota']):.2f}"
                 ),
                 "nota_recalculada": f"{float(r['nota_recalculada']):.2f}",
+                "nota_definitiva": r.get("nota_definitiva", ""),
+                "observaciones": r.get("observaciones", ""),
                 "enviado_en": r["enviado_en"],
                 "estado": r["estado"],
                 "archivo": r.get("archivo", ""),
@@ -521,6 +523,11 @@ def resumen(registros: list[dict]) -> dict:
     calificados = [r for r in registros if es_sin_entrega(r)]
     notas = [float(r["nota_recalculada"]) for r in entregas]
     notas_finales = [float(r["nota_recalculada"]) for r in registros]
+    notas_definitivas = [
+        float(r["nota_definitiva"])
+        for r in registros
+        if r.get("nota_definitiva") not in (None, "")
+    ]
     por_grupo: dict[int, int] = {}
     for r in registros:
         por_grupo[r["grupo"]] = por_grupo.get(r["grupo"], 0) + 1
@@ -528,9 +535,12 @@ def resumen(registros: list[dict]) -> dict:
         "entregas": len(entregas),
         "sin_entrega_calificados": len(calificados),
         "notas_finales": len(registros),
+        "definitivas": len(notas_definitivas),
         "promedio": round(sum(notas) / len(notas), 2) if notas else None,
         "promedio_final": round(sum(notas_finales) / len(notas_finales), 2)
         if notas_finales else None,
+        "promedio_definitivo": round(sum(notas_definitivas) / len(notas_definitivas), 2)
+        if notas_definitivas else None,
         "mejor": max(notas) if notas else None,
         "peor": min(notas) if notas else None,
         # Con ceros por inasistencia el acta publica las notas FINALES: un
@@ -650,6 +660,18 @@ def _icono_justificacion(registro: dict) -> str:
     return "--"
 
 
+def _nota_definitiva_tex(registro: dict) -> str:
+    """La nota decidida por el docente, o `--` si aún no la registró."""
+    valor = registro.get("nota_definitiva")
+    if valor in (None, ""):
+        return "--"
+    try:
+        numero = float(valor)
+    except (TypeError, ValueError):
+        return _tex(str(valor))
+    return r"\textbf{" + f"{numero:.2f}" + "}"
+
+
 def latex_acta(
     registros: list[dict],
     *,
@@ -679,13 +701,14 @@ def latex_acta(
                     _tex(r["nombre"]),
                     f"{r['aciertos']}/{r['total']}",
                     f"{float(r['nota_recalculada']):.2f}",
+                    _nota_definitiva_tex(r),
                     _icono_justificacion(r),
                     estado,
                 ]
             )
             + r" \\"
         )
-    tabla = "\n".join(filas) if filas else r"\multicolumn{7}{c}{\textit{Sin entregas}} \\"
+    tabla = "\n".join(filas) if filas else r"\multicolumn{8}{c}{\textit{Sin entregas}} \\"
 
     calificados = [r for r in registros if es_sin_entrega(r)]
     cobertura_tex = ""
@@ -800,6 +823,18 @@ def latex_acta(
         + promedio_final
         if calificados else ""
     )
+    definitivas_extra = (
+        r""" ~$\cdot$~ \textbf{Definitivas:} """
+        + str(datos["definitivas"])
+        + (
+            r""" ~$\cdot$~ \textbf{Promedio definitivo:} """
+            + f"{datos['promedio_definitivo']:.2f}"
+            if datos["promedio_definitivo"] is not None
+            else ""
+        )
+        if datos["definitivas"]
+        else ""
+    )
     sin_entrega_tex = (
         r" Las filas marcadas con \textcolor{azulNoche}{\faIcon{times}} "
         r"corresponden a quienes no entregaron y fueron calificados con 0 por "
@@ -830,6 +865,7 @@ def latex_acta(
         + r""" ~$\cdot$~ \textbf{Promedio:} """
         + promedio
         + resumen_extra
+        + definitivas_extra
         + r""" ~$\cdot$~ \textbf{"""
         + etiqueta_mejor
         + r""":} """
@@ -849,9 +885,9 @@ def latex_acta(
         + r"""
 
 \section*{Resultados por grupo}
-\begin{longtable}{@{}c l p{5.0cm} r r c c@{}}
+\begin{longtable}{@{}c l p{4.2cm} r r r c c@{}}
 \toprule
-\textbf{G} & \textbf{Cédula} & \textbf{Nombre} & \textbf{Aciertos} & \textbf{Nota} & \textbf{J} & \textbf{Estado} \\
+\textbf{G} & \textbf{Cédula} & \textbf{Nombre} & \textbf{Aciertos} & \textbf{Prelim.} & \textbf{Final} & \textbf{J} & \textbf{Estado} \\
 \midrule
 \endhead
 """
@@ -861,8 +897,10 @@ def latex_acta(
 \end{longtable}
 
 \smallskip
-{\footnotesize Nota recalculada con la clave vigente en el momento de generar el
-acta ($10\cdot\text{aciertos}/\text{preguntas}$). Las filas marcadas con
+{\footnotesize \textbf{Prelim.} es la nota recalculada con la clave vigente
+($10\cdot\text{aciertos}/\text{preguntas}$): la que el alumno vio al entregar.
+\textbf{Final} es la nota que el docente registra tras leer las justificaciones
+(\texttt{--} mientras no la haya decidido). Las filas marcadas con
 \textcolor{rojoAlerta}{\faIcon{exclamation-triangle}} \textbf{no son publicables
 tal cual}: la nota o los \texttt{aciertos} no cuadran con la clave vigente, o la
 justificación está incompleta o coincide con la de otro alumno."""
@@ -871,6 +909,139 @@ justificación está incompleta o coincide con la de otro alumno."""
         + r""" Grupos declarados: """
         + str(grupos)
         + r""".}
+
+\end{document}
+"""
+    )
+
+
+def latex_justificaciones(
+    registros: list[dict],
+    preguntas: list[dict],
+    *,
+    titulo: str,
+    curso: str,
+    cuestionario: str,
+    fecha: str,
+    items: tuple[int, ...] | list[int],
+) -> str:
+    """Documento para que el docente lea las justificaciones y decida la nota.
+
+    Los enunciados y opciones se imprimen **una sola vez**; por estudiante va
+    solo la opción elegida y su justificación. Repetir el enunciado en cada
+    bloque multiplicaría el PDF por el número de alumnos sin aportar nada.
+    """
+    from execution.estilo_infografia import PREAMBULO_INFOGRAFIA
+
+    numeros = sorted({int(n) for n in items})
+    por_numero = {int(p.get("numero", 0)): p for p in preguntas}
+
+    enunciados_tex: list[str] = []
+    for numero in numeros:
+        pregunta = por_numero.get(numero)
+        if not pregunta:
+            enunciados_tex.append(
+                f"\\subsection*{{Pregunta {numero}}}\n"
+                r"\textit{[El enunciado no está en la fuente actual.]}"
+            )
+            continue
+        opciones = "\n".join(
+            f"\\item \\textbf{{{_tex(str(o.get('letra', '')))})}} {_tex(str(o.get('texto', '')))}"
+            for o in pregunta.get("opciones", [])
+        )
+        bloque = (
+            f"\\subsection*{{Pregunta {numero}}}\n"
+            + _tex(str(pregunta.get("enunciado", "")))
+        )
+        if opciones:
+            bloque += "\n\\begin{itemize}\n" + opciones + "\n\\end{itemize}"
+        enunciados_tex.append(bloque)
+
+    bloques: list[str] = []
+    for registro in registros:
+        sin_entrega = es_sin_entrega(registro)
+        cabecera = (
+            f"\\subsection*{{{_tex(registro.get('nombre') or '(sin nombre)')} --- "
+            f"\\texttt{{{_tex(registro['cedula'])}}} "
+            f"(grupo {registro.get('grupo') or '--'})}}\n"
+            f"Preliminar: \\textbf{{{float(registro['nota_recalculada']):.2f}/10}} "
+            f"({registro.get('aciertos', 0)}/{registro.get('total', 0)} correctas). "
+            f"Definitiva: {_nota_definitiva_tex(registro)}."
+        )
+        if sin_entrega:
+            bloques.append(
+                cabecera
+                + "\n\n"
+                + r"\textit{Sin entrega: no hay respuestas ni justificaciones que revisar.}"
+            )
+            continue
+        cuerpo: list[str] = []
+        respuestas = registro.get("respuestas") or {}
+        justificaciones = registro.get("justificaciones") or {}
+        for numero in numeros:
+            elegida = str(respuestas.get(str(numero), "") or "--")
+            texto = str(justificaciones.get(str(numero), "") or "").strip()
+            contenido = _tex(texto) if texto else r"\textit{[sin justificación]}"
+            cuerpo.append(
+                f"\\item[Pregunta {numero} --- elegiste {_tex(elegida)}.] {contenido}"
+            )
+        if cuerpo:
+            bloques.append(
+                cabecera
+                + "\n\\begin{description}\n"
+                + "\n".join(cuerpo)
+                + "\n\\end{description}"
+            )
+        else:
+            bloques.append(cabecera + "\n\n" + r"\textit{Sin justificaciones exigidas.}")
+
+    if not numeros:
+        aviso = (
+            r"\begin{tcolorbox}[cajaContenido, title={Sin justificaciones}]"
+            "\nEste cuestionario no declara preguntas que exijan justificación: "
+            "no hay nada que revisar antes de la nota definitiva.\n\\end{tcolorbox}"
+        )
+    else:
+        aviso = (
+            r"\begin{tcolorbox}[cajaContenido, title={Cómo leer este documento}]"
+            "\nLa \textbf{nota preliminar} sale de los aciertos y es la que el "
+            "alumno vio al entregar. La \textbf{definitiva} la decides tú tras "
+            "leer estas justificaciones; se registra con "
+            r"\texttt{flujo\_registrar\_nota\_definitiva.py} y el acta la muestra "
+            "en la columna \textbf{Final}. El texto está tal como lo escribió el "
+            "alumno (solo se escaparon los caracteres de LaTeX).\n\\end{tcolorbox}"
+        )
+
+    return (
+        PREAMBULO_INFOGRAFIA
+        + r"""
+\begin{document}
+\bandaTitulo{JUSTIFICACIONES}{"""
+        + _tex(titulo)
+        + r"""}
+\begin{center}
+\small """
+        + _tex(curso)
+        + r""" ~$\cdot$~ \texttt{"""
+        + _tex(cuestionario)
+        + r"""} ~$\cdot$~ último envío: """
+        + _tex(fecha or "--")
+        + r"""
+\end{center}
+
+"""
+        + aviso
+        + r"""
+
+\section*{Enunciados y opciones}
+"""
+        + ("\n".join(enunciados_tex) if enunciados_tex else r"\textit{Sin preguntas.}")
+        + r"""
+
+\section*{Justificaciones por estudiante}
+"""
+        + ("\n\n".join(bloques) if bloques else r"\textit{Sin entregas.}")
+        + r"""
 
 \end{document}
 """
@@ -1032,6 +1203,28 @@ def main() -> int:
     parser.add_argument("--salida", default=None, help="Ruta del acta CSV.")
     parser.add_argument("--pdf", default=None, help="Ruta del acta PDF.")
     parser.add_argument("--sin-pdf", action="store_true", help="No generar el PDF.")
+    parser.add_argument(
+        "--definitivas",
+        default=None,
+        help=(
+            "Libro de notas definitivas (CSV). Por defecto, "
+            "notas_definitivas_<cuestionario>.csv junto al acta; si no existe, "
+            "el acta sale sin columna Final rellenada."
+        ),
+    )
+    parser.add_argument(
+        "--justificaciones",
+        default=None,
+        help=(
+            "Ruta del PDF de justificaciones para el docente. Por defecto, "
+            "justificaciones_<cuestionario>.pdf junto al acta."
+        ),
+    )
+    parser.add_argument(
+        "--sin-justificaciones",
+        action="store_true",
+        help="No generar el PDF de justificaciones (solo el acta).",
+    )
     parser.add_argument("--fecha", default=None, help="Fecha del acta (por defecto, el último envío).")
     parser.add_argument(
         "--token-env",
@@ -1131,7 +1324,24 @@ def main() -> int:
         if args.pdf
         else salida_csv.with_suffix(".pdf")
     )
-    for ruta in [salida_csv] + ([] if args.sin_pdf else [salida_pdf]):
+    salida_definitivas = (
+        Path(args.definitivas).resolve()
+        if args.definitivas
+        else salida_csv.with_name(f"notas_definitivas_{cuestionario}.csv")
+    )
+    salida_justificaciones = (
+        Path(args.justificaciones).resolve()
+        if args.justificaciones
+        else salida_csv.with_name(f"justificaciones_{cuestionario}.pdf")
+    )
+    # El acta, el libro de notas y el PDF de justificaciones llevan nombres y
+    # cédulas: los cuatro deben caer en una ruta ignorada por git.
+    rutas_sensibles = [salida_csv, salida_definitivas]
+    if not args.sin_pdf:
+        rutas_sensibles.append(salida_pdf)
+    if not args.sin_justificaciones:
+        rutas_sensibles.append(salida_justificaciones)
+    for ruta in rutas_sensibles:
         if not _git_ignorado(ruta):
             return terminar(
                 _resultado(
@@ -1251,6 +1461,29 @@ def main() -> int:
             f"por decisión docente ({decision['fecha_decision']})"
         )
 
+    # El libro de notas definitivas es la fuente de verdad de la decisión
+    # docente: se lee y se fusiona sobre las filas del acta. Sin libro, el acta
+    # sale con la columna Final vacía, que es el estado correcto antes de
+    # corregir. Un libro ilegible NO se ignora en silencio.
+    ledger: dict[str, dict] = {}
+    if salida_definitivas.is_file():
+        try:
+            ledger, problemas_ledger = leer_ledger(
+                salida_definitivas.read_text(encoding="utf-8")
+            )
+        except OSError as exc:
+            return terminar(
+                _resultado(
+                    "error",
+                    EXIT_IO,
+                    message=f"no se pudo leer el libro de notas {salida_definitivas}: {exc}",
+                ),
+                EXIT_IO,
+            )
+        avisos.extend(f"{salida_definitivas.name}: {p}" for p in problemas_ledger)
+    registros, avisos_fusion = fusionar(registros, ledger)
+    avisos.extend(avisos_fusion)
+
     datos_resumen = resumen(registros)
     fecha = args.fecha or datos_resumen["ultimo_envio"] or ""
 
@@ -1279,6 +1512,23 @@ def main() -> int:
         if not pdf_ok:
             avisos.append(f"el PDF no se generó: {pdf_error}")
 
+    justificaciones_ok = None
+    if not args.sin_justificaciones:
+        latex_just = latex_justificaciones(
+            registros,
+            datos_fuente["preguntas"],
+            titulo=titulo,
+            curso=curso,
+            cuestionario=cuestionario,
+            fecha=fecha,
+            items=datos_fuente["justificacion_items"],
+        )
+        justificaciones_ok, error_just = _compilar_pdf(
+            latex_just, salida_justificaciones, f"justificaciones_{cuestionario}"
+        )
+        if not justificaciones_ok:
+            avisos.append(f"el PDF de justificaciones no se generó: {error_just}")
+
     resultado = {
         "status": "error" if (invalidos or datos_resumen["a_revisar"]) else "ok",
         "code": EXIT_INVALIDOS if (invalidos or datos_resumen["a_revisar"]) else EXIT_OK,
@@ -1289,6 +1539,13 @@ def main() -> int:
         "grupos": grupos,
         "acta_csv": str(salida_csv),
         "acta_pdf": None if args.sin_pdf else (str(salida_pdf) if pdf_ok else None),
+        "libro_definitivas": str(salida_definitivas),
+        "definitivas_registradas": len(ledger),
+        "justificaciones_pdf": (
+            None
+            if args.sin_justificaciones
+            else (str(salida_justificaciones) if justificaciones_ok else None)
+        ),
         "entregas": datos_resumen["entregas"],
         "sin_entrega_calificados": datos_resumen["sin_entrega_calificados"],
         "promedio": datos_resumen["promedio"],
@@ -1313,6 +1570,10 @@ def main() -> int:
         print(f"  CSV: {salida_csv}")
         if not args.sin_pdf and pdf_ok:
             print(f"  PDF: {salida_pdf}")
+        if not args.sin_justificaciones and justificaciones_ok:
+            print(f"  Justificaciones: {salida_justificaciones}")
+        if ledger:
+            print(f"  Notas definitivas: {len(ledger)} en {salida_definitivas}")
         for aviso in avisos:
             print(f"  ! {aviso}")
         return resultado["code"]

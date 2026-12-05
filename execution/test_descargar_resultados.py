@@ -802,6 +802,50 @@ def test_calificaciones_en_acta() -> None:
             comprobar("no se puede inventar un ausente", "faltante" in str(exc), str(exc))
 
 
+def test_nota_definitiva_en_acta() -> None:
+    print("\n-- Nota definitiva en el acta")
+    registros = [
+        {
+            "grupo": 1, "cedula": "V-11111111", "nombre": "Ana", "aciertos": 9,
+            "total": 10, "nota": 9.0, "nota_recalculada": 9.0, "enviado_en": "t",
+            "archivo": "f", "avisos": [], "estado": "ok", "justif_estado": "ok",
+            "nota_definitiva": "9.50", "observaciones": "defendió bien",
+        },
+        {
+            "grupo": 1, "cedula": "V-22222222", "nombre": "Luis", "aciertos": 6,
+            "total": 10, "nota": 6.0, "nota_recalculada": 6.0, "enviado_en": "t",
+            "archivo": "f", "avisos": [], "estado": "ok", "justif_estado": "ok",
+            "nota_definitiva": "", "observaciones": "",
+        },
+    ]
+    csv_texto = D.csv_texto(registros)
+    lineas = csv_texto.splitlines()
+    filas = list(csv.DictReader(io.StringIO(csv_texto)))
+    comprobar(
+        "el CSV publica la nota definitiva",
+        "nota_definitiva" in D.CABECERA_CSV and filas[0]["nota_definitiva"] == "9.50",
+        str(filas[0].get("nota_definitiva")),
+    )
+    comprobar(
+        "sin nota definitiva la celda queda vacía",
+        filas[1]["nota_definitiva"] == "",
+        str(filas[1].get("nota_definitiva")),
+    )
+
+    tex = D.latex_acta(
+        registros, titulo="Rol Rojo", curso="CYBERSEGURIDAD", cuestionario="s03",
+        fecha="t", grupos=4, cobertura=None,
+    )
+    comprobar("la nota definitiva va en negrita", r"\textbf{9.50}" in tex)
+    comprobar("sin definitiva se muestra --", "--" in tex)
+    comprobar("el resumen cuenta las definitivas", r"\textbf{Definitivas:} 1" in tex)
+    comprobar("el promedio definitivo es de las decididas",
+              r"\textbf{Promedio definitivo:} 9.50" in tex)
+    resumen = D.resumen(registros)
+    comprobar("definitivas en el resumen", resumen["definitivas"] == 1)
+    comprobar("promedio definitivo", resumen["promedio_definitivo"] == 9.5)
+
+
 def main() -> int:
     print("Pruebas de execution/descargar_resultados.py")
     test_cedula()
@@ -815,6 +859,7 @@ def main() -> int:
     test_cobertura()
     test_resumen()
     test_tex_y_latex()
+    test_nota_definitiva_en_acta()
     test_repo_por_defecto()
     test_token_por_repo()
     test_calificaciones_en_acta()

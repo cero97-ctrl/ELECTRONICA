@@ -22,6 +22,9 @@ ventana_examen_s03_y_cierre_automatico
    para editar. El ocultado de `electronica` es otra cosa y sí se arma solo.
 3. Añadir **dos verificaciones automáticas** para el lunes: 10:20 (pre-examen) y
    10:32 (confirmar el ocultado).
+4. **Calificación definitiva → flujo completo** (decidido al cierre): documento
+   de justificaciones por alumno, columna `Final` en el acta y un script
+   determinista que registra la nota del docente. Las 3 capas + pruebas.
 
 ## Actividades
 - Verificado antes de desplegar: `wrangler whoami` autenticado (OAuth,
@@ -118,6 +121,44 @@ ventana_examen_s03_y_cierre_automatico
   eso reenviar con otro grupo devolvía otra nota preliminar (oráculo). Prueba
   nueva: segunda entrega, mismo y otro grupo → 409 y cero escrituras.
 
+### Calificación definitiva (flujo completo, pedido del usuario)
+- Circuito cerrado: el acta ya distingue **Prelim.** (la del Worker, con los
+  aciertos) de **Final** (la que el docente decide tras leer las justificaciones).
+  La definitiva vive en un **libro aparte** `notas_definitivas_<cid>.csv` que el
+  acta fusiona al generarse; así volver a descargar resultados no borra la
+  decisión docente. El acta es una vista, el libro es la fuente de verdad.
+- Capa 3 pura nueva: `execution/notas_definitivas.py` (única definición de
+  normalizar cédula —misma regla que el Worker—, validar nota 0..10 sin
+  redondear hacia dentro, leer/escribir el libro de forma determinista, y
+  `fusionar` que copia la definitiva sobre las filas sin mutar la entrada).
+  Registro: `execution/registrar_nota_definitiva.py` con 3 barreras —cédula
+  contra el acta (no se inventa un alumno), nota 0..10, y **todo o nada** (un
+  lote con una fila inválida no escribe ninguna); escritura atómica
+  (temporal + `os.replace`); `--borrar`, `--dry-run`, `--notas <lote.csv>`.
+- Capa 2 nueva: `flujo_registrar_nota_definitiva.py` verifica lo que la capa 3
+  dijo haber escrito (relee el libro y comprueba cada nota) y, con `--regenerar`,
+  vuelve a armar el acta y comprueba que cada cédula afectada muestre exactamente
+  la nota registrada. Directiva: `directives/registrar_nota_definitiva.yaml`.
+- El acta (`descargar_resultados.py`) gana columnas `nota_definitiva` +
+  `observaciones`, la columna **Final** en el PDF, y emite además
+  `justificaciones_<cid>.pdf`: enunciados y opciones **una sola vez** y por
+  alumno solo la opción elegida y su justificación (repetir el enunciado por
+  bloque multiplicaría el PDF por el número de alumnos sin aportar nada). Nuevos
+  flags `--definitivas`, `--justificaciones`, `--sin-justificaciones`.
+- `acta_semana.py` propaga `nota_definitiva`/`observaciones` para que el
+  consolidado semanal no muestre `--` cuando el docente ya decidió; su tabla pasa
+  de 7 a 8 columnas (test actualizado).
+- Pruebas: `test_notas_definitivas.py` **95/95** (nuevo), `test_descargar_resultados.py`
+  **143/143** (+8 de la columna Final), `test_acta_semana.py` **76/76**,
+  `test_fusionar_actas.py` **23/23**. Verificado que el PDF de justificaciones y
+  el acta con columna Final compilan sin errores `!` ni `Overfull`.
+- Verificación manual punta a punta (sin red): registro de una nota, lote con
+  cédula ajena → código 3 sin escribir, nota 11 → código 3, `--borrar`, y
+  `--dry-run`. Auditoría `capas`: 46/46 flujos delegan en `execution/` (el nuevo
+  incluido). Las 49 «corrupciones de prosa» de la dimensión `texto` son
+  **preexistentes** (U+FF1B en las fuentes S02 gitignored), ninguna en archivos
+  nuevos.
+
 ## Pendientes
 - **Modificaciones de la página S03**: el aviso de cabecera ya está cambiado y
   publicado (ver arriba). Si el usuario pide más cambios: solo texto →
@@ -127,11 +168,11 @@ ventana_examen_s03_y_cierre_automatico
 - **Lunes 10:30**: el ocultado de `electronica` exige PC encendida y gateway
   `active`; si arranca después de las 11:40, caduca con aviso.
 - **Lunes 11:40**: `/ocultar s03` + `/publicar electronica` + `/confirmar`.
-- Después del examen: acta con `flujo_acta_cuestionario.py`.
-- **Calificación definitiva (abierto)**: el acta actual registra la nota
-  preliminar y solo el *estado* de las justificaciones, no su texto. Falta
-  decidir cómo el docente las lee y dónde anota la definitiva (ver pregunta al
-  usuario al cierre de la sesión).
+- Después del examen: acta con `flujo_acta_cuestionario.py` (ya emite también el
+  PDF de justificaciones). La nota definitiva se registra con
+  `flujo_registrar_nota_definitiva.py --acta <acta.csv> --cedula <V-...> --nota
+  <N> [--observaciones "..."]` (o `--regenerar --fuente <md>` para refrescar el
+  acta de una vez); el acta la muestra en la columna **Final**.
 - Pendientes docentes abiertos (no tocados): veredicto de las 2 filas
   `indeterminada` del detector S02, estudiante del grupo 4/Legal sin entrega y la
   posible reentrega de los 3 del grupo 2.

@@ -5,7 +5,7 @@ Fija el contrato del documento que el profesor archiva cada semana: las actas po
 grupo se unen por cédula normalizada (una cédula repetida es un error, no una
 fila más), el orden es estable, los faltantes salen de las nóminas y **no** de la
 lista de entregas, la fecha es el último envío real, y la tabla LaTeX lleva
-exactamente 7 columnas por fila (el bug de «Extra alignment tab» ya ocurrió una
+exactamente 8 columnas por fila (el bug de «Extra alignment tab» ya ocurrió una
 vez y cuesta una compilación entera descubrirlo).
 
 No compila LaTeX ni toca la red: la compilación se verifica aparte con
@@ -270,8 +270,8 @@ def main() -> int:
             ln for ln in latex.splitlines()
             if ln.endswith(r"\\") and "longtable" not in ln and r"\midrule" not in ln
         ]
-        comprobar("7 columnas por fila (6 &)",
-                  bool(filas_tabla) and all(ln.count("&") == 6 for ln in filas_tabla),
+        comprobar("8 columnas por fila (7 &)",
+                  bool(filas_tabla) and all(ln.count("&") == 7 for ln in filas_tabla),
                   str([ln.count("&") for ln in filas_tabla]))
 
         print("main (sin PDF)")

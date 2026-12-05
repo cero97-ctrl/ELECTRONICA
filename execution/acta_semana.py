@@ -107,6 +107,11 @@ def leer_acta(ruta: Path) -> list[dict]:
                     "aciertos": aciertos,
                     "total": total,
                     "nota_recalculada": nota,
+                    # La nota definitiva ya viene fusionada en el acta de cada
+                    # cuestionario; se propaga para que la columna `Final` del
+                    # consolidado no muestre `--` cuando el docente ya decidió.
+                    "nota_definitiva": str(fila.get("nota_definitiva") or ""),
+                    "observaciones": str(fila.get("observaciones") or ""),
                     "enviado_en": str(fila.get("enviado_en") or ""),
                     "estado": str(fila.get("estado") or ""),
                     "justif_estado": str(fila.get("justificaciones") or "n/a"),
