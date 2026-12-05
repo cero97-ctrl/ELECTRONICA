@@ -158,6 +158,18 @@ ventana_examen_s03_y_cierre_automatico
   incluido). Las 49 «corrupciones de prosa» de la dimensión `texto` son
   **preexistentes** (U+FF1B en las fuentes S02 gitignored), ninguna en archivos
   nuevos.
+- **Incidente de push (revertido en el acto):** tras commitear el trabajo con
+  `git commit` (`b1253f8`), se usó `./update_repo.sh -m "..." --no-pull --push`
+  para publicar. Ese script hace `git add -A` y creó un commit WIP adicional
+  (`6834072`) que **barrió los 13 archivos untracked de
+  `cursos/LABORATORIO_I_FISICA/practicas/web/` + `publicar_lab1_practicas_web.sh`**
+  —que el requisito explícito manda dejar untracked— y los publicó. Corrección:
+  `git reset --mixed b1253f8` (los devolvió a untracked, el trabajo intacto) +
+  `git push --force-with-lease` (borró `6834072` del remoto). Verificado:
+  divergencia `0 0`, lab1 ausente de `origin/master`, los 5 archivos nuevos
+  presentes. Lección documentada en AGENTS.md → Git quirks: **con untracked
+  intencionales, no usar `update_repo.sh`; commitear rutas concretas y `git push`
+  a secas.**
 
 ## Pendientes
 - **Modificaciones de la página S03**: el aviso de cabecera ya está cambiado y
