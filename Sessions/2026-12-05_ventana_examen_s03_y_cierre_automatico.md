@@ -171,12 +171,42 @@ ventana_examen_s03_y_cierre_automatico
   intencionales, no usar `update_repo.sh`; commitear rutas concretas y `git push`
   a secas.**
 
+### S03 oculto de nuevo (sábado, tras terminar las ediciones)
+- Petición del usuario: «oculta S03 si aún está público». Medido antes: el repo
+  `cero97-ctrl/cuestionarios-ciberseguridad-s03` estaba `public` con `has_pages:
+  true` (lo había devuelto a público hoy para editar el aviso). Se ocultó con el
+  mismo comando que usa el gateway para un curso:
+  `flujo_publicar_cuestionario.py --web-dir <SEMANA_03> --repo <s03>
+  --visibilidad private --json --no-alert` (sin `--push`: solo visibilidad, no
+  sube contenido). Verificado: remoto `private`, `has_pages: false`, y la URL de
+  Pages da **404**.
+- **Sin commit que hacer:** el cambio de visibilidad es una llamada remota a la
+  API de GitHub (vía `gh`, que descarta el `GITHUB_TOKEN` caducado del `.env`),
+  no genera archivos locales. `git status` sigue con solo los 2 untracked de
+  lab1; divergencia `0 0`.
+- ⚠️ **Consecuencia para el lunes:** S03 privado = Pages 404 = los alumnos NO
+  pueden abrir el examen. La automatización pre-examen de las **10:20** espera
+  que los 4 HTML den 200 y tiene prohibido cambiar visibilidad («NO cambies
+  visibilidad de repos»), así que **solo reporta** el 404, no lo arregla. Es
+  coherente con la decisión de diseño: ocultar se automatiza (falla cerrado),
+  **publicar es siempre manual** (falla abierto). Hay que **re-publicar S03 a
+  mano el lunes antes de las 10:20** (ver Pendientes).
+
 ## Pendientes
 - **Modificaciones de la página S03**: el aviso de cabecera ya está cambiado y
   publicado (ver arriba). Si el usuario pide más cambios: solo texto →
   regenerar HTML + republicar; preguntas/opciones/respuestas → además
   **redesplegar** los 4 Workers (cambia la clave). Publicar antes de las 10:00
   del lunes (Pages cachea 10 min).
+- 🔴 **Lunes ANTES de las 10:20 — RE-PUBLICAR S03 (crítico, manual).** S03 quedó
+  `private` el sábado 2026-12-05, así que su Pages da 404 y los alumnos no pueden
+  abrir el examen. Publicar es manual a propósito (falla abierto). Comando:
+  `python3 flujo_publicar_cuestionario.py --web-dir
+  cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_03 --repo
+  cero97-ctrl/cuestionarios-ciberseguridad-s03 --push --visibilidad public --json`
+  (o desde Telegram `/publicar s03` + `/confirmar s03 <token>`). Verificar que los
+  4 HTML den 200 antes de las 10:40. La automatización de las 10:20 solo reporta
+  el estado, NO lo cambia.
 - **Lunes 10:30**: el ocultado de `electronica` exige PC encendida y gateway
   `active`; si arranca después de las 11:40, caduca con aviso.
 - **Lunes 11:40**: `/ocultar s03` + `/publicar electronica` + `/confirmar`.
