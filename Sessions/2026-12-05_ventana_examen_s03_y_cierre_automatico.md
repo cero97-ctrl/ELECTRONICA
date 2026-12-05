@@ -66,11 +66,37 @@ ventana_examen_s03_y_cierre_automatico
 - Se conserva la automatización previa de las 06:30 del lunes
   (`aut_237b98659001IK1FR95vWz9WE4`).
 
+### Cambio del aviso de cabecera (pedido del usuario)
+- Texto pedido: «El respositorio GitHub del curso Cyberseguridad estará oculto
+  durante la presentación del cuestionario». Se aplicó con **dos erratas
+  corregidas** (`respositorio` → `repositorio`, `Cyberseguridad` →
+  `Ciberseguridad`) porque el aviso lo leen los alumnos; queda anotado por si el
+  usuario las quería literales.
+- Editado el campo `aviso:` del frontmatter en las **4 fuentes**
+  (`ROL_{ROJO,AZUL,PURPURA,LEGAL}_CUESTIONARIO_S3.md`), regenerados los 8 HTML
+  con `flujo_evaluacion_web.py` y verificado: aviso nuevo presente y el viejo
+  ausente en los 8; `const CLAVE` solo en los 4 docente; `ENTREGA_URL` solo en
+  los 4 alumno; 10 secciones por archivo.
+- Huellas de clave recalculadas tras el cambio: **idénticas** a las desplegadas
+  (`7364424d…` rojo/azul/legal, `8909ddbc…` púrpura) → **no hizo falta
+  redesplegar** ningún Worker.
+- Publicado con `flujo_publicar_cuestionario.py --web-dir
+  cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_03 --repo
+  cero97-ctrl/cuestionarios-ciberseguridad-s03 --push` (payload = 4
+  `*_alumno.html`, barrera en verde). Verificado contra el remoto: los 4 SHA-256
+  **byte-idénticos** a los locales y el aviso nuevo en el HTML servido; índice
+  con solo los 4 enlaces de alumno y 0 menciones de «docente».
+- Trampa encontrada: `--visibilidad public` **sin** `--push` toma la rama de
+  «solo cambia visibilidad» y no sube contenido (`publicado: false`, sin
+  `archivos`). Para publicar hay que omitir `--visibilidad` o combinarla con
+  `--push`.
+
 ## Pendientes
-- **Modificaciones de la página S03**: el usuario dirá qué cambiar. Ramas:
-  solo texto → regenerar HTML + republicar; preguntas/opciones/respuestas →
-  además **redesplegar** los 4 Workers (cambia la clave). Publicar antes de las
-  10:00 del lunes (Pages cachea 10 min).
+- **Modificaciones de la página S03**: el aviso de cabecera ya está cambiado y
+  publicado (ver arriba). Si el usuario pide más cambios: solo texto →
+  regenerar HTML + republicar; preguntas/opciones/respuestas → además
+  **redesplegar** los 4 Workers (cambia la clave). Publicar antes de las 10:00
+  del lunes (Pages cachea 10 min).
 - **Lunes 10:30**: el ocultado de `electronica` exige PC encendida y gateway
   `active`; si arranca después de las 11:40, caduca con aviso.
 - **Lunes 11:40**: `/ocultar s03` + `/publicar electronica` + `/confirmar`.
