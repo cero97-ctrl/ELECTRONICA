@@ -7,6 +7,7 @@ import {
   cedulaInscrita,
   cedulasInscritas,
   contenidoResultado,
+  respuestaPublica,
   rutaResultado,
   validarClave,
   validarCuestionario,
@@ -218,6 +219,6 @@ export default {
       );
     }
 
-    return responder({ recibido: true }, 200, cabeceras);
+    return responder(respuestaPublica(calculo), 200, cabeceras);
   },
 };

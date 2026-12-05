@@ -13,6 +13,7 @@ import {
   normalizarGrupo,
   normalizarNombre,
   normalizarRespuestas,
+  respuestaPublica,
   rutaResultado,
   validarClave,
   validarCuestionario,
@@ -172,6 +173,23 @@ test("calificar: una respuesta ausente cuenta como incorrecta", () => {
   const calculo = calificar(respuestas, CLAVE);
   assert.equal(calculo.aciertos, 9);
   assert.equal(calculo.nota, 9);
+});
+
+test("respuesta pública: solo el agregado, sin clave ni detalle", () => {
+  const calculo = calificar({ ...CLAVE, 3: "A", 7: "A", 9: "A" }, CLAVE);
+  const respuesta = respuestaPublica(calculo);
+  // El contrato exacto: si alguien añade un campo, este test lo obliga a
+  // justificarlo. `deepEqual` es la barrera contra colar la clave o el detalle.
+  assert.deepEqual(respuesta, {
+    recibido: true,
+    aciertos: 7,
+    total: 10,
+    nota: 7,
+  });
+  const texto = JSON.stringify(respuesta);
+  assert.ok(!texto.includes("clave"));
+  assert.ok(!texto.includes("respuestas"));
+  assert.ok(!texto.includes("justificaciones"));
 });
 
 test("ruta: determinista y por grupo y cédula", () => {

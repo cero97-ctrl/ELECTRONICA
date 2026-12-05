@@ -91,6 +91,27 @@ ventana_examen_s03_y_cierre_automatico
   `archivos`). Para publicar hay que omitir `--visibilidad` o combinarla con
   `--push`.
 
+### Calificación preliminar al terminar (pedido del usuario)
+- El Worker ahora devuelve el agregado `{recibido, aciertos, total, nota}` en
+  vez de `{recibido: true}`. Es la calificación **preliminar**: la página la
+  muestra al pie tras enviar («Calificación preliminar: N/10 (X de Y
+  correctas). La calificación definitiva la asignará el docente al revisar tus
+  justificaciones»).
+- Se devuelve **solo el agregado**, nunca la clave ni qué preguntas falló: el
+  detalle por pregunta sigue solo en el JSON archivado. El único intento por
+  cédula es lo que impide usar el agregado como oráculo (ver la nota una vez no
+  permite reintentar).
+- Cambios: `respuestaPublica()` en `src/logica.js`, `src/index.js` responde con
+  ella, y `execution/md_a_html.py` pinta la nota si viene (si no, mensaje
+  neutro). Pruebas: `npm test` 37/37 (nuevo `test/worker.test.mjs` con `fetch`
+  simulado) y `test_md_a_html.py` 320/320.
+- Regenerados los 4 `*_alumno.html` (la marca `typeof datos.nota === 'number'`
+  presente, sin `const CLAVE`), redesplegados los 4 Workers y republicado el
+  sitio; los 4 SHA-256 remotos coinciden byte a byte con los locales.
+- Directivas actualizadas: `entregar_respuestas_worker.yaml` (contrato de la
+  respuesta y 37/37) y `evaluacion_web.yaml` (qué muestra la página y que el
+  agregado no se persiste en el borrador).
+
 ## Pendientes
 - **Modificaciones de la página S03**: el aviso de cabecera ya está cambiado y
   publicado (ver arriba). Si el usuario pide más cambios: solo texto →
@@ -101,6 +122,10 @@ ventana_examen_s03_y_cierre_automatico
   `active`; si arranca después de las 11:40, caduca con aviso.
 - **Lunes 11:40**: `/ocultar s03` + `/publicar electronica` + `/confirmar`.
 - Después del examen: acta con `flujo_acta_cuestionario.py`.
+- **Calificación definitiva (abierto)**: el acta actual registra la nota
+  preliminar y solo el *estado* de las justificaciones, no su texto. Falta
+  decidir cómo el docente las lee y dónde anota la definitiva (ver pregunta al
+  usuario al cierre de la sesión).
 - Pendientes docentes abiertos (no tocados): veredicto de las 2 filas
   `indeterminada` del detector S02, estudiante del grupo 4/Legal sin entrega y la
   posible reentrega de los 3 del grupo 2.

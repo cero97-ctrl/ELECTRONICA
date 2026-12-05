@@ -66,7 +66,7 @@ contract:
     grupo: 1                   # opcional
     variante: 1                # opcional
     grupos: 4                  # opcional; nº de grupos del curso (1..20) para el selector del alumno
-    entrega_url: https://...   # opcional; URL https del Worker que recibe y califica la entrega
+    entrega_url: https://...   # opcional; URL https del Worker que recibe, califica y devuelve la nota preliminar
     presentacion: secuencial   # opcional; una pregunta por pantalla en la variante alumno
     puntaje_total: 10          # opcional; por defecto, número de preguntas
     puntos: {1: 1.5, 2: 0.5}   # opcional; debe sumar puntaje_total
@@ -170,6 +170,16 @@ contract:
     navegador, y una recarga muestra «Entrega registrada a nombre de ... (C.I.
     ...) el ...» con los controles deshabilitados, en vez de un examen en blanco
     que invite a entregar otra vez (el Worker respondería 409).
+
+    La respuesta del Worker trae el agregado `{aciertos, total, nota}` y la
+    página lo muestra al pie: «Entrega registrada. Calificación preliminar:
+    N/10 (X de Y correctas). La calificación definitiva la asignará el docente
+    al revisar tus justificaciones». Es **preliminar** por diseño: la nota
+    automática cuenta aciertos, pero el docente puede ajustarla tras leer las
+    justificaciones. Ese agregado no se guarda en el registro local (la recarga
+    vuelve al mensaje neutro), y el Worker nunca devuelve qué preguntas falló ni
+    la clave. Si la respuesta no trae nota (Worker antiguo), la página cae al
+    mensaje neutro en vez de mostrar `undefined`.
 
     Dos consecuencias deliberadas: el candado de «respuesta fijada» sobrevive a la
     recarga, así que recargar ya no sirve para re-responder, y por eso mismo no

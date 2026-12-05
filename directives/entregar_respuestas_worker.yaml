@@ -5,7 +5,9 @@ goal: |
 
   La página publicada es estática y no puede escribir en GitHub ni calcular la
   nota sin exponer la clave. El Worker mueve ambas cosas al servidor: la clave
-  vive en `CLAVE_JSON` y el navegador solo recibe `{recibido: true}`.
+  vive en `CLAVE_JSON` y el navegador recibe solo el agregado
+  `{recibido, aciertos, total, nota}` — la calificación **preliminar**—, nunca la
+  clave ni qué preguntas falló.
 
   El examen se rinde a distancia: el Worker aplica además tres barreras que la
   página no puede imponer — ventana horaria, nómina de inscritos y un único
@@ -160,17 +162,22 @@ contract:
     y `http://localhost:8788`). Un origen desconocido recibe 403; una petición sin
     `Origin` (curl) se acepta para poder probar.
   secreto: |
-    La respuesta al alumno es `{"recibido": true}`. Ni nota, ni aciertos, ni qué
-    preguntas falló: con la entrega remota y un solo intento, devolver la nota
-    convertiría la página en un oráculo para probar respuestas. El alumno ve
-    «Entrega registrada» y la nota se publica en el acta.
+    La respuesta al alumno es `{recibido: true, aciertos, total, nota}`: el
+    agregado de la calificación **preliminar**. Nunca incluye la clave ni el
+    detalle de qué preguntas falló —eso vive solo en el JSON archivado—. El
+    agregado no es un oráculo para probar respuestas porque el Worker archiva un
+    único intento por cédula: ver la nota una vez no permite reintentar, y saber
+    «7 de 10» no dice cuáles acertó. La calificación **definitiva** la asigna el
+    docente al leer las justificaciones; el acta la registra aparte de la
+    preliminar.
 
 steps:
   - paso: 1
     script: cd Proyectos/cuestionarios-worker && npm test
     description: |
       Lógica pura (validación, calificación, ventana, nómina, justificaciones,
-      ruta y contenido del archivo) sin red ni cuenta. Debe dar 32/32.
+      ruta, contenido del archivo y la respuesta pública) más el handler HTTP
+      con `fetch` simulado. Sin red ni cuenta. Debe dar 37/37.
   - paso: 2
     script: python3 flujo_desplegar_worker_cuestionarios.py [--env <grupo>] --check
     description: |

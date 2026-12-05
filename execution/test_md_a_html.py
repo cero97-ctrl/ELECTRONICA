@@ -409,6 +409,18 @@ def test_entrega_remota():
     comprobar("entrega: estado accesible", 'role="status"' in con)
     comprobar("entrega: no filtra la clave", "const CLAVE" not in con)
     comprobar(
+        "entrega: muestra la calificación preliminar que devuelve el Worker",
+        "typeof datos.nota === 'number'" in con and "Calificación" in con,
+    )
+    comprobar(
+        "entrega: la preliminar se declara revisable por el docente",
+        "definitiva la asignará el docente" in con,
+    )
+    comprobar(
+        "entrega: sin nota en la respuesta conserva el mensaje neutro",
+        "publicará la nota en el acta" in con,
+    )
+    comprobar(
         "entrega: el botón espera a las 10 respuestas",
         "Object.keys(respuestas()).length === total" in con,
     )

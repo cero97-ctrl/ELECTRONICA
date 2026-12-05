@@ -181,6 +181,24 @@ export function calificar(respuestas, clave) {
   return { aciertos, total, nota };
 }
 
+/**
+ * Respuesta pública de una entrega aceptada: SOLO el agregado.
+ *
+ * Incluye `aciertos`, `total` y `nota` para que la página muestre la
+ * calificación preliminar. Nunca incluye la clave ni qué preguntas falló: el
+ * detalle por pregunta vive solo en el JSON archivado. Si viajara al navegador,
+ * un compañero con la página abierta podría reconstruir la clave antes de
+ * rendir.
+ */
+export function respuestaPublica(calculo) {
+  return {
+    recibido: true,
+    aciertos: calculo.aciertos,
+    total: calculo.total,
+    nota: calculo.nota,
+  };
+}
+
 export function rutaResultado(entrega) {
   const grupo = String(entrega.grupo).padStart(2, "0");
   return `resultados/${entrega.cuestionario}/grupo_${grupo}/${entrega.cedula}.json`;
