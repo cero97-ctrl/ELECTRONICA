@@ -48,24 +48,49 @@ function base64(texto) {
   return btoa(binario);
 }
 
-async function guardarEnRepo(env, ruta, contenido, mensaje) {
-  const url = `https://api.github.com/repos/${env.REPO_RESULTADOS}/contents/${ruta}`;
-  const cabeceras = {
+function cabecerasGitHub(env) {
+  return {
     Authorization: `Bearer ${env.GITHUB_TOKEN}`,
     Accept: "application/vnd.github+json",
     "User-Agent": "cuestionarios-worker",
     "X-GitHub-Api-Version": "2022-11-28",
   };
-  let sha;
-  let existia = false;
-  const actual = await fetch(url, { headers: cabeceras });
-  if (actual.status === 200) {
-    const datos = await actual.json();
-    sha = datos.sha;
-    existia = true;
-  } else if (actual.status !== 404) {
-    throw new Error(`no se pudo leer el archivo existente (${actual.status})`);
+}
+
+function urlContenido(env, ruta) {
+  return `https://api.github.com/repos/${env.REPO_RESULTADOS}/contents/${ruta}`;
+}
+
+/**
+ * ¿Esta cédula ya tiene una entrega de ESTE cuestionario, en CUALQUIER grupo?
+ *
+ * La ruta de archivo incluye el grupo que declara el alumno, así que comprobar
+ * solo el grupo declarado dejaría un hueco: reenviar con otro grupo crearía un
+ * archivo nuevo y devolvería otra calificación preliminar, convirtiendo la
+ * página en un oráculo para sondear respuestas. El «único intento» que promete
+ * la directiva es por cédula, no por grupo.
+ */
+async function existeEntrega(env, entrega) {
+  const grupos = Math.max(1, Number(env.GRUPOS) || 1);
+  const cabeceras = cabecerasGitHub(env);
+  const consultas = [];
+  for (let grupo = 1; grupo <= grupos; grupo += 1) {
+    consultas.push(
+      fetch(urlContenido(env, rutaResultado({ ...entrega, grupo })), {
+        headers: cabeceras,
+      }).then((res) => {
+        if (res.status === 200) return true;
+        if (res.status === 404) return false;
+        throw new Error(`no se pudo comprobar la entrega (${res.status})`);
+      })
+    );
   }
+  const resultados = await Promise.all(consultas);
+  return resultados.some(Boolean);
+}
+
+async function guardarEnRepo(env, ruta, contenido, mensaje) {
+  const cabeceras = cabecerasGitHub(env);
   const cuerpo = {
     message: mensaje,
     content: base64(contenido),
@@ -74,8 +99,7 @@ async function guardarEnRepo(env, ruta, contenido, mensaje) {
       email: "cuestionarios-worker@users.noreply.github.com",
     },
   };
-  if (sha) cuerpo.sha = sha;
-  const escritura = await fetch(url, {
+  const escritura = await fetch(urlContenido(env, ruta), {
     method: "PUT",
     headers: { ...cabeceras, "Content-Type": "application/json" },
     body: JSON.stringify(cuerpo),
@@ -83,7 +107,6 @@ async function guardarEnRepo(env, ruta, contenido, mensaje) {
   if (!escritura.ok) {
     throw new Error(`no se pudo archivar la entrega (${escritura.status})`);
   }
-  return { existia };
 }
 
 export default {
@@ -194,13 +217,7 @@ export default {
       new Date().toISOString()
     );
     try {
-      const archivo = await guardarEnRepo(
-        env,
-        ruta,
-        contenido,
-        `entrega ${entrega.cuestionario} ${entrega.cedula}`
-      );
-      if (archivo.existia) {
+      if (await existeEntrega(env, entrega)) {
         return responder(
           {
             error:
@@ -210,6 +227,12 @@ export default {
           cabeceras
         );
       }
+      await guardarEnRepo(
+        env,
+        ruta,
+        contenido,
+        `entrega ${entrega.cuestionario} ${entrega.cedula}`
+      );
     } catch (error) {
       console.error("fallo al archivar:", error.message);
       return responder(

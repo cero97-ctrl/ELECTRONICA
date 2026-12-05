@@ -109,8 +109,14 @@ ventana_examen_s03_y_cierre_automatico
   presente, sin `const CLAVE`), redesplegados los 4 Workers y republicado el
   sitio; los 4 SHA-256 remotos coinciden byte a byte con los locales.
 - Directivas actualizadas: `entregar_respuestas_worker.yaml` (contrato de la
-  respuesta y 37/37) y `evaluacion_web.yaml` (qué muestra la página y que el
+  respuesta y 38/38) y `evaluacion_web.yaml` (qué muestra la página y que el
   agregado no se persiste en el borrador).
+- **Bug de integridad corregido de paso**: `guardarEnRepo` escribía y *luego*
+  devolvía 409, así que un reenvío sobrescribía el archivo original. Ahora se
+  comprueba antes de escribir. Además el «único intento» se verifica por cédula
+  en **todos** los grupos: la ruta incluye el grupo que declara el alumno, y sin
+  eso reenviar con otro grupo devolvía otra nota preliminar (oráculo). Prueba
+  nueva: segunda entrega, mismo y otro grupo → 409 y cero escrituras.
 
 ## Pendientes
 - **Modificaciones de la página S03**: el aviso de cabecera ya está cambiado y

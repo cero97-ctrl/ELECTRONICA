@@ -95,6 +95,56 @@ test("POST aceptado: devuelve la calificación preliminar y no la clave", async 
   );
 });
 
+test("segunda entrega (mismo u otro grupo): 409 y NO sobrescribe el archivo", async () => {
+  // Doble con estado: recuerda qué rutas ya existen. Es lo que permite probar
+  // la propiedad que importa —un intento por CÉDULA, no por grupo— sin tocar
+  // el repo privado. Si el Worker escribiera antes de comprobar, la segunda
+  // entrega machacaría la primera y el acta mentiría.
+  const existentes = new Set();
+  const escrituras = [];
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, opciones = {}) => {
+    const metodo = opciones.method || "GET";
+    if (metodo === "GET") {
+      return existentes.has(String(url))
+        ? new Response(JSON.stringify({ sha: "abc" }), { status: 200 })
+        : new Response("{}", { status: 404 });
+    }
+    escrituras.push(String(url));
+    existentes.add(String(url));
+    return new Response("{}", { status: 201 });
+  };
+  try {
+    const primera = await worker.fetch(
+      peticion(cuerpo(CLAVE, { grupo: 1 })),
+      entorno()
+    );
+    assert.equal(primera.status, 200);
+    assert.equal(escrituras.length, 1);
+
+    const otraVez = await worker.fetch(
+      peticion(cuerpo(CLAVE, { grupo: 1 })),
+      entorno()
+    );
+    assert.equal(otraVez.status, 409);
+
+    // Cambiar el grupo NO es un intento nuevo: la cédula ya entregó.
+    const otroGrupo = await worker.fetch(
+      peticion(cuerpo(CLAVE, { grupo: 2 })),
+      entorno()
+    );
+    assert.equal(otroGrupo.status, 409);
+
+    assert.equal(escrituras.length, 1, "ninguna repetición debe escribir");
+    assert.ok(
+      escrituras[0].includes("grupo_01"),
+      "la única escritura es la del primer envío"
+    );
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("POST de una cédula no inscrita: 403 y no escribe en GitHub", async () => {
   const { resultado, llamadas } = await conFetchSimulado(() =>
     worker.fetch(peticion(cuerpo(CLAVE, { cedula: "99999999" })), entorno())

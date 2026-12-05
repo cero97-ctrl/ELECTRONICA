@@ -146,9 +146,13 @@ contract:
        inscrito». La nómina completa va en los cuatro Workers: el grupo lo
        declara el alumno y el archivo se archiva en `grupo_<NN>`, que es donde
        el docente detecta un grupo incoherente.
-    3. **Un intento**: si el archivo de esa cédula ya existe → 409 «ya
-       registraste una entrega». El repo es la fuente de verdad, así que la
-       barrera sobrevive a un redespliegue.
+    3. **Un intento**: si esa cédula ya entregó este cuestionario en
+       **cualquier** grupo → 409 «ya registraste una entrega». La ruta incluye
+       el grupo que declara el alumno, así que la comprobación recorre los
+       `GRUPOS`; si solo mirara el grupo declarado, reenviar con otro grupo
+       crearía un archivo nuevo y devolvería otra nota preliminar. El repo es
+       la fuente de verdad, así que la barrera sobrevive a un redespliegue, y
+       el archivo existente **nunca se sobrescribe**.
   calificacion: |
     `nota = 10 * aciertos / total`, redondeada a 2 decimales. El total sale de la
     clave, no de un número escrito en el Worker: una clave de 8 preguntas
@@ -177,7 +181,7 @@ steps:
     description: |
       Lógica pura (validación, calificación, ventana, nómina, justificaciones,
       ruta, contenido del archivo y la respuesta pública) más el handler HTTP
-      con `fetch` simulado. Sin red ni cuenta. Debe dar 37/37.
+      con `fetch` simulado. Sin red ni cuenta. Debe dar 38/38.
   - paso: 2
     script: python3 flujo_desplegar_worker_cuestionarios.py [--env <grupo>] --check
     description: |
