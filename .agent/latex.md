@@ -1198,3 +1198,46 @@ errores = re.findall(r"^! (.+)$", open(log, encoding="utf-8", errors="ignore").r
 > **Archivos afectados:**
 > - `execution/generar_instrucciones_semana.py` (`tex_ejemplo_grupo`, rama `es_cierre`)
 > - `cursos/CYBERSEGURIDAD/docs/cierre_10.tex`
+
+---
+
+## 24. Icono FontAwesome Ancho en `\bandaTitulo` → `Overfull \hbox` de ~3-7pt en la Banda de Portada
+
+### Síntoma / Mensaje de Error
+
+Al compilar un documento infográfico que usa `\bandaTitulo` con un icono de FontAwesome5 **más ancho que alto** (p. ej. `file-signature`, `balance-scale`), el log reporta un único overfull en la línea del `\bandaTitulo`:
+
+```text
+Overfull \hbox (6.79301pt too wide) in paragraph at lines 349--349
+ [][]\U/fontawesomefree0/solid/n/30 8[]
+```
+
+El PDF se genera igual, pero el flujo de verificación (`execution/verificar_pdf.py` y la convención del paquete: 0 `Overfull \hbox`) lo rechaza.
+
+### Causa
+
+`\bandaTitulo` (definida en `execution/estilo_infografia.py`) coloca el icono en una minipage de `0.07\linewidth` (~30.7pt en a4paper con los márgenes del estilo) y lo renderiza a `\fontsize{30}{30}`. Un glyph de 30pt solo cabe si su relación ancho/alto es ≤ ~1.02. Los iconos FA5 con aspect ratio horizontal la exceden:
+
+| Icono | Aspect ratio (w/h) | Ancho a 30pt | Overfull |
+|---|---|---|---|
+| `file-signature` | 1.125 | ~33.7pt | +3.0pt |
+| `balance-scale` | 1.25 | ~37.5pt | +6.8pt |
+| `stamp`, `gavel`, `user-shield` | 1.0 (cuadrados) | 30pt | 0 ✓ |
+
+### Solución
+
+Elegir para `\iconoBanda` **solo iconos cuadrados** de FontAwesome5 (los de bounding box 512×512: `stamp`, `gavel`, `user-shield`, `shield-alt`, `pen-nib`...). El mismo icono ancho SÍ puede usarse en `\iconotexto{}` de secciones (a `\LARGE` no desborda): el problema es exclusivo del tamaño 30pt de la banda.
+
+```latex
+% Antes (incorrecto — icono ancho a 30pt):
+\renewcommand{\iconoBanda}{file-signature}
+
+% Después (correcto — icono cuadrado):
+\renewcommand{\iconoBanda}{stamp}
+```
+
+> **Diagnóstico rápido:** el overfull apunta a la línea del `\bandaTitulo` y el glyph en el mensaje es el del icono (`\U/fontawesomefree*/solid/n/30`). No buscar el culpable en las tablas ni en el cuerpo.
+
+> **Archivos afectados:**
+> - `cursos/CYBERSEGURIDAD/docs/PAQUETE_SEMANA_03/09_codigo_etica_curso.tex` (`\iconoBanda` = `stamp`)
+> - `execution/estilo_infografia.py` (referencia: minipage `0.07\linewidth` + `\fontsize{30}{30}` en `\bandaTitulo`)

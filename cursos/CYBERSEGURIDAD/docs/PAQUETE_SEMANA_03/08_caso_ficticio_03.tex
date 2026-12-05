@@ -1,0 +1,508 @@
+% 08_caso_ficticio_03.tex — Caso ficticio común para los cuatro grupos (Semana 03)
+% Paquete del estudiante CYBERSEGURIDAD: material manual (mismo precedente que
+% 00_mensaje_whatsapp_semana_03_BORRADOR; no derivado de curso.yaml).
+% Preámbulo infográfico: PREAMBULO_INFOGRAFIA de execution/estilo_infografia.py,
+% expandido a continuación. Materializado con .tmp/materializar_caso_ficticio_03.py.
+\documentclass[11pt,a4paper]{article}
+
+% ── Codificación, fuentes y lenguaje ───────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[default,scale=0.95]{sourcesanspro}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+
+% ── Geometría y espaciado ─────────────────────────────────────────────────────
+\usepackage[top=2.2cm, bottom=2.5cm, left=2.2cm, right=2.2cm, headheight=15pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.18}
+\usepackage{parskip}
+
+% ── Matemáticas y unidades ────────────────────────────────────────────────────
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{siunitx}
+
+% ── Circuitos ─────────────────────────────────────────────────────────────────
+\usepackage[european, straightvoltages]{circuitikz}
+
+% ── Tablas ────────────────────────────────────────────────────────────────────
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{needspace}
+\usepackage{colortbl}
+\usepackage{enumitem}
+
+% ── Colores, cajas e iconos ───────────────────────────────────────────────────
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+\usepackage{fontawesome5}
+\usepackage{graphicx}
+
+% ── Listados de código (dark-mode infográfico) ────────────────────────────────
+%   Estilo base: fondo oscuro con números de línea. Los bloques lstlisting se
+%   envuelven automáticamente en una caja tcolorbox redondeada.
+\usepackage{listings}
+
+% ── Secciones con barra de color (infografía) ────────────────────────────────
+\usepackage{titlesec}
+\titleformat{\section}
+  {\normalfont\LARGE\bfseries\color{azulNoche}}
+  {\colorbox{cyanNeon}{\color{fondoOscuro}\thesection}}{0.7em}{}
+  [\vspace{2pt}\color{cyanNeon}\rule{\linewidth}{1.8pt}]
+\titlespacing*{\section}{0pt}{24pt}{10pt}
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsection}}{0.7em}{}
+  [\vspace{1pt}\color{grisLinea}\rule{\linewidth}{0.6pt}]
+\titlespacing*{\subsection}{0pt}{14pt}{6pt}
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsubsection}}{0.7em}{}
+\titlespacing*{\subsubsection}{0pt}{10pt}{4pt}
+
+% ── Cabeceras y pies de página ────────────────────────────────────────────────
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[C]{%
+  \begin{minipage}{\linewidth}
+    \vspace{2pt}
+    \color{cyanNeon}\rule{\linewidth}{1.2pt}\\[2pt]
+    \centering\color{grisTexto}\footnotesize
+    Página \thepage\ de \pageref{LastPage}
+  \end{minipage}%
+}
+
+% ── Hiperenlaces ──────────────────────────────────────────────────────────────
+\usepackage[colorlinks=true, linkcolor=azulNoche, urlcolor=cyanNeon]{hyperref}
+\sloppy
+\emergencystretch 3em
+
+% ── Paleta de colores — tecnológico dark-mode ──────────────────────────────────
+\definecolor{fondoOscuro}{HTML}{0D1B2A}%             Dark navy — fondo banda título
+\definecolor{verdeTurquesa}{HTML}{004D40}%           Verde turquesa — bandas de marca
+\definecolor{azulNoche}{HTML}{1B3A6B}%               Midnight blue — secciones, marcos
+\definecolor{azulMedio}{HTML}{2A5298}%               Azul medio — variante de acento
+\definecolor{cyanNeon}{HTML}{00C8E0}%                Cyan eléctrico — acentos primarios
+\definecolor{verdeSignal}{HTML}{00B887}%             Verde señal — fortalezas, éxito
+\definecolor{naranjaVivo}{HTML}{FF7043}%             Naranja vivo — mejoras, advertencias
+\definecolor{rojoAlerta}{HTML}{E53935}%              Rojo alerta — errores
+\definecolor{grisPapel}{HTML}{F4F6FA}%               Fondo tarjetas claras
+\definecolor{grisLinea}{HTML}{C8D0E0}%               Bordes sutiles
+\definecolor{grisTexto}{HTML}{6B7A99}%               Texto secundario
+\definecolor{amarilloNota}{HTML}{FFB300}%            Notas / advertencias doradas
+\definecolor{codigoFondo}{HTML}{1E2D3D}%             Fondo del bloque de código
+\definecolor{codigoComentario}{HTML}{7A8FA6}%        Comentarios
+\definecolor{codigoCadena}{HTML}{FF9D5C}%            Cadenas / strings
+\definecolor{codigoKeyword}{HTML}{00C8E0}%           Palabras clave
+\definecolor{codigoNumero}{HTML}{00E5A0}%            Números
+
+% ── Banda de título: portada infográfica ──────────────────────────────────────
+%   Diseño en 2 capas: banda de color (por defecto fondo oscuro) + franja de
+%   acento cyan abajo. Uso: \bandaTitulo[color]{título}{subtítulo}.
+%   El icono se puede cambiar con \renewcommand{\iconoBanda}{...} (FontAwesome).
+\newcommand{\iconoBanda}{microchip}
+\newcommand{\bandaTitulo}[3][fondoOscuro]{%
+  \begin{tcolorbox}[
+    enhanced,
+    colback=#1, colframe=#1,
+    boxrule=0pt, arc=8pt, outer arc=8pt,
+    width=\linewidth,
+    top=18pt, bottom=6pt, left=14pt, right=14pt,
+    borderline south={3.5pt}{0pt}{cyanNeon},
+  ]
+    \begin{minipage}[c]{0.07\linewidth}
+      \centering
+      \textcolor{cyanNeon}{\fontsize{30}{30}\selectfont\faIcon{\iconoBanda}}
+    \end{minipage}%
+    \hspace{8pt}%
+    \begin{minipage}[c]{0.88\linewidth}
+      {\fontsize{20}{24}\selectfont\bfseries\color{white}#2}\par\vspace{5pt}%
+      \textcolor{cyanNeon!80!white}{\small\faIcon{angle-right}~#3}%
+    \end{minipage}
+    \vspace{4pt}
+  \end{tcolorbox}%
+  \vspace{8pt}%
+}
+
+% ── Tarjetas de datos (infografía) ────────────────────────────────────────────
+\tcbset{
+  tarjetaDato/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=grisPapel, colframe=azulNoche,
+    boxrule=1pt,
+    fonttitle=\bfseries\small, coltitle=white,
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={
+      colback=azulNoche, colframe=azulNoche,
+      arc=4pt, boxrule=0pt,
+    },
+    drop fuzzy shadow=azulNoche!30!white,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  tarjetaIcono/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=white, colframe=grisLinea, boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    borderline west={3pt}{0pt}{cyanNeon},
+    drop fuzzy shadow=azulNoche!25!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaTitulo/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulNoche!10!grisPapel, colframe=azulNoche,
+    boxrule=1pt,
+    fonttitle=\bfseries, coltitle=white,
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={
+      colback=azulNoche, colframe=azulNoche,
+      arc=4pt, boxrule=0pt,
+    },
+    drop fuzzy shadow=azulNoche!25!white,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  cajaContenido/.style={
+    enhanced, breakable,
+    arc=5pt, outer arc=5pt,
+    colback=grisPapel, colframe=grisLinea,
+    boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaFortaleza/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=verdeSignal!8!white, colframe=verdeSignal,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{verdeSignal},
+    fonttitle=\bfseries\small, coltitle=verdeSignal!70!black,
+    drop fuzzy shadow=verdeSignal!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaMejora/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=naranjaVivo!8!white, colframe=naranjaVivo,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{naranjaVivo},
+    fonttitle=\bfseries\small, coltitle=naranjaVivo!80!black,
+    drop fuzzy shadow=naranjaVivo!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaRecomendacion/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=cyanNeon!6!white, colframe=cyanNeon!60!azulNoche,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    drop fuzzy shadow=azulNoche!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+}
+
+% ── Ícono + texto (encabezados de sección y elementos) ────────────────────────
+\newcommand{\iconotexto}[2]{\textcolor{cyanNeon}{\faIcon{#1}}~#2}
+
+% ── Listados de código: estilo dark + auto-envoltura ─────────────────────────
+\lstdefinestyle{estiloCodigo}{
+    backgroundcolor=\color{codigoFondo},
+    basicstyle=\ttfamily\small\color{white},
+    commentstyle=\color{codigoComentario}\itshape,
+    stringstyle=\color{codigoCadena},
+    keywordstyle=\color{codigoKeyword}\bfseries,
+    numberstyle=\tiny\color{codigoComentario},
+    numbers=left,
+    numbersep=10pt,
+    showstringspaces=false,
+    breaklines=true,
+    breakatwhitespace=false,
+    tabsize=4,
+    frame=none,
+    captionpos=b,
+    aboveskip=6pt,
+    belowskip=4pt,
+    xleftmargin=14pt,
+    framexleftmargin=14pt,
+    literate=
+      {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+      {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+      {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {ü}{{\"u}}1 {Ü}{{\"U}}1
+      {¿}{{?`}}1 {¡}{{!`}}1
+}
+\lstdefinestyle{estiloPython}{
+    style=estiloCodigo,
+    language=Python,
+}
+\lstset{style=estiloCodigo}
+\BeforeBeginEnvironment{lstlisting}{%
+  \begin{tcolorbox}[
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=codigoFondo, colframe=azulNoche,
+    boxrule=1pt,
+    drop fuzzy shadow=azulNoche!25!white,
+    top=2pt, bottom=2pt, left=0pt, right=0pt,
+    colupper=white, coltext=white,
+  ]%
+}
+\AfterEndEnvironment{lstlisting}{\end{tcolorbox}}
+
+% ── Cajas de contenido temáticas ──────────────────────────────────────────────
+\newtcolorbox{cajaRecuerda}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulNoche!10!grisPapel,
+    colframe=azulNoche, boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{info-circle}~Recuerda},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=azulNoche, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!25!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaConcepto}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=verdeSignal!8!white,
+    colframe=verdeSignal, boxrule=1pt,
+    borderline west={4pt}{0pt}{verdeSignal},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{lightbulb}~Concepto clave},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=verdeSignal!80!black, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=verdeSignal!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaEjemplo}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=cyanNeon!5!white,
+    colframe=cyanNeon!70!azulNoche, boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small\color{fondoOscuro},
+    title={\faIcon{code}~Ejemplo},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=cyanNeon, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaEjercicio}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulMedio!7!white,
+    colframe=azulMedio, boxrule=1pt,
+    borderline west={4pt}{0pt}{azulMedio},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{pencil-alt}~Ejercicio},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=azulMedio, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaReto}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=naranjaVivo!6!white,
+    colframe=naranjaVivo, boxrule=1pt,
+    borderline west={4pt}{0pt}{naranjaVivo},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{fire}~Reto},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=naranjaVivo, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=naranjaVivo!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+% ── Indicadores de dificultad ─────────────────────────────────────────────────
+\newcommand{\facil}{\textcolor{verdeSignal}{\faIcon{circle}\,\textbf{Fácil}}}
+\newcommand{\intermedio}{\textcolor{naranjaVivo}{\faIcon{circle}\,\textbf{Intermedio}}}
+\newcommand{\dificil}{\textcolor{rojoAlerta}{\faIcon{circle}\,\textbf{Difícil}}}
+
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{document}
+
+\renewcommand{\iconoBanda}{gavel}
+\fancyhead[L]{\footnotesize\color{grisTexto}\faIcon{gavel}~Ciberseguridad --- Semana 03}
+\fancyhead[R]{\footnotesize\color{grisTexto}Caso ficticio común}
+\hypersetup{pdftitle={Ciberseguridad --- Semana 03: caso ficticio común para los cuatro grupos},pdfauthor={Ciberseguridad Aplicada},pdfsubject={PAQUETE_SEMANA_03}}
+
+\bandaTitulo{Caso ficticio --- Semana 03}{Incidente en Distribuidora Alcaraván, C.A. $\cdot$ común para los cuatro grupos}
+
+\begin{tcolorbox}[cajaMejora, title={\faIcon{exclamation-triangle}~Caso 100 \% ficticio, sin respuestas incluidas}]
+La empresa, las personas y los hechos son producto de la imaginación; cualquier parecido con la realidad es coincidencia. Siguiendo la regla de anonimización del curso, las personas se nombran solo con iniciales. Este documento no tipifica conductas ni juzga evidencia a propósito: ese análisis es exactamente el entregable de la semana.
+\end{tcolorbox}
+
+\needspace{6\baselineskip}
+\section{\iconotexto{compass}{Cómo usar este caso}}
+
+Los cuatro grupos analizan \textbf{el mismo caso}. El relato suministra la materia de los pasos 3 y 4 de la práctica 03: «analizar el caso ficticio y tipificar las conductas descritas» y «determinar qué evidencia es admisible y cuál se contaminó en el relato».
+
+Lo que \textbf{no} cambia con respecto a la práctica:
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item La carta de autorización se sigue redactando y firmando para \textbf{su propio objetivo del laboratorio}: este caso se analiza, no se autoriza.
+  \item El entregable sigue siendo: autorización firmada con su hash, análisis del caso y código de ética firmado de forma individual por cada estudiante.
+  \item El análisis del caso se documenta en el informe del grupo (\texttt{semana\_03/informe.md} o \texttt{semana\_03/analisis\_caso.md}).
+\end{itemize}
+
+\needspace{6\baselineskip}
+\section{\iconotexto{building}{Antecedentes}}
+
+Distribuidora Alcaraván, C.A. comercializa equipos electrónicos y tiene 40 empleados. Hace un año lanzó un portal de clientes que corre en el servidor PORTAL-01, alojado en el propio cuarto de servidores de la empresa. El portal guarda una tabla con 4.217 registros de clientes: nombre, cédula, teléfono, dirección e historial de compras.
+
+Tras recibir quejas de clientes por mensajes sospechosos, la gerenta de operaciones M.T. contrata una auditoría de seguridad externa con Verifica Consultores, C.A. La ejecutará el consultor L.G. Una semana antes de empezar, ambas partes firman una carta de autorización con estos datos:
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+{\footnotesize
+\textbf{Datos de la carta de autorización firmada}\par\smallskip
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Concepto} & \textbf{Qué dice la carta firmada} \\
+\midrule
+Alcance (activos incluidos) & Servidor PORTAL-01 y aplicación del portal de clientes \\
+Activos excluidos & CONTAB-01 (contabilidad), red corporativa y cuentas personales de los empleados \\
+Ventana de pruebas & Lunes a viernes de la semana de auditoría, de 08:00 a 18:00 \\
+Regla ante hallazgo crítico & Detener esa línea de prueba y notificar a M.T. por escrito \\
+Regla ante datos personales & Detenerse, no copiar y avisar de inmediato \\
+\bottomrule
+\end{tabularx}
+}
+\end{minipage}
+\end{center}
+
+Personas del relato (todas ficticias, nombradas por iniciales):
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item \textbf{M.T.} --- gerenta de operaciones de la distribuidora. Autoriza la auditoría y luego dirige la investigación interna.
+  \item \textbf{L.G.} --- consultor de Verifica Consultores. Ejecuta la auditoría.
+  \item \textbf{J.R.} --- técnico de informática interno de la distribuidora.
+  \item \textbf{A.C.} --- empleada de atención al cliente.
+\end{itemize}
+
+\needspace{6\baselineskip}
+\section{\iconotexto{calendar-alt}{El relato}}
+
+\subsection{Lunes --- arranca la auditoría}
+
+09:30. L.G. empieza dentro de la ventana autorizada: lanza un sondeo de puertos y un reconocimiento de la aplicación contra PORTAL-01. Guarda cada salida en un archivo, calcula su hash en el momento de obtenerla y anota en una bitácora el comando, la hora y el resultado.
+
+\subsection{Martes --- un acceso nocturno}
+
+23:40. J.R., curioso por «lo que los auditores le encuentran» a la infraestructura que él administra, entra al panel de administración del portal con una cuenta de administrador cuya contraseña estaba escrita en una nota adhesiva pegada debajo del teclado del cuarto de servidores. J.R. conocía esa nota desde hacía meses y nunca la reportó. Desde el panel exporta la tabla completa de clientes (4.217 registros) y la copia a un pendrive personal, «para comparar con lo que vea la consultora». No borra ni modifica datos; se retira.
+
+\subsection{Miércoles --- el hallazgo crítico}
+
+11:15. L.G. encuentra un extremo (\emph{endpoint}) del portal que devuelve datos de clientes sin exigir autenticación. Aplica la regla de la carta: detiene esa línea de prueba y notifica a M.T. por escrito, con fecha, hora y descripción del hallazgo. La auditoría continúa sobre el resto del alcance.
+
+\subsection{Jueves --- la confesión y las capturas}
+
+15:00. M.T. pide explicaciones a J.R. por una alerta de acceso nocturno inusual. J.R. admite la descarga. Esa misma tarde, «para mostrar a los compañeros lo que había encontrado», envía dos capturas de pantalla de la base de datos al grupo de WhatsApp del departamento: en las imágenes se leen nombres, cédulas y teléfonos reales de clientes.
+
+\subsection{Viernes --- la investigación interna}
+
+M.T. abre una investigación interna y hace cuatro cosas:
+
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt,topsep=3pt]
+  \item Pide los registros del servidor. El administrador de sistemas entrega los logs de acceso de PORTAL-01 (cubren la noche del martes) en un archivo con su hash y un acta de entrega firmada por ambas partes.
+  \item Recoge el pendrive de J.R. Lo guarda en un cajón de su escritorio sin anotar quién lo custodia; el lunes siguiente se lo entrega a otra persona «para que lo resguarde».
+  \item Entra al correo electrónico personal de J.R., sin su consentimiento y sin orden judicial ni administrativa. Encuentra tres correos en los que J.R. ofrece a un tercero, desconocido para la empresa, una «lista de clientes». M.T. toma capturas de los correos y se las reenvía a su propia cuenta; no calcula ningún hash.
+  \item Pide a J.R. que «escriba todo lo que recuerde de lo que hizo».
+\end{enumerate}
+
+\subsection{El sábado siguiente --- fuera de ventana}
+
+10:00. L.G., «para cerrar el informe», ejecuta un sondeo adicional contra PORTAL-01: el activo está dentro del alcance, pero el día está fuera de la ventana autorizada. El lunes siguiente revisa la salida, le parece «desordenada», la edita para mejorar la presentación y calcula el hash sobre la versión editada.
+
+\subsection{La semana siguiente --- memoria y phishing}
+
+J.R. redacta un documento «de memoria» con los comandos que usó, las fechas aproximadas y lo que cree haber visto. No existen salidas originales que lo respalden: el panel del portal no registra exportaciones y J.R. no guardó consola alguna. El miércoles, A.C. reporta que al menos seis clientes recibieron mensajes de phishing que mencionan su nombre y compras recientes en el portal. Nadie ha podido establecer un vínculo técnico entre esos mensajes y el pendrive, el extremo sin autenticación u otra vía.
+
+\needspace{12\baselineskip}
+\section{\iconotexto{folder-open}{Inventario de piezas de evidencia}}
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+{\footnotesize
+\textbf{Piezas recolectadas durante el relato}\par\smallskip
+\begin{tabularx}{\linewidth}{@{}p{1.3cm}>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Pieza} & \textbf{Qué es} & \textbf{Obtención y custodia} \\
+\midrule
+E1 & Salidas del sondeo del lunes, de L.G. & Guardadas al obtenerlas, con hash calculado en el momento y entrada de bitácora (comando, hora, resultado). \\
+E2 & Logs de acceso de PORTAL-01 que cubren la noche del martes & Entregados por el administrador de sistemas en archivo con hash y acta de entrega firmada por ambas partes. \\
+E3 & Dos capturas de la base de datos del pendrive & Tomadas por J.R. y enviadas al grupo de WhatsApp del departamento; muestran nombres, cédulas y teléfonos de clientes. \\
+E4 & Pendrive personal de J.R. con la tabla de clientes & Recogido por M.T.; tres días en un cajón sin registro de custodia y luego entregado a otra persona. \\
+E5 & Documento de J.R. escrito «de memoria» la semana siguiente & Comandos y fechas aproximadas; ninguna salida original respalda su contenido. \\
+E6 & Tres correos de la cuenta personal de J.R. & Extraídos por M.T. sin consentimiento ni orden; capturados y reenviados a la cuenta de M.T.; sin hash. \\
+E7 & Salida del sondeo del sábado, fuera de ventana & Archivo editado para mejorar su presentación; el hash se calculó sobre la versión editada. \\
+E8 & Notificación escrita del hallazgo crítico de L.G. & Con fecha, hora, descripción del hallazgo y destinatario; enviada el miércoles. \\
+\bottomrule
+\end{tabularx}
+}
+\par\smallskip{\footnotesize El inventario registra hechos de cada pieza; aquí no se juzga ninguna: el juicio es la tarea 2.}
+\end{minipage}
+\end{center}
+
+\needspace{8\baselineskip}
+\section{\iconotexto{list-ol}{Qué deben producir con este caso}}
+
+\textbf{Tarea 1 --- Tipificar las conductas.} Identifiquen todas las conductas del relato con relevancia penal y, por cada una: descríbanla por sus hechos (quién hizo qué, cuándo y con qué autorización), indiquen la denominación del tipo aplicable según la Ley Especial contra los Delitos Informáticos y citen el artículo solo después de verificarlo en la normativa en PDF de la semana; si no lo verifican, escriban «pendiente de verificar». En el relato hay \textbf{al menos seis conductas distintas} tipificables y \textbf{al menos un hecho} que es solo una mala práctica de seguridad, no un delito: distinguir unos de otros también es parte de la tarea. Tipifiquen conductas, no personas: sin etiquetas.
+
+\textbf{Tarea 2 --- Juzgar la evidencia.} Para cada pieza de E1 a E8 respondan las tres preguntas del curso: ¿se obtuvo con autorización?, ¿se conservó su integridad de forma verificable?, ¿se puede rastrear su origen? Concluyan: admisible o no, con el motivo. El motivo explica la decisión, no la repite.
+
+\textbf{Tarea 3 --- Localizar la contaminación.} Indiquen qué piezas se contaminaron en el relato, en qué momento exacto ocurrió la contaminación y qué procedimiento de los estudiados esta semana la habría evitado.
+
+\textbf{Tarea 4 --- Separar hechos de inferencias.} Sobre el phishing reportado por A.C.: ¿qué puede afirmarse como hecho, qué es inferencia y qué evidencia haría falta para establecer el vínculo? No atribuyan lo que no se puede probar: escriban «no se pudo verificar» y expliquen qué falta.
+
+\needspace{8\baselineskip}
+\section{\iconotexto{users}{Énfasis por rol}}
+
+Los cuatro grupos completan las cuatro tareas; el rol de la semana cambia el énfasis con el que defenderán su análisis al comparar resultados en clase:
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+{\footnotesize
+\begin{tabularx}{\linewidth}{@{}l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Grupo} & \textbf{Rol} & \textbf{Énfasis sobre el caso} \\
+\midrule
+Grupo 1 & Rojo & Reproducción: ¿qué reproducirían, y cómo, de cada pieza que afirma salidas técnicas (E1, E2, E7)? \\
+Grupo 2 & Azul & Límites: ¿qué límites verificables debió incluir la carta para impedir lo del sábado y lo del pendrive? \\
+Grupo 3 & Púrpura & Detección: ¿qué regla o alerta habría revelado a tiempo el acceso del martes por la noche? \\
+Grupo 4 & Legal y reporte & Informe final: hechos, pruebas y conclusiones separados, con lo que no se pudo verificar explícito. \\
+\bottomrule
+\end{tabularx}
+}
+\end{minipage}
+\end{center}
+
+\needspace{6\baselineskip}
+\begin{cajaRecuerda}[title={\faIcon{thumbtack}~Reglas para el análisis}]
+El análisis del caso entra en la entrega de \texttt{semana\_03/} antes del corte (domingo 23:59). El artículo de una norma se cita solo verificado contra el PDF; si no, «pendiente de verificar». El caso es ficticio: en su entrega usen las iniciales tal cual, sin convertir a las personas en nombres reales ni añadir datos personales. Y recuerden: el código de ética se firma de forma individual, aunque el informe sea del grupo.
+\end{cajaRecuerda}
+
+\vspace{4pt}
+\noindent \textcolor{verdeSignal}{\faIcon{check}}~Las dudas sobre el caso se responden en clase o en el repositorio del grupo.
+
+\end{document}
