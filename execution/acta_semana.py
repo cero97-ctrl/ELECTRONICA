@@ -246,6 +246,13 @@ def main() -> int:
             if not ruta_decision.is_absolute():
                 ruta_decision = RAIZ / ruta_decision
             registros, decision = incorporar(registros, ausentes, ruta_decision)
+        if not registros:
+            # Sin esta guarda el fallo salía como `max() arg is an empty sequence`
+            # en `"grupos": max(...)`: críptico y apuntando a la línea equivocada.
+            raise ValueError(
+                f"no hay entregas que consolidar en {actas_dir}: las actas no "
+                "tienen filas (¿se corrió el consolidado antes del examen?)"
+            )
         curso = args.curso or curso_desde(actas_dir)
         latex = construir(registros, curso=curso, semana=args.semana,
                           esperados=esperados, ausentes=ausentes, decision=decision)

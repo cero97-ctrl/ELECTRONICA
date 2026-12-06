@@ -181,6 +181,8 @@ def _consolidar(args: argparse.Namespace) -> int:
         print("FALLA (3): --consolidar exige --semana N", file=sys.stderr)
         return 3
     cmd = [PYTHON, str(CONSOLIDADOR), "--semana", str(args.semana), "--json"]
+    if args.actas_dir:
+        cmd.extend(["--actas-dir", args.actas_dir])
     if args.salida_dir:
         cmd.extend(["--salida", args.salida_dir])
     if args.curso:
@@ -316,6 +318,9 @@ def main() -> int:
                         help="Une los acta_*.csv de la semana en un solo (tex,pdf).")
     parser.add_argument("--semana", type=int, default=None,
                         help="Semana a consolidar (>= 1); exige --consolidar.")
+    parser.add_argument("--actas-dir", default=None,
+                        help=("Carpeta con los acta_*.csv por grupo a consolidar "
+                              "(por defecto, la del curso en `resultados/`)."))
     parser.add_argument("--listas-dir", default=None,
                         help="Carpeta con grupo_N.csv para listar faltantes.")
     parser.add_argument("--salida-dir", default=None,

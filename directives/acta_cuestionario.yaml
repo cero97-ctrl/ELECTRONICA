@@ -244,20 +244,31 @@ consolidar_semana:
   references:
     orchestrator: flujo_acta_cuestionario.py --consolidar
     scripts: execution/acta_semana.py, execution/calificaciones_inasistencia.py
-    input: cursos/<CURSO>/evaluaciones/resultados/acta_*.csv (uno por grupo)
-    nominas: .tmp/grupo_<N>.csv con cabecera `grupo,cedula,nombre`
+    input: cursos/<CURSO>/evaluaciones/resultados/SEMANA_<NN>/actas_grupo/acta_*.csv (uno por grupo)
+    nominas: cursos/<CURSO>/evaluaciones/resultados/SEMANA_<NN>/listas/grupo_<N>.csv con cabecera `cedula,nombre,grupo`
     decision: cursos/<CURSO>/evaluaciones/resultados/calificaciones_inasistencia.yaml
     output: cursos/<CURSO>/evaluaciones/resultados/SEMANA_<NN>/acta_semana_<NN>.{tex,pdf}
-    tests: python3 execution/test_acta_semana.py, python3 execution/test_calificaciones_inasistencia.py
+    tests: python3 execution/test_acta_semana.py, python3 execution/test_calificaciones_inasistencia.py, python3 execution/test_flujo_acta_cuestionario.py
 
   required_inputs:
     - name: --semana N
       description: "Semana a consolidar (entero >= 1). Fija la carpeta `SEMANA_NN` y el nombre base."
+    - name: --actas-dir DIR
+      description: |
+        Carpeta con los `acta_*.csv` por grupo a consolidar. Por defecto la raíz
+        de `resultados/` del curso, que mezcla todas las semanas: archivar cada
+        semana en su `SEMANA_NN/actas_grupo/` y apuntar aquí evita que el glob
+        `acta_*.csv` cruce semanas y dispare código 3 por cédula repetida (los
+        mismos alumnos rinden cada semana). La convención desde S03 es generar
+        las actas por rol con `--salida <SEMANA_NN/actas_grupo/acta_<cid>.csv>`.
     - name: --listas-dir DIR
       description: |
-        Carpeta con `grupo_1.csv` … `grupo_N.csv` (misma cabecera que el `--lista`
-        del acta). **Sin nómina no se inventan faltantes**: el documento sale con
-        «Cobertura no verificable» en vez de decir que todos entregaron.
+        Carpeta con `grupo_1.csv` … `grupo_N.csv` (cabecera `cedula,nombre,grupo`).
+        Las genera `execution/dividir_nomina_por_rol.py --listas-dir DIR` a partir
+        de la nómina oficial y el reparto por rol; N = posición del rol (rojo=1,
+        azul=2, purpura=3, legal=4). **Sin nómina no se inventan faltantes**: el
+        documento sale con «Cobertura no verificable» en vez de decir que todos
+        entregaron.
     - name: --salida-dir DIR
       description: "Destino explícito; por defecto `<resultados>/SEMANA_<NN>`."
     - name: --calificaciones YAML
@@ -278,12 +289,15 @@ consolidar_semana:
         inasistencias (cédula ya entregada, foránea, grupo distinto, nota fuera
         de rango, total distinto al de las actas).
     - paso: 2
-      script: python3 flujo_acta_cuestionario.py --consolidar --semana 1 --listas-dir .tmp --calificaciones <yaml>
+      script: python3 flujo_acta_cuestionario.py --consolidar --semana 3 --actas-dir <SEMANA_03/actas_grupo> --listas-dir <SEMANA_03/listas> [--calificaciones <yaml>]
       description: |
         Genera el `.tex`, compila el `.pdf`, y verifica que ambos existen, que el
         `.tex` cierra con `\end{document}`, que el PDF no está vacío y que
-        `notas_finales == entregas + sin_entrega_calificados`. Sin
-        `--calificaciones` el acta queda como registro de entregas, sin ceros.
+        `notas_finales == entregas + sin_entrega_calificados`. `--actas-dir`
+        apunta a la carpeta de la semana (no a la raíz de `resultados/`, que
+        mezclaría todas las semanas); `--listas-dir` a los `grupo_N.csv` de esa
+        semana. Sin `--calificaciones` el acta queda como registro de entregas,
+        sin ceros.
     - paso: 3
       script: python3 execution/verificar_pdf.py --pdf <pdf> --log .tmp/latex_build/<job>/<job>.log
       description: |
@@ -317,15 +331,25 @@ consolidar_semana:
     - caso: "El PDF sale con Overfull \\hbox"
       respuesta: |
         Se informa y no falla (cosmético). Si el texto se sale del margen, mirar
-        el nombre más largo de la columna `p{5.0cm}` antes de tocar la tabla.
+        el nombre más largo de la columna `p{5.0cm}` antes de tocar el ancho de
+        la tabla.
+    - caso: "Se consolida antes del examen (0 entregas)"
+      respuesta: |
+        Código 3 con mensaje claro («no hay entregas que consolidar en <carpeta>»),
+        no el `max() arg is an empty sequence` críptico que salía antes de S03.
+        No es un fallo del sistema: es que todavía nadie envió. El consolidado se
+        corre DESPUÉS del examen; antes, lo que existe son las actas por rol con
+        `entregas: 0` (que sí salen en código 0, ver el edge case «Todavía no hay
+        entregas» de la sección principal).
     - caso: "Se consolidan actas de otra carpeta (flag `--actas-dir`)"
       respuesta: |
-        `execution/acta_semana.py --help` sí ofrece `--actas-dir` (por defecto
-        `cursos/CYBERSEGURIDAD/evaluaciones/resultados`), pero el orquestador
-        `flujo_acta_cuestionario.py --consolidar` no lo reenvía: no es un flag del
-        flujo y por eso ya no figura en `required_inputs`. Si se necesita otra
-        carpeta de actas, se amplía primero la capa 2 para pasarlo a la capa 3;
-        documentarlo aquí no lo hace existir.
+        `flujo_acta_cuestionario.py --consolidar --actas-dir DIR` reenvía la
+        carpeta a `execution/acta_semana.py` (desde S03; antes la capa 2 no la
+        pasaba y solo se podía consolidar la raíz de `resultados/`). Es la forma
+        de consolidar una semana concreta cuando cada semana archiva sus actas
+        por grupo en su propia carpeta `SEMANA_NN/actas_grupo/`, sin que el glob
+        `acta_*.csv` mezcle semanas ni dispare el código 3 por cédula repetida.
+        Sin `--actas-dir` se usa la carpeta por defecto de la capa 3.
     - caso: "El descriptor califica a alguien que sí entregó"
       respuesta: |
         Código 3 y no se escribe nada. Un mismo alumno no puede tener dos notas:

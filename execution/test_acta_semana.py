@@ -406,6 +406,30 @@ def main() -> int:
         comprobar("el acta tiene 11 filas", len(filas_tabla_final) == 11,
                   str(len(filas_tabla_final)))
 
+        print("main sin entregas (guardia amistosa)")
+        vacias = tmp / "vacias"
+        vacias.mkdir()
+        _escribir(vacias / "acta_vacia.csv", [])  # cabecera sola, 0 filas
+        argv = ["acta_semana.py", "--semana", "8", "--actas-dir", str(vacias),
+                "--salida", str(tmp / "vacias_salida"), "--sin-pdf", "--json"]
+        viejo = sys.argv
+        buf = io.StringIO()
+        sys.argv = argv
+        try:
+            with contextlib.redirect_stdout(buf):
+                code_vacio = mod.main()
+        finally:
+            sys.argv = viejo
+        comprobar("0 entregas sale 3", code_vacio == 3, str(code_vacio))
+        mensaje_vacio = buf.getvalue()
+        comprobar(
+            "mensaje claro, no `max() arg is an empty sequence`",
+            "no hay entregas que consolidar" in mensaje_vacio
+            and "empty sequence" not in mensaje_vacio,
+            mensaje_vacio[:200],
+        )
+        comprobar("no escribe el .tex", not (tmp / "vacias_salida").exists())
+
     print()
     if FALLOS:
         print(f"{len(FALLOS)} FALLOS de {PRUEBAS} aserciones")

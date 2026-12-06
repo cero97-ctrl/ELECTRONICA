@@ -37,6 +37,8 @@ Códigos de salida: 0 ok · 1 error de E/S · 3 entrada incoherente.
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import re
 import sys
@@ -50,6 +52,13 @@ from execution.notas_definitivas import normalizar_cedula  # noqa: E402
 
 ROLES_POR_DEFECTO = ("rojo", "azul", "purpura", "legal")
 PLANTILLA = "alumnos_{rol}.csv"
+# El acta (`leer_lista` de descargar_resultados.py) exige cabecera y columnas
+# `cedula,nombre,grupo`; los `alumnos_<rol>.csv` del Worker son TSV sin cabecera
+# y NO sirven como `--lista`. `--listas-dir` emite además `grupo_<N>.csv` con ese
+# formato, donde N es la posición del rol en `--roles` (rojo=1, azul=2, …): el
+# mismo mapa que usa el desplegar del Worker para el selector de grupo.
+PLANTILLA_GRUPO = "grupo_{n}.csv"
+CAMPOS_GRUPO = ("cedula", "nombre", "grupo")
 
 
 def _campos(linea: str) -> list[str]:
@@ -200,6 +209,56 @@ def escribir(
     return escritos
 
 
+def nombre_de_linea(linea: str) -> str:
+    """`cedula\\tapellidos\\tnombres` → «nombres apellidos», para el acta.
+
+    La nómina oficial trae primero los apellidos; el acta y el Worker muestran
+    el nombre de pila primero. Si la línea no tiene tres campos (nómina con otro
+    formato), se usa lo que haya tras la cédula sin inventar nada.
+    """
+    campos = [c.strip() for c in re.split(r"[\t,;]", linea.strip())]
+    partes = [c for c in campos[1:] if c]
+    if len(partes) >= 2:
+        return f"{partes[1]} {partes[0]}"
+    return " ".join(partes)
+
+
+def texto_grupo(filas: list[tuple[str, str]], grupo: int) -> str:
+    """`cedula,nombre,grupo` con cabecera: el formato que `leer_lista` acepta.
+
+    La cédula va normalizada (`V-…`) y el nombre de pila primero, para que el
+    acta muestre lo mismo que el Worker. Determinista: mismo input → mismos
+    bytes, en el orden de la nómina.
+    """
+    salida = io.StringIO()
+    escritor = csv.DictWriter(salida, fieldnames=list(CAMPOS_GRUPO), lineterminator="\n")
+    escritor.writeheader()
+    for cedula, linea in filas:
+        escritor.writerow(
+            {"cedula": cedula, "nombre": nombre_de_linea(linea), "grupo": grupo}
+        )
+    return salida.getvalue()
+
+
+def escribir_listas_grupo(
+    por_rol: dict[str, list[tuple[str, str]]],
+    roles: tuple[str, ...],
+    listas_dir: Path,
+    dry_run: bool = False,
+) -> dict[str, dict]:
+    """Escribe `grupo_<N>.csv` (N = posición del rol en `roles`); devuelve el mapa."""
+    escritos: dict[str, dict] = {}
+    if not dry_run:
+        listas_dir.mkdir(parents=True, exist_ok=True)
+    for indice, rol in enumerate(roles, start=1):
+        filas = por_rol.get(rol, [])
+        ruta = listas_dir / PLANTILLA_GRUPO.format(n=indice)
+        if not dry_run:
+            ruta.write_text(texto_grupo(filas, indice), encoding="utf-8")
+        escritos[rol] = {"grupo": indice, "archivo": str(ruta), "n": len(filas)}
+    return escritos
+
+
 def ejecutar(args: argparse.Namespace) -> tuple[int, dict]:
     """Corre el flujo y devuelve `(código, salida)`; no imprime."""
     roles = tuple(rol.strip().lower() for rol in args.roles.split(",") if rol.strip())
@@ -224,6 +283,13 @@ def ejecutar(args: argparse.Namespace) -> tuple[int, dict]:
     salida_dir = Path(args.salida_dir) if args.salida_dir else Path(args.nomina).parent
     escritos = escribir(resultado["por_rol"], salida_dir, dry_run=args.dry_run)
     salida["roles"] = escritos
+    if args.listas_dir:
+        salida["listas_grupo"] = escribir_listas_grupo(
+            resultado["por_rol"],
+            roles,
+            Path(args.listas_dir),
+            dry_run=args.dry_run,
+        )
     return 0, salida
 
 
@@ -237,6 +303,15 @@ def main(argv: list[str] | None = None) -> int:
         "--salida-dir",
         default=None,
         help="Directorio de salida (por defecto, el de la nómina).",
+    )
+    parser.add_argument(
+        "--listas-dir",
+        default=None,
+        help=(
+            "Además de `alumnos_<rol>.csv`, escribe `grupo_<N>.csv` con cabecera "
+            "`cedula,nombre,grupo` en este directorio: es el formato que el acta "
+            "(`--lista` / `--listas-dir`) acepta. N = posición del rol en --roles."
+        ),
     )
     parser.add_argument(
         "--roles",
@@ -263,6 +338,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Nómina dividida: {salida['total']} alumnos")
         for rol, datos in salida["roles"].items():
             print(f"  {rol:<8} {datos['n']:>2}  {datos['archivo']}")
+        for rol, datos in (salida.get("listas_grupo") or {}).items():
+            print(f"  grupo {datos['grupo']}  {datos['n']:>2}  {datos['archivo']}")
         for aviso in salida["avisos"]:
             print(f"  aviso: {aviso}")
     else:

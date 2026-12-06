@@ -128,6 +128,69 @@ automáticas antes y después del examen.
   los locales; el repo sigue `private`, `has_pages:false` y las 4 URLs en 404.
   Así mañana el único paso es encender Pages, sin `--push`.
 
+### Preparación de la calificación preliminar → definitiva (decisión del usuario, mismo día)
+- **Modelo confirmado por el usuario:** la nota **preliminar** sale de los
+  aciertos/desaciertos de la selección múltiple (la calcula el Worker y la ve el
+  alumno al entregar); la **definitiva** la decide el docente tras leer la
+  justificación de cada pregunta. Esto ya está cableado de punta a punta y se
+  verificó con datos reales, no de memoria:
+  - El acta CSV separa `nota`/`nota_recalculada` (preliminar) de
+    `nota_definitiva`/`observaciones` (vacías hasta que el docente decide).
+  - `justificaciones_<cid>.pdf` es el documento de decisión: dice literalmente
+    «La definitiva la decides tú tras leer estas justificaciones; se registra con
+    `flujo_registrar_nota_definitiva.py`» y muestra por alumno
+    `Preliminar: X/10 … Definitiva: –`. Prueba medida con S01-rojo (2 entregas
+    reales): PDF de 2 páginas, 0 errores `!`, y el acta con las dos columnas.
+  - `flujo_registrar_nota_definitiva.py` guarda la decisión en el libro
+    `notas_definitivas_<cid>.csv`, que el acta fusiona al regenerarse: re-descargar
+    resultados no borra la nota del docente.
+- **Huecos cerrados para que el consolidado semanal no falle (S03 y futuros):**
+  - **`flujo_acta_cuestionario.py --consolidar` no reenviaba `--actas-dir`.** La
+    capa 3 (`acta_semana.py`) lo acepta desde siempre, pero la capa 2 no lo
+    pasaba, así que solo se podía consolidar la raíz de `resultados/`, donde el
+    glob `acta_*.csv` mezcla TODAS las semanas. Como los mismos 11 alumnos rinden
+    cada semana y el consolidado rechaza cédula repetida (código 3), consolidar
+    S03 con las actas de S01 aún en la raíz habría fallado aunque todos
+    entregaran bien. Ahora la capa 2 lo reenvía (+ `--salida-dir`/`--curso`/
+    `--calificaciones`/cada `grupo_*.csv` de `--listas-dir` como `--lista`).
+  - **`dividir_nomina_por_rol.py --listas-dir DIR`** emite además `grupo_<N>.csv`
+    con cabecera `cedula,nombre,grupo` (N = posición del rol: rojo=1…legal=4).
+    Hacía falta porque los `alumnos_<rol>.csv` del Worker son TSV **sin** cabecera
+    y `leer_lista` del acta los rechaza: sin este formato no hay cobertura
+    (quién faltó) ni en el acta por rol ni en el consolidado.
+  - **Guarda amistosa en `acta_semana.py`:** consolidar con 0 entregas salía con
+    el críptico `max() arg is an empty sequence`; ahora sale código 3 con
+    «no hay entregas que consolidar en <carpeta>». No es un fallo: es que aún
+    nadie envió (el consolidado se corre DESPUÉS del examen).
+- **Convención de carpetas por semana (desde S03):** las actas por rol se archivan
+  en `resultados/SEMANA_NN/actas_grupo/` y las nóminas por grupo en
+  `resultados/SEMANA_NN/listas/`; el consolidado sale en `resultados/SEMANA_NN/`.
+  Se reordenó lo existente: las 4 actas S01 (`acta_rol_*.{csv,pdf}`) se movieron
+  de la raíz a `SEMANA_01/actas_grupo/` (son gitignored: es orden de carpeta, no
+  historia). La raíz de `resultados/` queda limpia para no mezclar semanas.
+- **Listas S03 generadas** en `resultados/SEMANA_03/listas/grupo_{1,2,3,4}.csv`
+  (2/3/3/3 = 11, cédula normalizada `V-`, nombre de pila primero). Verificado que
+  `leer_lista` las acepta sin problemas.
+- **Corridas de comprobación (medidas, no supuestas):**
+  - Acta S03-rojo en seco (aún 0 entregas): código 0, cobertura 0/2, lista los 2
+    faltantes. Confirma que el formato de lista y el caso 0-entregas funcionan.
+  - Consolidado S01 desde la carpeta nueva (`--actas-dir SEMANA_01/actas_grupo
+    --listas-dir SEMANA_03/listas`): código 0, **9 entregas**, 2 faltantes
+    (Alfonzo, Caña), PDF de 1 página, 0 errores, sin problemas de verificación.
+    Ejercita `--actas-dir` de punta a punta (consolidador real + pdflatex).
+- **Tests (capa 3 y 2, sin red ni pdflatex salvo el consolidado real):**
+  `test_dividir_nomina_por_rol.py` **42 → 61** aserciones (listas `grupo_N.csv`:
+  cabecera, `V-`, nombre de pila primero, grupo posicional, determinismo,
+  dry-run, todo-o-nada); `test_acta_semana.py` **76 → 79** (guarda de 0
+  entregas); **nuevo** `test_flujo_acta_cuestionario.py` **17** (reenvío de
+  `--actas-dir` y cía., uso incorrecto sale 3 sin ejecutar, verificación que caza
+  a una capa 3 que miente sobre el `.tex`).
+- **Capa 1 actualizada:** `directives/acta_cuestionario.yaml` — `--actas-dir` y
+  `--listas-dir` entran en `required_inputs` del consolidado con la convención
+  semanal de carpetas; se corrigió el edge case que decía (falso desde hoy) que la
+  capa 2 no reenviaba `--actas-dir`; nuevo edge case «se consolida antes del
+  examen (0 entregas)». `AGENTS.md` refleja los contadores y las firmas nuevas.
+
 ## Pendientes
 - **Crítico para mañana (manual, por diseño):** `cero97-ctrl/cuestionarios-ciberseguridad-s03`
   está `private` con `has_pages:false`; las 4 URLs dan **404**. Devolverlo a
@@ -136,8 +199,17 @@ automáticas antes y después del examen.
   **Sin `--push`**: el contenido barajado ya se subió hoy y está verificado
   byte a byte contra el remoto. Verificar 200 en los 4 HTML.
 - 10:41 y 11:45: vigilancias automáticas (ya creadas).
-- Después del examen: `flujo_acta_cuestionario.py --consolidar --semana 3` y
-  `flujo_registrar_nota_definitiva.py`.
+- **Después del examen (secuencia medida, preliminar → definitiva):**
+  1. Acta por rol (nota preliminar recalculada + PDF de justificaciones), una por
+     cada Worker, archivando en la carpeta de la semana:
+     `python3 flujo_acta_cuestionario.py --fuente cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_03/fuentes/ROL_<ROL>_CUESTIONARIO_S3.md --lista cursos/CYBERSEGURIDAD/evaluaciones/resultados/SEMANA_03/listas/grupo_<N>.csv --salida cursos/CYBERSEGURIDAD/evaluaciones/resultados/SEMANA_03/actas_grupo/acta_rol_<rol>_cuestionario_s3.csv --json`
+     (ROJO/grupo_1, AZUL/grupo_2, PURPURA/grupo_3, LEGAL/grupo_4).
+  2. El docente lee cada `justificaciones_<cid>.pdf` y registra la **definitiva**:
+     `python3 flujo_registrar_nota_definitiva.py --acta <acta_csv> --cedula V-... --nota N --observaciones "..." --regenerar --fuente <fuente_md>`
+     (o `--notas lote.csv` para un lote; `--regenerar` rearma el acta y comprueba
+     que la nota registrada aparece en la columna `nota_definitiva`).
+  3. Consolidado de la semana (une las 4 actas, propaga la columna `Final`):
+     `python3 flujo_acta_cuestionario.py --consolidar --semana 3 --actas-dir cursos/CYBERSEGURIDAD/evaluaciones/resultados/SEMANA_03/actas_grupo --listas-dir cursos/CYBERSEGURIDAD/evaluaciones/resultados/SEMANA_03/listas --curso CYBERSEGURIDAD --json`
 - S04: generar **ya barajado** reutilizando `execution/barajar_cuestionario.py
   --fuente <fuente> --canonico <respuestas> --max-repeticiones 3` sobre cada
   pareja (mismo barajado de la fuente y de la clave) y

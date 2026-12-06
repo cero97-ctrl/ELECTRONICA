@@ -309,6 +309,82 @@ def test_determinismo_bytes() -> None:
         comprobar("dos corridas dejan los mismos bytes", iguales)
 
 
+def test_listas_grupo() -> None:
+    print("\n-- Listas grupo_<N>.csv para el acta")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        n, r = _escribir(tmp_path)
+        listas = tmp_path / "listas"
+        proc = _correr(
+            ["--nomina", str(n), "--reparto", str(r), "--listas-dir", str(listas), "--json"]
+        )
+        comprobar("sale 0", proc.returncode == 0, proc.stdout + proc.stderr)
+        datos = json.loads(proc.stdout)
+        comprobar(
+            "informa listas_grupo",
+            set(datos.get("listas_grupo") or {}) == {"rojo", "azul", "purpura", "legal"},
+        )
+        comprobar(
+            "rol→grupo posicional (rojo=1 … legal=4)",
+            [datos["listas_grupo"][rol]["grupo"] for rol in ("rojo", "azul", "purpura", "legal")]
+            == [1, 2, 3, 4],
+        )
+        for i in (1, 2, 3, 4):
+            comprobar(f"escribió grupo_{i}.csv", (listas / f"grupo_{i}.csv").exists())
+
+        texto = (listas / "grupo_1.csv").read_text(encoding="utf-8")
+        lineas = texto.splitlines()
+        comprobar("cabecera cedula,nombre,grupo", lineas[0] == "cedula,nombre,grupo", lineas[0])
+        comprobar("grupo 1 tiene 2 filas", len(lineas) == 3, texto)
+        # leer_lista (descargar_resultados.py) debe aceptarla sin problemas
+        sys.path.insert(0, str(RAIZ / "execution"))
+        import descargar_resultados as DR
+
+        filas, problemas = DR.leer_lista(listas / "grupo_1.csv")
+        comprobar("leer_lista la acepta", problemas == [], str(problemas))
+        comprobar("leer_lista ve 2 alumnos", len(filas) == 2, str(filas))
+        comprobar(
+            "cédula normalizada con V-",
+            {f["cedula"] for f in filas} == {"V-31764504", "V-32640887"},
+            str(filas),
+        )
+        comprobar(
+            "nombre de pila primero",
+            all(f["nombre"].startswith(("JESUS", "LUIS")) for f in filas),
+            str(filas),
+        )
+        comprobar("grupo entero = 1", all(f["grupo"] == 1 for f in filas), str(filas))
+
+        # determinismo byte a byte
+        otras = tmp_path / "listas2"
+        _correr(["--nomina", str(n), "--reparto", str(r), "--listas-dir", str(otras)])
+        iguales = all(
+            (listas / f"grupo_{i}.csv").read_bytes() == (otras / f"grupo_{i}.csv").read_bytes()
+            for i in (1, 2, 3, 4)
+        )
+        comprobar("dos corridas dejan los mismos bytes", iguales)
+
+        # dry-run no escribe
+        secas = tmp_path / "listas3"
+        proc = _correr(
+            ["--nomina", str(n), "--reparto", str(r), "--listas-dir", str(secas), "--dry-run"]
+        )
+        comprobar("dry-run sale 0", proc.returncode == 0, proc.stdout + proc.stderr)
+        comprobar("dry-run no escribe", not secas.exists())
+
+        # todo-o-nada: con problemas no se escriben listas tampoco
+        malas = tmp_path / "listas4"
+        proc = _correr(
+            [
+                "--nomina", str(n),
+                "--reparto", str(tmp_path / "no-existe.csv"),
+                "--listas-dir", str(malas),
+            ]
+        )
+        comprobar("entrada rota sale != 0", proc.returncode != 0)
+        comprobar("entrada rota no escribe listas", not malas.exists())
+
+
 def main() -> int:
     print("test_dividir_nomina_por_rol")
     test_lectura_nomina()
@@ -319,6 +395,7 @@ def main() -> int:
     test_todo_o_nada()
     test_cli()
     test_determinismo_bytes()
+    test_listas_grupo()
     print(f"\n{PRUEBAS - len(FALLOS)}/{PRUEBAS} aserciones OK")
     if FALLOS:
         print("FALLOS: " + ", ".join(FALLOS))
