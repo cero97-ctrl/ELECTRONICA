@@ -214,12 +214,175 @@ def test_errores() -> None:
         comprobar("respuesta con texto incoherente no revienta el parser", True)
 
 
+def _fuente_de(canonico: str) -> str:
+    """Deriva la fuente (alumno) del canónico: sin `**Answer:**` ni explicación."""
+    fuera: list[str] = []
+    en_explicacion = False
+    for linea in canonico.splitlines():
+        if MD.PREGUNTA.match(linea):
+            en_explicacion = False
+        if linea.startswith("**Answer:**"):
+            continue
+        if linea.strip() == "**Explanation:**":
+            en_explicacion = True
+            continue
+        if en_explicacion:
+            continue
+        fuera.append(linea)
+    return "\n".join(fuera) + "\n"
+
+
+# El front matter lleva claves que `dividir_cuestionario.py` no repone
+# (`presentacion`, `entrega_url`): se baraja la pareja sin tocarlas.
+FUENTE = _fuente_de(CANONICO).replace(
+    "grupos: 4\n",
+    "grupos: 4\npresentacion: secuencial\nentrega_url: https://worker.example\n",
+)
+
+
+def test_barajar_fuente() -> None:
+    print("\n-- Pareja fuente + respuestas (misma permutación)")
+    plan = B._planificar(CANONICO, "semilla")
+    canonico_barajado, informe = B.barajar(CANONICO, "semilla")
+    fuente_barajada, _ = B.barajar_fuente(FUENTE, plan)
+
+    comprobar(
+        "la pareja se puede cargar (misma barrera que el Worker)",
+        B._verificar_par(fuente_barajada, canonico_barajado) == informe["clave_despues"],
+    )
+    cargada = B._cargar_en_temporal(fuente_barajada, canonico_barajado)
+    comprobar("cargar_clave acepta la pareja", cargada["n_preguntas"] == 3)
+    comprobar("la clave cargada es la barajada", cargada["clave"] == informe["clave_despues"])
+    comprobar("la fuente no filtra la clave", "**Answer:**" not in fuente_barajada)
+    comprobar(
+        "el front matter sobrevive byte a byte",
+        fuente_barajada.split("\n---", 1)[0] == FUENTE.split("\n---", 1)[0],
+    )
+    comprobar("`entrega_url` sigue en la fuente", "entrega_url: https://worker.example" in fuente_barajada)
+    comprobar("la justificación sigue en la fuente", "**Justificación:**" in fuente_barajada)
+    comprobar(
+        "la fuente también se baraja",
+        fuente_barajada != FUENTE,
+    )
+    otra, _ = B.barajar_fuente(FUENTE, plan)
+    comprobar("determinista", otra == fuente_barajada)
+
+    for antes, despues in zip(
+        MD._parsear_cuestionario(FUENTE), MD._parsear_cuestionario(fuente_barajada)
+    ):
+        comprobar(
+            f"pregunta {antes['numero']}: mismo enunciado",
+            antes["enunciado"] == despues["enunciado"],
+        )
+        comprobar(
+            f"pregunta {antes['numero']}: mismas opciones (multiconjunto)",
+            sorted(o["texto"] for o in antes["opciones"])
+            == sorted(o["texto"] for o in despues["opciones"]),
+        )
+
+
+def test_barajar_fuente_errores() -> None:
+    print("\n-- Pareja desalineada (debe fallar antes de escribir)")
+    plan = B._planificar(CANONICO, "semilla")
+
+    rota = FUENTE.replace("- A. 3\n- B. 4", "- A. 4\n- B. 3")
+    try:
+        B.barajar_fuente(rota, plan)
+    except ValueError as exc:
+        comprobar("opciones en otro orden -> ValueError", True, str(exc))
+    else:
+        comprobar("opciones en otro orden -> ValueError", False, "no lanzó")
+
+    try:
+        B.barajar_fuente(FUENTE, plan[:2])
+    except ValueError as exc:
+        comprobar("otra numeración -> ValueError", True, str(exc))
+    else:
+        comprobar("otra numeración -> ValueError", False, "no lanzó")
+
+    try:
+        B.barajar_fuente(FUENTE + "\n**Answer:** A. 3\n", plan)
+    except ValueError as exc:
+        comprobar("fuente con `**Answer:**` -> ValueError", True, str(exc))
+    else:
+        comprobar("fuente con `**Answer:**` -> ValueError", False, "no lanzó")
+
+
+def test_repeticiones() -> None:
+    print("\n-- Reparto determinista de la clave")
+    uno, _, semilla1, intentos1 = B._con_repeticiones(CANONICO, "base", 2)
+    dos, _, semilla2, intentos2 = B._con_repeticiones(CANONICO, "base", 2)
+    comprobar("determinista", uno == dos and semilla1 == semilla2 and intentos1 == intentos2)
+    clave = B.md_a_html._parsear_respuestas(uno)
+    cuenta: dict[str, int] = {}
+    for p in clave:
+        cuenta[p["respuesta"]] = cuenta.get(p["respuesta"], 0) + 1
+    comprobar("respeta el máximo pedido", max(cuenta.values()) <= 2, str(cuenta))
+    comprobar("la semilla elegida se informa", bool(semilla1))
+    try:
+        B._con_repeticiones(CANONICO, "base", 0)
+    except ValueError:
+        comprobar("máximo inválido -> ValueError", True)
+    else:
+        comprobar("máximo inválido -> ValueError", False, "no lanzó")
+
+
+def test_cli_pareja() -> None:
+    print("\n-- CLI --fuente --dry-run")
+    import contextlib
+    import io
+    import json as _json
+
+    tmp = RAIZ / ".tmp" / "barajar_test"
+    tmp.mkdir(parents=True, exist_ok=True)
+    canonico = tmp / "canonico.md"
+    fuente = tmp / "fuente.md"
+    canonico.write_text(CANONICO, encoding="utf-8")
+    fuente.write_text(FUENTE, encoding="utf-8")
+    antes = (canonico.read_text(encoding="utf-8"), fuente.read_text(encoding="utf-8"))
+
+    argv = sys.argv
+    sys.argv = [
+        "barajar_cuestionario.py",
+        "--canonico",
+        str(canonico),
+        "--fuente",
+        str(fuente),
+        "--dry-run",
+        "--json",
+        "--max-repeticiones",
+        "2",
+    ]
+    salida = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(salida):
+            codigo = B.main()
+    finally:
+        sys.argv = argv
+
+    comprobar("dry-run devuelve 0", codigo == 0, str(codigo))
+    try:
+        datos = _json.loads(salida.getvalue())
+    except ValueError:
+        datos = {}
+    comprobar("informa la semilla usada", bool(datos.get("semilla_usada")))
+    comprobar("informa la clave cargada", datos.get("clave_cargada") is not None)
+    comprobar(
+        "no escribe con --dry-run",
+        (canonico.read_text(encoding="utf-8"), fuente.read_text(encoding="utf-8")) == antes,
+    )
+
+
 def main() -> int:
     print("Pruebas de execution/barajar_cuestionario.py")
     test_permutacion()
     test_degenerada()
     test_barajar()
     test_errores()
+    test_barajar_fuente()
+    test_barajar_fuente_errores()
+    test_repeticiones()
+    test_cli_pareja()
     print(f"\n{PRUEBAS - len(FALLOS)}/{PRUEBAS} aserciones OK")
     if FALLOS:
         print("FALLOS:")

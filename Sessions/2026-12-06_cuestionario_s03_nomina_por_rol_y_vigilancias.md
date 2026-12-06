@@ -28,6 +28,13 @@ automáticas antes y después del examen.
    S04) en lugar de escribir las listas a mano, y dar el reparto: grupo 1 rojo
    (Parejo, Díaz), grupo 2 azul (Zapata, López, Delgado), grupo 3 púrpura
    (Caballero, Velásquez, Márquez), grupo 4 legal (Caña, Rodríguez, Alfonzo).
+4. **Cambio de decisión (mismo día, horas después): barajar HOY.** La decisión 1
+   se revisó al confirmar que **S02 también salió todo-A en las cuatro
+   variantes**: no era un riesgo teórico de S03 sino un patrón ya presentado la
+   semana anterior, y los alumnos lo habían notado. El usuario pidió barajar hoy
+   y en los próximos cuestionarios. Se ejecutó con la regla de que la clave no
+   concentre más de 3 respuestas en una letra (con 10 preguntas y 4 opciones,
+   3-3-2-2 es el reparto más plano posible).
 
 ## Actividades
 - **Capa 3 — `execution/dividir_nomina_por_rol.py`** (+
@@ -73,17 +80,67 @@ automáticas antes y después del examen.
     (`inscritas=11`) y para apuntar a la sesión actual.
   - El canal de Telegram se probó con un envío real: **OK**.
 
+### Barajado de la clave (decisión 4, ejecutada el mismo día)
+- **Capa 3 — `execution/barajar_cuestionario.py` ampliado.** Dos cambios, ambos
+  deterministas y probados (el test pasó de **38 a 64 aserciones**):
+  - `--fuente`: baraja la fuente del alumno con **la misma permutación** que el
+    canónico. Era imprescindible: `md_a_html._cruzar()` compara las opciones
+    como pares `(letra, texto)` **en orden**, así que mover solo el archivo de
+    respuestas habría dejado la clave apuntando a otra opción y el Worker
+    calificando al revés. La fuente conserva su front matter byte a byte
+    (`aviso`, `grupo`, `semana`, `presentacion` y `entrega_url`, que `dividir`
+    no repone).
+  - `--max-repeticiones N`: busca de forma determinista (`semilla`, `semilla#2`,
+    `semilla#3`…) la primera que deja la letra más repetida en ≤ N preguntas.
+    Con 10 preguntas y 4 opciones se pidió **N=3**; la semilla elegida se
+    informa y se guarda en el informe, así que el resultado es reproducible.
+- **Antes de escribir** se valida la pareja con `_cruzar` (la misma barrera del
+  despliegue) y con `md_a_html.cargar_clave` sobre copias temporales. Si algo no
+  cuadra, no se escribe nada.
+- **Respaldo previo** de las 8 fuentes y los 8 HTML en
+  `.tmp/barajar_s03_antes_20261206_110550/` (los `cursos/*/evaluaciones/` están
+  gitignored: git no es red de seguridad aquí).
+- **Claves medidas después del barajado:**
+  | Rol | Antes | Después | Semilla |
+  |---|---|---|---|
+  | Rojo | `A A A A A A A A A A` | `A B A D B C C C D D` | base (1.º intento) |
+  | Azul | `A A A A A A A A A A` | `A C B C D B D A A D` | `#7` |
+  | Púrpura | `B B B C A B B A A B` | `A B D C A A C D D B` | `#2` |
+  | Legal | `A A A A A A A A A A` | `C A D A B C A D C D` | `#7` |
+  Ninguna letra concentra más de 3/10: marcar todo «A» da 3/10 como máximo.
+- **Contenido intacto:** 10 enunciados iguales en los 4 roles, multiconjunto de
+  opciones idéntico (comparado contra el respaldo, incluido el HTML), sin
+  `**Answer:**` en ninguna fuente y `justificacion_items` 1..10 conservado.
+- **HTML regenerado** (8 archivos + índice) con `flujo_evaluacion_web.py`; la
+  clave del `docente` coincide con la nueva y el `alumno` no la lleva.
+- **4 Workers redesplegados** con `--env s3|s3_azul|s3_purpura|s3_legal` y
+  **sin** `--nomina`/`--inicio`/`--fin` (esos secretos no se tocan: el flujo solo
+  escribe los que recibe). `clave_sha256` reportado por el despliegue =
+  recalculado localmente, los cuatro: `a6ec6fc9`, `4b75253e`, `37763fad`,
+  `d16849d8`. `/salud` sigue midiendo **2 / 3 / 3 / 3** y la ventana cerrada.
+- **Política dejada en la capa 1**: `directives/evaluacion_web.yaml` v1.1 gana el
+  paso 1 (barajar la pareja, obligatorio antes de generar el HTML) y un edge case
+  para «clave concentrada en una letra», para que la próxima semana no dependa de
+  recordar esta sesión.
+- **Contenido nuevo subido YA al repo privado** (`--push --visibilidad private`),
+  porque el remoto dejó de ser idéntico al cambiar el orden de las opciones.
+  Verificado con la API: los 4 HTML remotos coinciden byte a byte (sha256) con
+  los locales; el repo sigue `private`, `has_pages:false` y las 4 URLs en 404.
+  Así mañana el único paso es encender Pages, sin `--push`.
+
 ## Pendientes
 - **Crítico para mañana (manual, por diseño):** `cero97-ctrl/cuestionarios-ciberseguridad-s03`
   está `private` con `has_pages:false`; las 4 URLs dan **404**. Devolverlo a
   público entre **09:50 y 10:00** (Pages necesita tiempo de build):
   `python3 flujo_publicar_cuestionario.py --web-dir cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_03 --repo cero97-ctrl/cuestionarios-ciberseguridad-s03 --visibilidad public --json`
-  Sin `--push`: el contenido remoto ya es idéntico byte a byte. Verificar 200 en
-  los 4 HTML.
+  **Sin `--push`**: el contenido barajado ya se subió hoy y está verificado
+  byte a byte contra el remoto. Verificar 200 en los 4 HTML.
 - 10:41 y 11:45: vigilancias automáticas (ya creadas).
 - Después del examen: `flujo_acta_cuestionario.py --consolidar --semana 3` y
   `flujo_registrar_nota_definitiva.py`.
-- S04: generar **ya barajado** (`execution/barajar_cuestionario.py`) y reutilizar
+- S04: generar **ya barajado** reutilizando `execution/barajar_cuestionario.py
+  --fuente <fuente> --canonico <respuestas> --max-repeticiones 3` sobre cada
+  pareja (mismo barajado de la fuente y de la clave) y
   `dividir_nomina_por_rol.py` con el reparto de esa semana.
 - Si un alumno cambia de grupo el día del examen, su Worker lo rechaza (403)
   hasta redesplegar la nómina (un minuto).

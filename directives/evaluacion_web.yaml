@@ -210,22 +210,42 @@ steps:
       Es idempotente en el sentido seguro: si el archivo ya no tiene
       `**Answer:**`, falla en vez de sobrescribirlo a ciegas.
   - paso: 1
+    script: execution/barajar_cuestionario.py --canonico <md_respuestas> --fuente <md> --max-repeticiones 3
+    description: |
+      **Paso obligatorio antes de generar el HTML.** Reparte la respuesta
+      correcta entre A/B/C/D con una permutación determinista (semilla = nombre
+      del archivo) y baraja la fuente con **la misma** permutación: si se moviera
+      solo el archivo de respuestas, `_cruzar()` —que compara las opciones como
+      pares `(letra, texto)` en orden— dejaría la clave apuntando a otra opción
+      y el Worker calificaría al revés. Conserva el front matter de la fuente byte
+      a byte (`entrega_url`, `presentacion`, `aviso`…), no toca enunciados ni el
+      texto de ninguna opción, y remapea las viñetas `- A ✓` de la explicación.
+
+      Motivo: un cuestionario cuya clave es `A A A A A A A A A A` se aprueba
+      marcando siempre «A», y ninguna validación lo detecta porque la clave es
+      formalmente válida. Ocurrió en S02 y en S03 (Rojo, Azul y Legal). Con 10
+      preguntas y 4 opciones el reparto más plano es 3-3-2-2, de ahí
+      `--max-repeticiones 3`: si la semilla base concentra más de 3, prueba
+      `semilla#2`, `#3`… y **informa** cuál usó, así que el resultado sigue
+      siendo reproducible.
+  - paso: 2
     script: execution/md_a_html.py --fuente <md> [--respuestas <md_respuestas>] --check
     description: |
       Validar el contrato antes de generar: numeración, opciones y, si hay
-      archivo de respuestas, que describa exactamente el mismo examen.
-  - paso: 2
+      archivo de respuestas, que describa exactamente el mismo examen (ya
+      barajado).
+  - paso: 3
     script: execution/md_a_html.py --fuente <md> --variantes alumno
     description: Generar la versión para estudiantes, sin clave.
-  - paso: 3
+  - paso: 4
     script: execution/md_a_html.py --fuente <md> [--respuestas <md_respuestas>] --variantes alumno,docente
     description: |
       Generar ambas variantes. La clave sale de `clave:` en el front matter o
       del archivo de respuestas; sin ninguna de las dos, código 4.
-  - paso: 4
+  - paso: 5
     script: execution/md_a_html.py (índice)
     description: Regenerar `index.html` con los cuestionarios disponibles.
-  - paso: 5
+  - paso: 6
     script: flujo_evaluacion_web.py [--variantes alumno,docente]
     description: |
       Camino recomendado: resuelve todas las fuentes, ignora los
@@ -254,6 +274,14 @@ expected_outputs:
   - "Código de salida 0; 3 fuente inválida; 4 falta la clave; 5 ruta rechazada."
 
 edge_cases:
+  - caso: "La clave sale concentrada en una sola letra (todo «A»)"
+    respuesta: |
+      No es un fallo del conversor —la clave es válida— sino del cuestionario:
+      marcando siempre la misma letra se aprueba. Se corrige **antes** de generar
+      el HTML con `execution/barajar_cuestionario.py --canonico <respuestas>
+      --fuente <fuente> --max-repeticiones 3`, que baraja la pareja con la misma
+      permutación y valida la alineación antes de escribir. Reordenar a mano o
+      editar solo el archivo de respuestas deja la clave apuntando a otra opción.
   - caso: "Falta la clave y se pidió docente"
     respuesta: "Código 4. No se inventan respuestas: se pide la clave al usuario o el archivo de respuestas."
   - caso: "El archivo de respuestas no coincide con el cuestionario"
