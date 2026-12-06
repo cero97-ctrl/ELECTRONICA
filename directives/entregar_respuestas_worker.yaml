@@ -142,10 +142,20 @@ contract:
     1. **Ventana**: fuera de `[VENTANA_INICIO, VENTANA_FIN]` → 403 antes de leer
        el cuerpo. Sin secretos la ventana está abierta; una fecha mal escrita la
        deja cerrada con el motivo (`/salud` lo publica).
-    2. **Nómina**: una cédula que no está en `CEDULAS` → 403 «no estás
-       inscrito». La nómina completa va en los cuatro Workers: el grupo lo
-       declara el alumno y el archivo se archiva en `grupo_<NN>`, que es donde
-       el docente detecta un grupo incoherente.
+    2. **Nómina por rol**: una cédula que no está en `CEDULAS` → 403 «no estás
+       inscrito». Cada Worker lleva **solo** la nómina de su rol:
+       `execution/dividir_nomina_por_rol.py` parte la lista oficial en
+       `alumnos_<rol>.csv` y se despliega con `--nomina`. Poner la nómina
+       completa en los cuatro es un hueco grave: el «un intento» es por cédula
+       **y por cuestionario**, así que una cédula inscrita en los cuatro podía
+       entregar cuatro veces eligiendo la variante con la clave más fácil (en
+       S03 tres de las cuatro claves eran `AAAAAAAAAA`). El `grupo` sigue
+       siendo declarativo —el alumno elige 1..`GRUPOS`— y el archivo se archiva
+       en `grupo_<NN>`; el acta contrasta la cédula con la nómina de ese grupo y
+       marca la incoherencia. Lo que la nómina por rol cierra es la **elección
+       de cuestionario**. Verificación sin esperar al examen: `/salud` publica
+       `inscritas` y la suma por rol debe dar el total de la nómina (S03:
+       2+3+3+3 = 11).
     3. **Un intento**: si esa cédula ya entregó este cuestionario en
        **cualquier** grupo → 409 «ya registraste una entrega». La ruta incluye
        el grupo que declara el alumno, así que la comprobación recorre los
@@ -293,9 +303,12 @@ edge_cases:
       corregirlo con el paso 3, que no requiere cambiar el código.
   - caso: "Un alumno entrega desde el Worker de otro grupo"
     respuesta: |
-      Se acepta: la nómina está en los cuatro Workers y el grupo lo declara el
-      alumno. La incoherencia se ve en el acta (el archivo queda en
-      `grupo_<NN>` según lo declarado) y se corrige a mano en el registro.
+      Ya no puede: cada Worker solo acepta a los inscritos de su rol. Si aparece
+      «cédula no inscrita» el día del examen, ese alumno está en otra lista (se
+      corrige redesplegando la nómina, un minuto) o declaró mal su grupo al
+      docente. Con la nómina por rol, el `grupo` sigue siendo declarativo: si un
+      alumno inscrito en un rol declara un `grupo` distinto de 1..`GRUPOS`, el
+      archivo queda en `grupo_<NN>` según lo declarado y el acta lo marca.
   - caso: "Llega spam al endpoint público"
     respuesta: |
       Validación estricta y cuerpo acotado reducen el daño, pero no hay rate

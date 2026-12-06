@@ -37,6 +37,11 @@ Caso ficticio común (08_) para la semana 03 de CYBERSEGURIDAD.
    actualizar el borrador `00_` en la misma corrida («ok, ya estas en modo
    build, procede»). Se asumió el nombre sin sufijo `_03` (el código es del
    curso entero, no de la semana 3), propuesto en el plan.
+6. Autorizado commit+push explícitos (solo las 9 rutas de la sesión, con
+   `git add` manual — nunca `update_repo.sh`): commit `96ccd96` empujado a
+   `origin/master`.
+7. Revisión visual docente de los PDF `08_` y `09_` completada: «todo está en
+   orden» (2026-12-05). Ambos documentos quedan aprobados por el docente.
 
 ## Actividades
 - Respuestas documentadas a las 3 preguntas del grupo 1 con fuentes: carta de
@@ -112,11 +117,12 @@ Caso ficticio común (08_) para la semana 03 de CYBERSEGURIDAD.
   0 errores, 0 overfull, 0 solapes); `00_` ok (1 página, 0/0/0).
 
 ## Pendientes
-- Revisión del docente al caso 08_ (contenido pedagógico y verosimilitud
-  legal) y al código de ética 09_ (texto de los cinco compromisos y bloque
-  de firma) antes de darlos por buenos; sin commit hasta su autorización.
+- CERRADO: revisión del docente al caso 08_ y al código de ética 09_ —
+  revisados visualmente y aprobados (decisión 7); commit `96ccd96` empujado.
 - El borrador `00_mensaje_whatsapp` quedó actualizado (lista los 9 PDF,
   1 página) pero SIGUE pendiente de aprobación humana antes de enviarlo.
+- La actualización final de esta bitácora (decisiones 6-7 y cierre de
+  pendientes) quedó SIN commitear: incluirla en el próximo commit autorizado.
 - Opcional: si el docente quiere que las instrucciones canónicas
   (`semana_03.tex` etc.) mencionen el caso y el código como herramientas de
   la semana, hay que editar `curso.yaml` (bloque `herramientas`) y regenerar
@@ -124,6 +130,3 @@ Caso ficticio común (08_) para la semana 03 de CYBERSEGURIDAD.
   ya verificados y byte-idénticos.
 - Heredados de 2026-11-29 (no abordados): cuestionario web S3 (el usuario
   suministrará la fuente), infografías SEM_3, evaluación de entregas S2.
-- Visual: el agente no puede ver el PDF renderizado; se recomienda un vistazo
-  humano a las 5 páginas del caso 08_ (tablas y cajas) y a las 2 del código
-  09_ (bloque de firma).
