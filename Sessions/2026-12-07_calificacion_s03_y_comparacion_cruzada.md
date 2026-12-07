@@ -210,8 +210,11 @@ resultado original—, PDF 2 páginas limpio). La carpeta `SEMANA_03` entera
 Lecciones para la próxima regeneración: el `--repo` de las entregas es
 `cuestionarios-resultados`; un 404 de la API con token fine-grained NO
 significa repo inexistente; y no sourced `.env` antes de probar `gh` (la
-variable sombra a hosts.yml). Pendiente suave: `.env` tiene modo 644 (histórico);
-`hosts.yml` sí es 0600. Endurecerlo a 600 es decisión del usuario.
+variable sombra a hosts.yml). Endurecimiento aprobado por el usuario y
+ejecutado el mismo día: `.env` pasó de 644 a **600** (igual que `hosts.yml`);
+verificado después que `_token()` y un consumidor real
+(`monitor_saldo_openrouter.py`) siguen leyendo bien como `cero`, que es el
+usuario de todos los consumidores legítimos (scripts, gateway, opencode).
 
 ## Pendientes
 - No usar `update_repo.sh` mientras existan los dos untracked intencionales de Lab I
