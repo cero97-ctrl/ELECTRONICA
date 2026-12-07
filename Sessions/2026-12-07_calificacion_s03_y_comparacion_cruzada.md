@@ -56,6 +56,25 @@ Calificación definitiva de S03 y comparación cruzada de justificaciones entre 
   `a_revisar=0`, 1 página, 0 errores y 0 overfull.
 - `AGENTS.md`: nueva entrada del test y del flujo en Commands.
 
+## Corrección posterior (misma sesión): aviso del informe de justificaciones
+
+- Al revisar la tabla del acta se detectó que los `justificaciones_*.pdf` imprimían
+  «La extbfnota preliminar…» y «columna extbfFinal»: `latex_justificaciones` escribía
+  `\textbf{...}` dentro de un string **no raw**, y Python convirtió `\t` en tabulador
+  (escape válido, por eso no emite `SyntaxWarning`). El `.tex` compilaba sin un solo `!`,
+  así que ningún test lo veía.
+- Corregido duplicando la barra (`\\textbf`) en las 3 líneas afectadas.
+- Nuevo test `test_tex_justificaciones` (148 aserciones en total): comprueba los tres
+  `\textbf` literales y que el fuente no tenga tabuladores. Verificado que **falla** con
+  el código anterior (4 aserciones) y pasa con el arreglo.
+- Los 4 `justificaciones_*.pdf` y las 4 actas se regeneraron; el texto ahora dice «La
+  nota preliminar», «La definitiva» y «columna Final». 0 errores, 0 overfull.
+- Consolidación semanal repetida: 11 entregas, `notas_finales=11`, `promedio_final=10.0`,
+  `a_revisar=0`, 0 overfull.
+- Documentado el caso en `.agent/python.md` (entrada 2): los escapes válidos (`\t`, `\b`,
+  `\f`, `\v`) corrompen el LaTeX en silencio, y la huella para detectarlo es el tabulador.
+
+
 ## Pendientes
 - **Bug del dry-run** en `flujo_registrar_nota_definitiva.py`: con `--dry-run` y sin
   libro previo, `_verificar_libro` falla con código 1 porque el libro no se escribe. Un

@@ -591,6 +591,34 @@ def test_tex_y_latex() -> None:
     )
 
 
+def test_tex_justificaciones() -> None:
+    print("\n-- LaTeX del informe de justificaciones")
+    tex = D.latex_justificaciones(
+        [
+            {
+                "grupo": 1, "cedula": "V-12345678", "nombre": "Ana",
+                "aciertos": 9, "total": 10, "nota": 9.0, "nota_recalculada": 9.0,
+                "respuestas": {"1": "B"}, "justificaciones": {"1": "texto válido " * 4},
+                "estado": "ok", "avisos": [], "enviado_en": "2026-11-11T10:00:00Z",
+            }
+        ],
+        [{"numero": 1, "enunciado": "¿Qué pasa?",
+          "opciones": [{"letra": "B", "texto": "esto"}]}],
+        titulo="Rol Rojo", curso="CYBERSEGURIDAD", cuestionario="rol_rojo",
+        fecha="2026-11-11T10:00:00Z", items=(1,),
+    )
+    comprobar("la nota preliminar va en negrita",
+              r"\textbf{nota preliminar}" in tex)
+    comprobar("la definitiva va en negrita", r"\textbf{definitiva}" in tex)
+    comprobar("Final va en negrita", r"\textbf{Final}" in tex)
+    # Un `\t` sin escapar se convierte en tabulador y el .tex sale como "extbf":
+    # compila sin error (es texto plano) pero imprime basura. Pasó de verdad en
+    # los justificaciones_*.pdf de S03, y ningún test lo veía porque el PDF sí
+    # se generaba. El tabulador es la huella exacta del fallo.
+    comprobar("no quedan tabuladores en el fuente", "\t" not in tex)
+    comprobar("el documento cierra", tex.rstrip().endswith(r"\end{document}"))
+
+
 def test_repo_por_defecto() -> None:
     print("\n-- Repo de resultados")
     repo = D._repo_por_defecto()
@@ -859,6 +887,7 @@ def main() -> int:
     test_cobertura()
     test_resumen()
     test_tex_y_latex()
+    test_tex_justificaciones()
     test_nota_definitiva_en_acta()
     test_repo_por_defecto()
     test_token_por_repo()

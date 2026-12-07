@@ -1004,11 +1004,11 @@ def latex_justificaciones(
     else:
         aviso = (
             r"\begin{tcolorbox}[cajaContenido, title={Cómo leer este documento}]"
-            "\nLa \textbf{nota preliminar} sale de los aciertos y es la que el "
-            "alumno vio al entregar. La \textbf{definitiva} la decides tú tras "
+            "\nLa \\textbf{nota preliminar} sale de los aciertos y es la que el "
+            "alumno vio al entregar. La \\textbf{definitiva} la decides tú tras "
             "leer estas justificaciones; se registra con "
             r"\texttt{flujo\_registrar\_nota\_definitiva.py} y el acta la muestra "
-            "en la columna \textbf{Final}. El texto está tal como lo escribió el "
+            "en la columna \\textbf{Final}. El texto está tal como lo escribió el "
             "alumno (solo se escaparon los caracteres de LaTeX).\n\\end{tcolorbox}"
         )
 

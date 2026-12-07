@@ -115,6 +115,34 @@ value: str = Field(description=r"... Si usa \SI{}{}, traduce el prefijo (ej. \SI
 
 > **Archivo afectado:** `agent_eda.py` (línea 18, campo `value` de la clase `Component`)
 
+### El caso peor: `\t`, `\b` y `\f` sí son escapes válidos, así que **no avisan**
+
+`\S`, `\k`, `\o` son secuencias inválidas y Python las delata con un `SyntaxWarning`.
+Pero `\t`, `\b`, `\f` y `\v` son válidas: Python las sustituye en silencio por un
+tabulador, un retroceso, un salto de página o un tabulador vertical. Un `\textbf{...}`
+escrito en un string normal deja de ser LaTeX y se convierte en un tabulador seguido de
+`extbf{...}`:
+
+```python
+# Incorrecto — NO emite advertencia; el .tex sale como "\textbf" roto
+aviso = "\nLa \textbf{nota preliminar} sale de los aciertos..."
+
+# Correcto
+aviso = "\nLa \\textbf{nota preliminar} sale de los aciertos..."
+```
+
+El resultado compila **sin ningún error**: `extbf{nota preliminar}` es texto plano
+válido, así que el PDF se genera y el defecto solo se ve leyéndolo. Ocurrió de verdad en
+los `justificaciones_*.pdf` de S03 (imprimían «La extbfnota preliminar…», «columna
+extbfFinal»), y no lo detectó ningún test porque todos miraban que el PDF existiera.
+
+Detección: la huella exacta es un **tabulador** en el fuente LaTeX generado. Vale más
+comprobar `"\t" not in tex` que buscar `extbf`, porque el literal correcto `\textbf`
+también contiene la subcadena `extbf` (y un regex ingenuo da falsos positivos).
+
+> **Archivos afectados:** `execution/descargar_resultados.py` (`latex_justificaciones`),
+> `execution/test_descargar_resultados.py` (`test_tex_justificaciones`)
+
 ---
 
 ## 3. `ModuleNotFoundError` en Entorno Externamente Administrado (PEP 668)
