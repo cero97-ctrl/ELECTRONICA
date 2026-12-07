@@ -96,25 +96,60 @@ Calificación definitiva de S03 y comparación cruzada de justificaciones entre 
   0 errores, 0 overfull, 0 solapes; las columnas se ven alineadas en el render.
 - `AGENTS.md`: entrada del test nuevo y conteos/columnas de los dos tests tocados.
 
-### Diagnóstico del desfase de reloj (sin cambios en el sistema)
+### Corrección del reloj + guardián del cierre automático (tercera ronda)
 
-- `RTC in local TZ: yes` y el RTC va **+5h52m** por delante (`RTC 18:46` vs `12:53`
-  local): al arrancar, el reloj del sistema nace adelantado y el cierre programado se
-  dispara antes de tiempo.
-- `systemd-timesyncd` activo; `systemd-time-wait-sync` **deshabilitado**.
-- `.tmp/visibilidad_ventanas.json` ya está limpio (`{"ventanas":{},"programadas":{}}`):
-  no hay `oculta_en` corrupto que reparar.
-- Correcciones pendientes, todas con `sudo` (pide contraseña, no se ejecutó nada):
-  `timedatectl set-local-rtc 0`, `hwclock --systohc --utc` y
-  `systemctl enable --now systemd-time-wait-sync.service`.
-- Decisión abierta: si además se quiere una red de seguridad en código, un guardián que
-  difiera el cierre automático cuando el reloj no esté sincronizado (capa 3 + test +
-  directiva), porque el fallo de S03 no fue de datos sino de confiar en el reloj local.
+- **Corrección del sistema ejecutada** (el usuario autorizó «ejecútalos tú»;
+  contraseña vía `sudo -A` + zenity askpass, X11 disponible):
+  `timedatectl set-local-rtc 0` y `systemctl enable --now
+  systemd-time-wait-sync.service`. `hwclock` NO existe en este sistema (Linux
+  Mint sin el paquete `util-linux` completo en PATH de sudo): no hizo falta,
+  `set-local-rtc 0` reescribió el RTC en UTC en el acto. Verificado:
+  `RTC time == Universal time` (20:10:39), `RTC in local TZ: no`, servicio
+  `enabled + active`. El reloj del sistema ya coincidía con la red (±2 s,
+  medido contra `Date:` de google.com y cloudflare.com), así que la escritura
+  fue segura.
+- **Guardián del reloj (decisión del usuario: sí, con aviso por Telegram).**
+  Tres capas:
+  - Capa 3 nueva: `execution/reloj_sistema.py` — sonda determinista de
+    `timedatectl show -p NTPSynchronized --value` con TRES estados
+    (sincronizado / no sincronizado / no se pudo preguntar); una salida
+    inesperada o un subproceso roto nunca cuentan como «fiable». CLI con
+    códigos 0/1/2.
+  - Capa 3 extendida: `execution/ventana_visibilidad.py` — puras
+    `aplazar_cierre` y `aplazar_caducada` + mensajes + `TOLERANCIA_RELOJ`
+    (15 min). `ocultar_si_toca` recibe `reloj_fiable` inyectable; sin sonda,
+    comportamiento histórico (tests viejos intactos). Con reloj no confirmado:
+    el cierre debido se APLAZA (ancla `aplazado_desde` persistida, aviso único
+    por aplazamiento — el bucle pasa cada ~30 s), tras 15 min se ejecuta igual
+    («de todos modos», porque fallar abierto es lo caro), y una programada que
+    sólo PARECE caducada no se borra (un reloj adelantado falsifica
+    `fin <= ahora`). Un salto atrás de NTP reancla el plazo.
+  - Capa 2: `flujo_telegram.py::ocultar_programadas` cablea
+    `reloj_sistema.reloj_fiable` (param `reloj` para tests) y loguea
+    aplazadas + estado del reloj.
+  - Capa 1: `directives/visibilidad_repo_telegram.yaml` v1.3.0 — historia +
+    subsección `guardian_reloj` en `cierre_automatico`.
+- Tests: nuevo `execution/test_reloj_sistema.py` (47/47, ejecutor inyectado);
+  `test_ventana_visibilidad.py` crece 50→64 pruebas / 230→299 aserciones
+  (aplazamientos, borde de tolerancia, reancla, caducada conservada, sonda que
+  lanza, bool pelado, sin-sonda-histórico). Regresión verde:
+  `test_telegram_publicar.py` 72/72, `test_flujo_visibilidad_repo.py` 32.
+- Humo del cableado real (estado temporal, efectos inyectados): ciclo con reloj
+  dudoso → `aplazadas=1`, 0 llamadas a la API, aviso «No oculté todavía»;
+  ciclo con reloj fiable → `ocultados=1` + confirmación.
+- `AGENTS.md`: bullet del interruptor con el guardián v1.3.0 y entradas de los
+  dos tests en Commands.
+- **Pendiente de desplegar:** `telegram_gateway.service` sigue corriendo el
+  código anterior al guardián; hace falta reiniciarlo (`sudo ./manage_bot.sh` o
+  `systemctl restart`) para que la protección esté viva. Con el RTC ya
+  corregido no hay urgencia, pero debe hacerse antes del próximo despliegue de
+  Worker con `--inicio/--fin`.
 
 ## Pendientes
-- **Corregir el RTC** (con `sudo`, cuando el usuario esté delante): `timedatectl
-  set-local-rtc 0`, `hwclock --systohc --utc` y `systemctl enable --now
-  systemd-time-wait-sync.service`. Decidir después si hace falta el guardián en código.
+- **Reiniciar `telegram_gateway.service`** para que cargue el guardián del
+  reloj (código commiteado pero el servicio activo es anterior). Verificar tras
+  el reinicio: `systemctl is-active` y una línea de log de arranque en
+  `journalctl -u telegram_gateway`.
 - No usar `update_repo.sh` mientras existan los dos untracked intencionales de Lab I
   (`cursos/LABORATORIO_I_FISICA/practicas/web/`, `publicar_lab1_practicas_web.sh`):
   commit selectivo.

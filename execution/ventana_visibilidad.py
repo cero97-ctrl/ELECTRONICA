@@ -20,6 +20,31 @@ unos minutos. Publicar de más falla abierto: el peor caso es que el examen se
 lea antes de tiempo. Por eso el automatismo sólo oculta; volver a público
 sigue exigiendo `/publicar` + `/confirmar`.
 
+Reloj de confianza (por qué el cierre puede esperar)
+----------------------------------------------------
+El cierre automático compara `ocultar_en` con `ahora`, y `ahora` es
+`time.time()`: la hora del equipo. El 2026-12-07 S03 se cerró antes de tiempo
+porque el RTC venía en hora local y 1h53m adelantado, así que al arrancar el
+reloj del sistema nació 5h53m en el futuro y el primer ciclo del gateway ya
+creyó que la hora había llegado. Los datos eran correctos; lo que falló fue
+confiar en el reloj sin preguntar si estaba sincronizado.
+
+`ocultar_si_toca` recibe `reloj_fiable` (en producción
+`execution/reloj_sistema.py::reloj_fiable`, que consulta `NTPSynchronized`). Con
+un reloj no confirmado:
+
+  - el cierre **no** se ejecuta todavía: se anota `aplazado_desde` en la
+    programada y se avisa UNA vez (no en cada ciclo de 30 s);
+  - pasada `TOLERANCIA_RELOJ` (15 min) se ejecuta igual y se dice por qué. La
+    asimetría manda: dejar el examen público por un reloj que nunca sincroniza
+    es peor que cerrar temprano, que se deshace con `/publicar`;
+  - una programada que *parece* caducada NO se borra (un reloj adelantado
+    convierte «la ventana ya cerró» en una mentira) y se queda pendiente, con
+    aviso, hasta que el reloj se pueda confirmar.
+
+Sin sonda inyectada se asume reloj fiable, que es el comportamiento histórico y
+el de las pruebas que no la pasan.
+
 Por qué el recordatorio no lleva token
 --------------------------------------
 El token de `/confirmar` es un HMAC de `chat|clave|nonce` con una ventana de 900 s:
@@ -52,9 +77,10 @@ una segunda implementación del mismo baile.
 Funciones puras: `minutos_de`, `crear`, `anotar`, `quitar`, `vencidas`,
 `debe_cancelar`, `mensaje_recordatorio`, `instante_de`, `programar`,
 `anotar_programada`, `quitar_programada`, `programada_de`, `debidas`,
-`caducadas`. Con efectos: `cargar`, `guardar`, `registrar`, `descartar`,
-`programar_en_disco`, `descartar_programada` y `ocultar_si_toca` (este último
-sólo a través de los callables que recibe: no importa ni red ni subprocesos).
+`caducadas`, `aplazar_cierre`, `aplazar_caducada`. Con efectos: `cargar`,
+`guardar`, `registrar`, `descartar`, `programar_en_disco`,
+`descartar_programada` y `ocultar_si_toca` (este último sólo a través de los
+callables que recibe: no importa ni red ni subprocesos).
 """
 
 from __future__ import annotations
@@ -97,6 +123,14 @@ MAX_INTENTOS = 3
 #: SUSTITUYE a la anterior: fusionarlas dejaría el repo privado de un día para
 #: otro, que es el modo permanente que el interruptor existe para evitar.
 FUSION_MISMA_SESION = 2 * 3600
+
+#: Cuánto se espera a que NTP confirme el reloj antes de cerrar igual. 15 min
+#: cubren de sobra la corrección que sigue a un arranque (el fallo de S03 se
+#: corrigió en segundos) y, si nunca llega, se cierra de todos modos: el fallo
+#: abierto (examen público) es el caro. Se mide en segundos del reloj del
+#: equipo, que es el único que hay; con un desfase constante la diferencia
+#: transcurrida sigue siendo correcta.
+TOLERANCIA_RELOJ = 15 * 60
 
 #: Las horas se muestran en hora de Caracas (UTC−4, sin horario de verano) y no
 #: en UTC: el operador lee los avisos desde el celular y escribe las horas del
@@ -416,6 +450,75 @@ def caducadas(estado: dict, ahora: float) -> list[dict]:
     return lista
 
 
+def _epoch(valor) -> float | None:
+    """Un epoch guardado en el estado, o `None` si no es un número usable. Puro."""
+    if valor is None:
+        return None
+    try:
+        return float(valor)
+    except (TypeError, ValueError):
+        return None
+
+
+def aplazar_cierre(
+    programada: dict, ahora: float, *, fiable: bool, motivo: str = ""
+) -> tuple[dict | None, str]:
+    """Decide si el cierre automático espera a que el reloj sea de fiar. Puro.
+
+    Devuelve `(programada_actualizada, aviso)` con tres desenlaces:
+
+      - `(None, "")`     → el reloj es de fiar (o la espera se agotó): ejecuta ya;
+      - `(nueva, aviso)` → aplázalo. `nueva` lleva `aplazado_desde` (ancla del
+        plazo) y `aplazamientos` (telemetría); `aviso` NO es vacío sólo la
+        primera vez, porque el bucle pasa cada ~30 s y avisar en cada pasada
+        convertiría un reloj desincronizado en una tormenta de mensajes;
+      - `(None, aviso)`  → se agotó `TOLERANCIA_RELOJ`: ejecuta igual y di por
+        qué. El fallo abierto (examen público) es el caro.
+
+    Un reloj que se corrige HACIA ATRÁS (NTP devuelve la hora al pasado) deja un
+    `ahora - aplazado_desde` negativo: se reancla el plazo en vez de esperar
+    para siempre, porque el ancla pertenecía a la escala de tiempo anterior.
+    """
+    if fiable:
+        return None, ""
+    desde = _epoch(programada.get("aplazado_desde"))
+    if desde is None:
+        nueva = dict(programada, aplazado_desde=float(ahora), aplazamientos=1)
+        return nueva, mensaje_reloj_aplazado(programada, motivo)
+    transcurrido = float(ahora) - desde
+    if transcurrido < 0:
+        return dict(programada, aplazado_desde=float(ahora)), ""
+    if transcurrido < TOLERANCIA_RELOJ:
+        intentos = int(programada.get("aplazamientos", 0)) + 1
+        return dict(programada, aplazamientos=intentos), ""
+    return None, mensaje_reloj_rendido(programada, motivo)
+
+
+def aplazar_caducada(
+    programada: dict, ahora: float, *, fiable: bool, motivo: str = ""
+) -> tuple[dict | None, str]:
+    """Con un reloj dudoso, «la ventana ya cerró» no es un dato. Puro.
+
+    Devuelve `(programada_actualizada, aviso)`:
+
+      - `(None, "")`     → reloj de fiar: dala por caducada (aviso y borrado);
+      - `(nueva, aviso)` → consérvala. Un reloj adelantado hace que `fin <= ahora`
+        sea cierto mucho antes de la hora real; borrar la programada ahí la
+        pierde para siempre y deja el examen público sin que nadie lo note.
+
+    Aquí NO hay tolerancia: conservar no hace daño (sólo ocupa una entrada en el
+    estado y lo dice `/estado`), mientras que borrar sí es irreversible.
+    """
+    if fiable:
+        return None, ""
+    if _epoch(programada.get("aplazado_desde")) is not None:
+        return dict(programada), ""
+    return (
+        dict(programada, aplazado_desde=float(ahora), aplazamientos=1),
+        mensaje_caducada_dudosa(programada, motivo),
+    )
+
+
 def minutos_restantes(ventana: dict, ahora: float) -> int:
     """Minutos que faltan, redondeando hacia arriba. 0 si ya venció. Puro.
 
@@ -535,6 +638,56 @@ def mensaje_fallo(programada: dict, resultado: dict, intentos: int) -> str:
     return (
         f"❌ No pude ocultar {etiqueta} tras {intentos} intentos: {motivo}\n"
         f"EL REPO SIGUE EN PUBLIC. Ocúltalo a mano: /ocultar {clave}"
+    )
+
+
+def _motivo_reloj(motivo: str) -> str:
+    """El motivo, o una frase neutra si la sonda no dio ninguno."""
+    return (motivo or "").strip() or "el reloj del sistema no está confirmado"
+
+
+def mensaje_reloj_aplazado(programada: dict, motivo: str) -> str:
+    """Primer aplazamiento: qué pasó, cuánto se espera y qué se hará después.
+
+    Texto plano (el gateway envía con `parse_mode=None`) y con horas en zona de
+    Caracas, como el resto de avisos del interruptor.
+    """
+    clave = programada.get("clave", "?")
+    etiqueta = programada.get("etiqueta") or programada.get("repo", "?")
+    return (
+        f"⏱ No oculté todavía — {etiqueta}\n"
+        f"El reloj de este equipo no está confirmado: {_motivo_reloj(motivo)}.\n"
+        "Con un reloj adelantado el cierre puede dispararse antes de tiempo. "
+        f"Espero a que NTP lo sincronice, hasta {TOLERANCIA_RELOJ // 60} min.\n"
+        f"Ventana declarada: {instante(programada.get('inicio', 0))} → "
+        f"{instante(programada.get('fin', 0))}.\n"
+        f"Si el repo sigue público cuando empiece el examen, ocúltalo tú: "
+        f"/ocultar {clave}."
+    )
+
+
+def mensaje_reloj_rendido(programada: dict, motivo: str) -> str:
+    """Se agotó la espera: se cierra igual y se dice por qué (no es silencio)."""
+    clave = programada.get("clave", "?")
+    etiqueta = programada.get("etiqueta") or programada.get("repo", "?")
+    return (
+        f"⚠️ Reloj sin sincronizar tras {TOLERANCIA_RELOJ // 60} min "
+        f"({_motivo_reloj(motivo)}): oculto {etiqueta} de todos modos.\n"
+        "Dejar el examen público es peor que cerrar antes de tiempo, pero si el "
+        "equipo va adelantado este cierre puede ser prematuro: comprueba "
+        f"/estado {clave} y, si aún no toca, /publicar {clave}."
+    )
+
+
+def mensaje_caducada_dudosa(programada: dict, motivo: str) -> str:
+    """No se borra una programada «caducada» cuando el reloj no es de fiar."""
+    clave = programada.get("clave", "?")
+    etiqueta = programada.get("etiqueta") or programada.get("repo", "?")
+    return (
+        f"⚠️ No doy por cerrada la ventana de {etiqueta}: el reloj no está "
+        f"confirmado ({_motivo_reloj(motivo)}) y «ya pasó» puede ser un desfase.\n"
+        f"La dejo pendiente: si NTP sincroniza, se ocultará sola. "
+        f"Mira /estado {clave} antes de darla por perdida."
     )
 
 
@@ -662,6 +815,24 @@ def _ventana_del_cierre(programada: dict, ahora: float, chat_id: int) -> dict | 
     )
 
 
+def _leer_reloj(reloj_fiable) -> tuple[bool, str]:
+    """Interpreta la sonda del reloj. Sin sonda, se asume fiable (histórico).
+
+    Una sonda que lanza se trata como «no confirmado» en vez de propagarse: el
+    cierre automático es la última red de un examen y no puede caerse porque
+    `timedatectl` no esté instalado.
+    """
+    if reloj_fiable is None:
+        return True, ""
+    try:
+        resultado = reloj_fiable()
+    except Exception as exc:  # noqa: BLE001 — una sonda rota no tumba el bucle
+        return False, f"la sonda del reloj lanzó: {exc}"
+    if isinstance(resultado, tuple) and len(resultado) == 2:
+        return bool(resultado[0]), str(resultado[1] or "")
+    return bool(resultado), ""
+
+
 def ocultar_si_toca(
     ahora: float,
     *,
@@ -670,6 +841,7 @@ def ocultar_si_toca(
     avisar,
     chat_id: int,
     ruta: Path | None = None,
+    reloj_fiable=None,
 ) -> dict:
     """Ejecuta las ocultaciones vencidas y avisa de cada una. Efectos inyectados.
 
@@ -680,27 +852,57 @@ def ocultar_si_toca(
     porque el fallo silencioso es el que deja el repo público sin que nadie lo
     sepa.
 
+    `reloj_fiable() -> (bool, motivo)` es la sonda del reloj (en producción
+    `execution/reloj_sistema.py::reloj_fiable`). Sin ella se asume fiable, que es
+    el comportamiento de siempre; con ella, un reloj no confirmado aplaza el
+    cierre (`aplazar_cierre`) y conserva las programadas que sólo *parecen*
+    caducadas (`aplazar_caducada`), porque un reloj adelantado hace que «ya
+    pasó» sea mentira.
+
     Idempotente entre ciclos: la programada se consume al ejecutarse (se
     convierte en una ventana normal) y se borra. Si persistir falla, el
     siguiente ciclo la repite; el coste es un aviso duplicado, no un repo
     expuesto.
     """
     estado = cargar(ruta)
+    fiable, motivo_reloj = _leer_reloj(reloj_fiable)
     resumen = {
         "problema": estado.get("_problema", ""),
         "ocultados": 0,
         "fallos": 0,
         "caducadas": 0,
+        "aplazadas": 0,
+        "reloj_fiable": fiable,
+        "motivo_reloj": motivo_reloj,
     }
 
     for programada in caducadas(estado, ahora):
+        aplazada, aviso = aplazar_caducada(
+            programada, ahora, fiable=fiable, motivo=motivo_reloj
+        )
+        if aviso:
+            _avisar(avisar, chat_id, aviso)
+        if aplazada is not None:
+            estado = _poner_programada(estado, aplazada)
+            resumen["aplazadas"] += 1
+            continue
         _avisar(avisar, chat_id, mensaje_caducada(programada))
         estado = quitar_programada(estado, programada.get("clave"))
         resumen["caducadas"] += 1
-    if resumen["caducadas"]:
+    if resumen["caducadas"] or resumen["aplazadas"]:
         guardar(estado, ruta)
 
     for programada in debidas(estado, ahora):
+        aplazada, aviso = aplazar_cierre(
+            programada, ahora, fiable=fiable, motivo=motivo_reloj
+        )
+        if aviso:
+            _avisar(avisar, chat_id, aviso)
+        if aplazada is not None:
+            estado = _poner_programada(estado, aplazada)
+            resumen["aplazadas"] += 1
+            guardar(estado, ruta)
+            continue
         resultado = _ejecutar_ocultar(programada, consultar, ocultar)
         if int(resultado.get("code", 1)) != 0:
             intentos = int(programada.get("intentos", 0)) + 1

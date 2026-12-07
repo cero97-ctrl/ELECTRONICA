@@ -5,7 +5,7 @@ description: >-
   OpenCode abierta. Ocultar es un interruptor de un solo paso (y se programa
   solo al desplegar el Worker del cuestionario); publicar exige dry-run con
   barrera determinista y token de confirmación.
-version: 1.2.0
+version: 1.3.0
 
 goal: >-
   Que el servicio `telegram_gateway.service` reciba un comando fijo
@@ -22,6 +22,16 @@ goal: >-
   `execution/publicar_github.py`.
 
 history: >-
+  v1.3.0 (2026-12-07) guardián del reloj: el cierre automático consulta
+  `execution/reloj_sistema.py::reloj_fiable` (NTPSynchronized vía timedatectl)
+  antes de disparar. Con un reloj no confirmado APLAZA el cierre hasta
+  TOLERANCIA_RELOJ (15 min) y conserva las programadas que sólo parecen
+  caducadas; pasado el plazo cierra igual (fallar abierto es lo caro) y lo
+  dice. Motivo real: el RTC venía en hora local y +1h53m, así que al arrancar
+  el sistema nacía 5h53m adelantado y S03 se cerró antes de tiempo con un
+  «ahora» falso. Se corrigió además el sistema (set-local-rtc 0, hwclock,
+  systemd-time-wait-sync). Decisión del usuario: sí al guardián con aviso por
+  Telegram.
   v1.2.0 (2026-12-02) cierre automático: el despliegue del Worker conoce la
   ventana del examen (`VENTANA_INICIO`/`VENTANA_FIN`) y la anota como
   ocultación programada; el gateway oculta el repo 10 min antes del inicio sin
@@ -298,6 +308,29 @@ cierre_automatico:
     no se oculta a toro pasado (no protegería nada) y se avisa «No llegué a
     ocultar» una vez y se borra. Una programada que se queda para siempre en el
     estado no oculta nada y hace creer que sí.
+  guardian_reloj: >-
+    Antes de ejecutar el cierre (y antes de dar una programada por caducada) se
+    consulta `execution/reloj_sistema.py::reloj_fiable`:
+    `timedatectl show -p NTPSynchronized --value`. Tres estados: fiable, no
+    fiable y «no se pudo preguntar» (sin timedatectl, sonda que lanza) — los dos
+    últimos aplazan. Regla pura en
+    `execution/ventana_visibilidad.py::aplazar_cierre` y `::aplazar_caducada`.
+    Con reloj no confirmado: (1) el cierre debido NO se ejecuta; se ancla
+    `aplazado_desde` en la programada y se avisa UNA vez (el bucle pasa cada
+    ~30 s y un aviso por ciclo sería una tormenta); (2) pasada TOLERANCIA_RELOJ
+    (15 min) se ejecuta igual con aviso «de todos modos»: dejar el examen
+    público por un reloj que nunca sincroniza es peor que cerrar temprano, que
+    se deshace con `/publicar`; (3) una programada que sólo PARECE caducada no
+    se borra — un reloj adelantado convierte «fin <= ahora» en mentira y
+    borrarla perdería el cierre para siempre; se conserva con aviso único hasta
+    que NTP confirme. Si NTP corrige el reloj hacia atrás, el ancla se
+    re-escribe (esperar sobre un ancla futura sería esperar para siempre). Sin
+    sonda inyectada se asume reloj fiable: comportamiento histórico y el de los
+    tests que no la pasan. Motivo real (2026-12-07): RTC en hora local y +1h53m
+    ⇒ el sistema arrancó 5h53m adelantado y S03 se cerró antes de tiempo. El
+    sistema quedó corregido (set-local-rtc 0, RTC reescrito en UTC,
+    systemd-time-wait-sync habilitado); el guardián es la red para la próxima
+    máquina o el próximo RTC flojo.
   reintentos: >-
     Máximo 3 (MAX_INTENTOS, el presupuesto del framework), uno por ciclo. Los
     fallos intermedios avisan («intento N de 3»); al rendirse, el aviso grita

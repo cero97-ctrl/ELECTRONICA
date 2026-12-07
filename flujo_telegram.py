@@ -15,6 +15,7 @@ from execution.telegram_publicar import (
     resumen_telegram,
 )
 from execution.publicar_github import estado_repo
+from execution import reloj_sistema
 from execution import ventana_visibilidad
 
 # journald recibe el stdout por un pipe: sin esta línea Python acumula los
@@ -49,7 +50,7 @@ def _ocultar_repo(programada):
     return ejecutar_orden(orden)
 
 
-def ocultar_programadas(ahora=None, enviar=None, ruta=None, consultar=None, ocultar=None, chat_id=0):
+def ocultar_programadas(ahora=None, enviar=None, ruta=None, consultar=None, ocultar=None, chat_id=0, reloj=None):
     """Cierra el repo cuando la ventana del examen ya está encima.
 
     Se llama en cada ciclo del bucle de polling, igual que el recordatorio. La
@@ -57,9 +58,12 @@ def ocultar_programadas(ahora=None, enviar=None, ruta=None, consultar=None, ocul
     equipo está encendido: si estaba apagado a la hora, la primera pasada oculta
     en cuanto arranca (mientras la ventana siga abierta).
 
-    `enviar`, `consultar`, `ocultar` y `ruta` existen para las pruebas; en
-    producción son `send_message`, `estado_repo`, `_ocultar_repo` y el estado
-    por defecto.
+    `enviar`, `consultar`, `ocultar`, `ruta` y `reloj` existen para las pruebas;
+    en producción son `send_message`, `estado_repo`, `_ocultar_repo`, el estado
+    por defecto y `reloj_sistema.reloj_fiable`. El reloj importa: el 2026-12-07
+    el RTC venía 5h53m adelantado y este bucle cerró S03 antes de tiempo con un
+    «ahora» que aún no había llegado. Con la sonda, un reloj no confirmado
+    aplaza el cierre en vez de dispararlo.
     """
     resumen = ventana_visibilidad.ocultar_si_toca(
         time.time() if ahora is None else ahora,
@@ -68,14 +72,16 @@ def ocultar_programadas(ahora=None, enviar=None, ruta=None, consultar=None, ocul
         avisar=enviar or send_message,
         chat_id=int(chat_id),
         ruta=ruta,
+        reloj_fiable=reloj or reloj_sistema.reloj_fiable,
     )
     if resumen.get("problema"):
         print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] programadas: {resumen['problema']}")
-    if resumen["ocultados"] or resumen["fallos"] or resumen["caducadas"]:
+    if resumen["ocultados"] or resumen["fallos"] or resumen["caducadas"] or resumen["aplazadas"]:
         print(
             f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] ocultación automática: "
             f"{resumen['ocultados']} ocultado(s), {resumen['fallos']} fallo(s), "
-            f"{resumen['caducadas']} caducada(s)"
+            f"{resumen['caducadas']} caducada(s), {resumen['aplazadas']} aplazada(s) "
+            f"(reloj {'fiable' if resumen['reloj_fiable'] else 'no confirmado'})"
         )
     return resumen
 

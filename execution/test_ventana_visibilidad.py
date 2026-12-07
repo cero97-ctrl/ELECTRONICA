@@ -17,6 +17,11 @@ fallar de verdad en producción:
     en el borde exacto, un fallo reintenta hasta 3 veces y se rinde avisando
     con todas las letras, y una ventana que cerró sin ocultarse caduca en vez de
     quedarse escondida en el estado
+  - guardián del reloj: con un reloj no confirmado el cierre se aplaza (aviso
+    único, ancla persistida), se rinde y ejecuta igual tras TOLERANCIA_RELOJ,
+    una «caducada» no se borra (un reloj adelantado la falsifica), un salto
+    atrás de NTP reancla en vez de esperar para siempre, una sonda que lanza no
+    tumba el bucle, y sin sonda el comportamiento es el histórico
 """
 
 from __future__ import annotations
@@ -742,6 +747,238 @@ def test_fusion_en_el_borde_de_la_tolerancia():
        == p_fuera["inicio"], "pasada la tolerancia debe sustituir (inicio = el de la nueva)")
 
 
+# ── guardián del reloj: aplazar_cierre / aplazar_caducada (puras) ───────────
+RELOJ_MALO = lambda: (False, "el reloj del sistema no está sincronizado")  # noqa: E731
+RELOJ_BUENO = lambda: (True, "")  # noqa: E731
+
+
+def test_aplazar_cierre_con_reloj_fiable_no_aplaza():
+    p = programada()
+    nueva, aviso = W.aplazar_cierre(p, p["ocultar_en"], fiable=True, motivo="")
+    ok(nueva is None, "con reloj fiable se ejecuta ya")
+    ok(aviso == "", "sin aviso")
+
+
+def test_aplazar_cierre_primer_aplazamiento_ancla_y_avisa():
+    p = programada()
+    nueva, aviso = W.aplazar_cierre(p, p["ocultar_en"], fiable=False, motivo="NTP sin confirmar")
+    ok(nueva is not None, "con reloj dudoso se aplaza")
+    ok(nueva["aplazado_desde"] == p["ocultar_en"], "el ancla es el ahora de la primera pasada")
+    ok(nueva["aplazamientos"] == 1, "primer aplazamiento")
+    ok(aviso, "la primera vez se avisa (nunca silencio)")
+    ok("/ocultar electronica" in aviso, "el aviso da la salida manual")
+    ok("aplazado_desde" not in p, "no muta la programada recibida")
+
+
+def test_aplazar_cierre_dentro_de_la_tolerancia_es_silencioso():
+    p = programada()
+    anclada, _ = W.aplazar_cierre(p, p["ocultar_en"], fiable=False, motivo="x")
+    ahora2 = p["ocultar_en"] + 60
+    nueva, aviso = W.aplazar_cierre(anclada, ahora2, fiable=False, motivo="x")
+    ok(nueva is not None, "sigue aplazada")
+    ok(nueva["aplazamientos"] == 2, "el contador crece")
+    ok(nueva["aplazado_desde"] == anclada["aplazado_desde"], "el ancla no se mueve")
+    ok(aviso == "", "el bucle pasa cada 30 s: sin aviso no hay tormenta de mensajes")
+
+
+def test_aplazar_cierre_borde_de_la_tolerancia():
+    p = programada()
+    anclada, _ = W.aplazar_cierre(p, p["ocultar_en"], fiable=False, motivo="x")
+    # Un segundo antes de la tolerancia sigue aplazada; en el borde, se rinde.
+    antes, aviso = W.aplazar_cierre(
+        anclada, anclada["aplazado_desde"] + W.TOLERANCIA_RELOJ - 1, fiable=False, motivo="x")
+    ok(antes is not None and aviso == "", "antes del borde sigue esperando en silencio")
+    rendida, aviso2 = W.aplazar_cierre(
+        anclada, anclada["aplazado_desde"] + W.TOLERANCIA_RELOJ, fiable=False, motivo="x")
+    ok(rendida is None, "al agotarse la tolerancia se ejecuta igual (fallar abierto es lo caro)")
+    ok(aviso2 and "de todos modos" in aviso2, "y se dice por qué, no en silencio")
+    ok("/publicar electronica" in aviso2, "el aviso de rendición da la salida si fue prematuro")
+
+
+def test_aplazar_cierre_reancla_si_el_reloj_salta_atras():
+    # NTP corrige hacia el pasado: el ancla era de la escala anterior y
+    # `ahora - desde` daría negativo; sin reanclar se esperaría para siempre.
+    p = programada()
+    anclada, _ = W.aplazar_cierre(p, p["ocultar_en"], fiable=False, motivo="x")
+    nueva, aviso = W.aplazar_cierre(
+        anclada, anclada["aplazado_desde"] - 500, fiable=False, motivo="x")
+    ok(nueva is not None, "con salto atrás sigue aplazada (no ejecuta)")
+    ok(nueva["aplazado_desde"] == anclada["aplazado_desde"] - 500, "reancla en el nuevo ahora")
+    ok(aviso == "", "sin aviso nuevo")
+
+
+def test_aplazar_cierre_ignora_ancla_corrupta():
+    p = dict(programada(), aplazado_desde="no soy un número")
+    nueva, aviso = W.aplazar_cierre(p, 1_765_000_000.0, fiable=False, motivo="x")
+    ok(nueva is not None and nueva["aplazado_desde"] == 1_765_000_000.0,
+       "un ancla ilegible se re-escribe, no revienta")
+    ok(aviso, "cuenta como primer aplazamiento y avisa")
+
+
+def test_aplazar_caducada_con_reloj_fiable_no_aplaza():
+    p = programada()
+    nueva, aviso = W.aplazar_caducada(p, p["fin"] + 1, fiable=True, motivo="")
+    ok(nueva is None and aviso == "", "reloj fiable: caducada se avisa y se borra como siempre")
+
+
+def test_aplazar_caducada_conserva_con_reloj_dudoso():
+    # Con el reloj adelantado, «fin <= ahora» puede ser mentira: borrar la
+    # programada dejaría el examen público sin cierre y sin rastro.
+    p = programada()
+    nueva, aviso = W.aplazar_caducada(p, p["fin"] + 1, fiable=False, motivo="NTP sin confirmar")
+    ok(nueva is not None, "se conserva")
+    ok(aviso and "No doy por cerrada" in aviso, "y se dice una vez")
+    ok("/estado electronica" in aviso, "el aviso indica cómo verificar")
+    nueva2, aviso2 = W.aplazar_caducada(nueva, p["fin"] + 2, fiable=False, motivo="x")
+    ok(nueva2 is not None and aviso2 == "", "los ciclos siguientes son silenciosos")
+
+
+# ── mensajes del guardián: texto plano, sin markdown ────────────────────────
+def test_mensajes_del_guardian():
+    p = programada()
+    for texto in (
+        W.mensaje_reloj_aplazado(p, "NTP sin confirmar"),
+        W.mensaje_reloj_rendido(p, "NTP sin confirmar"),
+        W.mensaje_caducada_dudosa(p, "NTP sin confirmar"),
+        W.mensaje_reloj_aplazado(p, ""),
+    ):
+        ok("*" not in texto and "`" not in texto, f"texto plano: {texto!r}")
+        ok("hora de Caracas" in texto or "/" in texto, "orienta al operador")
+    ok("no está confirmado" in W.mensaje_reloj_aplazado(p, ""),
+       "motivo vacío usa la frase neutra, no una cadena vacía")
+
+
+# ── ocultar_si_toca con la sonda inyectada ──────────────────────────────────
+def test_ocultar_aplaza_con_reloj_dudoso_y_ejecuta_al_confirmarse():
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "estado.json"
+        p = programada()
+        W.guardar(estado_con(p), ruta)
+        r = Registro()
+        # Ciclo 1: reloj no confirmado → no oculta, aplaza y avisa una vez.
+        resumen = W.ocultar_si_toca(
+            p["ocultar_en"], ocultar=r.ocultar, consultar=r.consultar,
+            avisar=r.avisar, chat_id=42, ruta=ruta, reloj_fiable=RELOJ_MALO,
+        )
+        ok(resumen["reloj_fiable"] is False and resumen["motivo_reloj"],
+           "el resumen reporta el estado del reloj")
+        ok(resumen["aplazadas"] == 1 and resumen["ocultados"] == 0, f"aplazada: {resumen}")
+        ok(r.ocultar_llamadas == [], "no se toca la API con el reloj dudoso")
+        ok(len(r.avisos) == 1 and "No oculté todavía" in r.avisos[0], "avisa la primera vez")
+        guardada = W.programada_de(W.cargar(ruta), "electronica")
+        ok(guardada["aplazado_desde"] == p["ocultar_en"], "el aplazamiento se persiste")
+        # Ciclo 2: sigue dudoso → silencio (cada 30 s sería spam).
+        r2 = Registro()
+        resumen2 = W.ocultar_si_toca(
+            p["ocultar_en"] + 30, ocultar=r2.ocultar, consultar=r2.consultar,
+            avisar=r2.avisar, chat_id=42, ruta=ruta, reloj_fiable=RELOJ_MALO,
+        )
+        ok(resumen2["aplazadas"] == 1 and r2.avisos == [], "segundo ciclo sin aviso")
+        # Ciclo 3: NTP confirmó → ejecuta el cierre normalmente.
+        r3 = Registro()
+        resumen3 = W.ocultar_si_toca(
+            p["ocultar_en"] + 60, ocultar=r3.ocultar, consultar=r3.consultar,
+            avisar=r3.avisar, chat_id=42, ruta=ruta, reloj_fiable=RELOJ_BUENO,
+        )
+        ok(resumen3["ocultados"] == 1 and len(r3.ocultar_llamadas) == 1,
+           "al confirmarse el reloj, el cierre ocurre")
+        ok("Oculté automáticamente" in r3.avisos[0], "con su confirmación")
+
+
+def test_ocultar_se_rinde_tras_la_tolerancia_aunque_el_reloj_siga_dudoso():
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "estado.json"
+        p = programada()
+        W.guardar(estado_con(p), ruta)
+        # Ancla vieja: como si lleváramos TOLERANCIA_RELOJ esperando.
+        r0 = Registro()
+        W.ocultar_si_toca(
+            p["ocultar_en"], ocultar=r0.ocultar, consultar=r0.consultar,
+            avisar=r0.avisar, chat_id=42, ruta=ruta, reloj_fiable=RELOJ_MALO,
+        )
+        r = Registro()
+        resumen = W.ocultar_si_toca(
+            p["ocultar_en"] + W.TOLERANCIA_RELOJ, ocultar=r.ocultar,
+            consultar=r.consultar, avisar=r.avisar, chat_id=42, ruta=ruta,
+            reloj_fiable=RELOJ_MALO,
+        )
+        ok(resumen["ocultados"] == 1, "tras la tolerancia se cierra igual")
+        ok(len(r.ocultar_llamadas) == 1, "la API se llama")
+        ok(any("de todos modos" in a for a in r.avisos), "y se dice que el reloj seguía dudoso")
+        ok(any("Oculté automáticamente" in a for a in r.avisos), "más la confirmación normal")
+
+
+def test_caducada_no_se_borra_con_reloj_dudoso_y_si_con_fiable():
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "estado.json"
+        p = programada()
+        W.guardar(estado_con(p), ruta)
+        despues = p["fin"] + 60
+        r = Registro()
+        resumen = W.ocultar_si_toca(
+            despues, ocultar=r.ocultar, consultar=r.consultar, avisar=r.avisar,
+            chat_id=42, ruta=ruta, reloj_fiable=RELOJ_MALO,
+        )
+        ok(resumen["caducadas"] == 0 and resumen["aplazadas"] == 1,
+           "con reloj dudoso la 'caducada' se conserva")
+        ok(W.programada_de(W.cargar(ruta), "electronica") is not None,
+           "sigue en el estado: borrarla perdería el cierre")
+        ok(len(r.avisos) == 1 and "No doy por cerrada" in r.avisos[0], "aviso único")
+        # Con el reloj confirmado, la caducidad ya es un dato y se procesa.
+        r2 = Registro()
+        resumen2 = W.ocultar_si_toca(
+            despues + 30, ocultar=r2.ocultar, consultar=r2.consultar,
+            avisar=r2.avisar, chat_id=42, ruta=ruta, reloj_fiable=RELOJ_BUENO,
+        )
+        ok(resumen2["caducadas"] == 1, "reloj fiable: caduca de verdad")
+        ok(W.programada_de(W.cargar(ruta), "electronica") is None, "y se borra")
+        ok("No llegué a ocultar" in r2.avisos[0], "con el aviso de siempre")
+
+
+def test_sonda_que_lanza_o_devuelve_bool_se_interpreta():
+    # La sonda es un callable externo: puede lanzar o devolver un bool pelado.
+    # Lanzar se trata como «no fiable» (defensivo); un bool suelto se acepta.
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "estado.json"
+        p = programada()
+        W.guardar(estado_con(p), ruta)
+
+        def lanzadora():
+            raise OSError("timedatectl reventó")
+
+        r = Registro()
+        resumen = W.ocultar_si_toca(
+            p["ocultar_en"], ocultar=r.ocultar, consultar=r.consultar,
+            avisar=r.avisar, chat_id=42, ruta=ruta, reloj_fiable=lanzadora,
+        )
+        ok(resumen["reloj_fiable"] is False and "lanzó" in resumen["motivo_reloj"],
+           "una sonda rota no tumba el bucle ni cuenta como fiable")
+        ok(resumen["aplazadas"] == 1 and r.ocultar_llamadas == [], "aplaza igual")
+        # Bool pelado True → comportamiento histórico.
+        r2 = Registro()
+        resumen2 = W.ocultar_si_toca(
+            p["ocultar_en"], ocultar=r2.ocultar, consultar=r2.consultar,
+            avisar=r2.avisar, chat_id=42, ruta=ruta, reloj_fiable=lambda: True,
+        )
+        ok(resumen2["reloj_fiable"] is True and resumen2["ocultados"] == 1,
+           "un bool suelto True vale como fiable")
+
+
+def test_sin_sonda_el_comportamiento_es_el_historico():
+    # Sin reloj_fiable (None) todo sigue igual que antes del guardián: se asume
+    # fiable. Es lo que garantiza que los tests anteriores no cambien.
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "estado.json"
+        p = programada()
+        W.guardar(estado_con(p), ruta)
+        r = Registro()
+        resumen = W.ocultar_si_toca(
+            p["ocultar_en"], ocultar=r.ocultar, consultar=r.consultar,
+            avisar=r.avisar, chat_id=42, ruta=ruta,
+        )
+        ok(resumen["reloj_fiable"] is True, "sin sonda se asume fiable")
+        ok(resumen["motivo_reloj"] == "", "sin motivo")
+        ok(resumen["ocultados"] == 1 and resumen["aplazadas"] == 0, "y se ejecuta")
 
 
 def main():
