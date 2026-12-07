@@ -139,17 +139,18 @@ Calificación definitiva de S03 y comparación cruzada de justificaciones entre 
   ciclo con reloj fiable → `ocultados=1` + confirmación.
 - `AGENTS.md`: bullet del interruptor con el guardián v1.3.0 y entradas de los
   dos tests en Commands.
-- **Pendiente de desplegar:** `telegram_gateway.service` sigue corriendo el
-  código anterior al guardián; hace falta reiniciarlo (`sudo ./manage_bot.sh` o
-  `systemctl restart`) para que la protección esté viva. Con el RTC ya
-  corregido no hay urgencia, pero debe hacerse antes del próximo despliegue de
-  Worker con `--inicio/--fin`.
+- **Desplegado y verificado:** `telegram_gateway.service` reiniciado a las
+  16:34:40 (PID 16219, `NRestarts=0`, journal limpio: «Escuchando mensajes
+  (Long Polling timeout: 30s)»). El commit del guardián (8c4f753, 16:32:10) es
+  anterior al arranque, así que el proceso vivo ya carga
+  `reloj_sistema.reloj_fiable`. Evidencia extra del fallo en el propio journal:
+  el proceso anterior (PID 851) registró sus entradas de arranque con hora
+  `21:55` (el reloj falso del boot, +5h53m) y sólo tras la corrección de NTP
+  volvió a fechar bien (`16:06`) — el salto de reloj quedó filmado.
+  Nota: las líneas de error de `getUpdates` incluyen el token del bot en la URL
+  (formato del error de Telegram); el journal es local y no viaja al repo.
 
 ## Pendientes
-- **Reiniciar `telegram_gateway.service`** para que cargue el guardián del
-  reloj (código commiteado pero el servicio activo es anterior). Verificar tras
-  el reinicio: `systemctl is-active` y una línea de log de arranque en
-  `journalctl -u telegram_gateway`.
 - No usar `update_repo.sh` mientras existan los dos untracked intencionales de Lab I
   (`cursos/LABORATORIO_I_FISICA/practicas/web/`, `publicar_lab1_practicas_web.sh`):
   commit selectivo.
