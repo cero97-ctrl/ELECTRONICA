@@ -66,8 +66,15 @@ def _correr(cmd: list[str], timeout: int) -> dict:
     return datos
 
 
-def _verificar_libro(datos: dict) -> list[str]:
-    """La nota que dice haber escrito debe estar en el libro, con ese valor."""
+def _verificar_libro(datos: dict, *, dry_run: bool = False) -> list[str]:
+    """La nota que dice haber escrito debe estar en el libro, con ese valor.
+
+    En `--dry-run` no se escribe nada, así que no hay artefacto que verificar y
+    comparar contra el libro anterior daría un fallo falso por cada nota nueva
+    (el libro legítimamente aún no la tiene). Lo que sí se conserva es la
+    legibilidad: un libro corrupto se reporta igual, porque un dry-run sobre un
+    libro roto debe avisar antes de que alguien escriba encima.
+    """
     if datos.get("status") != "ok":
         return []
     ruta = datos.get("libro")
@@ -75,10 +82,14 @@ def _verificar_libro(datos: dict) -> list[str]:
         return ["la capa 3 no reportó `libro`"]
     libro = Path(ruta)
     if not libro.is_file():
-        return [f"el libro de notas no existe: {libro}"]
+        # Un dry-run no crea el libro: su ausencia es el estado esperado, no una
+        # pérdida. Solo es un problema cuando se pidió escribir de verdad.
+        return [] if dry_run else [f"el libro de notas no existe: {libro}"]
     ledger, problemas = leer_ledger(libro.read_text(encoding="utf-8"))
     if problemas:
         return [f"libro ilegible tras escribir: {p}" for p in problemas]
+    if dry_run:
+        return []
 
     problemas_verificacion: list[str] = []
     for fila in datos.get("aplicadas", []) or []:
@@ -220,7 +231,7 @@ def main() -> int:
         cmd.append("--dry-run")
 
     datos = _correr(cmd, timeout=300)
-    problemas = _verificar_libro(datos)
+    problemas = _verificar_libro(datos, dry_run=args.dry_run)
 
     if datos.get("status") == "ok" and args.regenerar and not args.dry_run:
         ruta_libro = Path(str(datos.get("libro") or ""))

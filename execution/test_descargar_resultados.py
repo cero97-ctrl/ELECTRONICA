@@ -590,6 +590,24 @@ def test_tex_y_latex() -> None:
         f"{spec!r} -> {columnas_spec} vs {columnas + 1}",
     )
 
+    # `pegas` y `duracion_s` vivían solo en el CSV: el docente leía el PDF sin
+    # el contexto con el que había juzgado las justificaciones.
+    comprobar("la cabecera imprime Pegas y Dur.",
+              r"\textbf{Pegas}" in tex and r"\textbf{Dur.}" in tex)
+    con_contexto = dict(registros[0])
+    con_contexto.update({"cedula": "V-87654321", "pegas": 17, "duracion_s": 3041})
+    tex_ctx = D.latex_acta(
+        [con_contexto],
+        titulo="Rol Rojo", curso="CYBERSEGURIDAD", cuestionario="rol_rojo_cuestionario",
+        fecha="2026-11-11T10:00:00Z", grupos=4, cobertura=None,
+    )
+    linea_ctx = next(l for l in tex_ctx.splitlines() if "V-87654321" in l)
+    comprobar("el pegas del alumno se imprime", "& 17 &" in linea_ctx, linea_ctx)
+    comprobar("la duración se imprime como XmYYs", "50m41s" in linea_ctx, linea_ctx)
+    linea_sin = next(l for l in tex.splitlines() if "V-12345678" in l)
+    comprobar("sin datos: 0 pegas y duración --", "& 0 &" in linea_sin and "& -- &" in linea_sin,
+              linea_sin)
+
 
 def test_tex_justificaciones() -> None:
     print("\n-- LaTeX del informe de justificaciones")

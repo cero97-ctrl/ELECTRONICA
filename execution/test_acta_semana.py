@@ -5,7 +5,7 @@ Fija el contrato del documento que el profesor archiva cada semana: las actas po
 grupo se unen por cédula normalizada (una cédula repetida es un error, no una
 fila más), el orden es estable, los faltantes salen de las nóminas y **no** de la
 lista de entregas, la fecha es el último envío real, y la tabla LaTeX lleva
-exactamente 8 columnas por fila (el bug de «Extra alignment tab» ya ocurrió una
+exactamente 10 columnas por fila (el bug de «Extra alignment tab» ya ocurrió una
 vez y cuesta una compilación entera descubrirlo).
 
 No compila LaTeX ni toca la red: la compilación se verifica aparte con
@@ -270,9 +270,20 @@ def main() -> int:
             ln for ln in latex.splitlines()
             if ln.endswith(r"\\") and "longtable" not in ln and r"\midrule" not in ln
         ]
-        comprobar("8 columnas por fila (7 &)",
-                  bool(filas_tabla) and all(ln.count("&") == 7 for ln in filas_tabla),
+        comprobar("10 columnas por fila (9 &)",
+                  bool(filas_tabla) and all(ln.count("&") == 9 for ln in filas_tabla),
                   str([ln.count("&") for ln in filas_tabla]))
+
+        # `pegas` y `duracion_s` se leen del CSV y viajan hasta el PDF; si el
+        # consolidado los perdiera, las columnas saldrían en 0 y `--` siempre.
+        con_contexto = dict(registros[0])
+        con_contexto.update({"pegas": "17", "duracion_s": "3041"})
+        tex_ctx = mod.construir([con_contexto], curso="X", semana=8,
+                                esperados=0, ausentes=[])
+        linea_ctx = next(ln for ln in tex_ctx.splitlines()
+                         if con_contexto["cedula"] in ln and ln.endswith(r"\\"))
+        comprobar("el consolidado imprime las pegas", "& 17 &" in linea_ctx, linea_ctx)
+        comprobar("el consolidado imprime la duración", "50m41s" in linea_ctx, linea_ctx)
 
         print("main (sin PDF)")
         salida = tmp / "SEMANA_09"

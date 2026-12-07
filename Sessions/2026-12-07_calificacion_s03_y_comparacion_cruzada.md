@@ -75,14 +75,46 @@ Calificación definitiva de S03 y comparación cruzada de justificaciones entre 
   `\f`, `\v`) corrompen el LaTeX en silencio, y la huella para detectarlo es el tabulador.
 
 
+## Segunda ronda (misma sesión): dry-run, columnas Pegas/Dur. y diagnóstico del reloj
+
+- **Bug del dry-run corregido.** `_verificar_libro` ahora recibe `dry_run` y no exige el
+  libro que el dry-run no escribe; la legibilidad sí se conserva (un libro corrupto se
+  avisa igual) y la comparación contra el libro anterior se omite, porque en dry-run ese
+  libro legítimamente aún no tiene la nota nueva. Verificado en vivo con el lote azul:
+  `status ok`, `code 0` (antes: `code 1`, «el libro de notas no existe»).
+- Nuevo `execution/test_flujo_registrar_nota_definitiva.py`: 13 aserciones sin red
+  (libro ausente, libro previo, valor divergente, libro corrupto, contrato).
+- **Columnas `Pegas` y `Dur.` en la tabla impresa.** Vivían solo en el CSV, así que el
+  docente leía el PDF sin el contexto con el que había juzgado las justificaciones. Se
+  añadieron a `latex_acta` (10 columnas: la `p{4.2cm}` de Nombre pasó a `3.4cm`) y se
+  propagan en `acta_semana.leer_acta`, de modo que el acta por rol y la consolidada
+  imprimen lo mismo. El pie aclara que no son sanción ni prueba de copia.
+- Tests: `test_descargar_resultados.py` 152/152 (nuevas aserciones de cabecera, valor,
+  formato `XmYYs` y `--` sin dato), `test_acta_semana.py` 81/81 (10 columnas y
+  propagación desde el CSV).
+- Artefactos regenerados y verificados: 4 actas por rol + `acta_semana_03.pdf`, 1 página,
+  0 errores, 0 overfull, 0 solapes; las columnas se ven alineadas en el render.
+- `AGENTS.md`: entrada del test nuevo y conteos/columnas de los dos tests tocados.
+
+### Diagnóstico del desfase de reloj (sin cambios en el sistema)
+
+- `RTC in local TZ: yes` y el RTC va **+5h52m** por delante (`RTC 18:46` vs `12:53`
+  local): al arrancar, el reloj del sistema nace adelantado y el cierre programado se
+  dispara antes de tiempo.
+- `systemd-timesyncd` activo; `systemd-time-wait-sync` **deshabilitado**.
+- `.tmp/visibilidad_ventanas.json` ya está limpio (`{"ventanas":{},"programadas":{}}`):
+  no hay `oculta_en` corrupto que reparar.
+- Correcciones pendientes, todas con `sudo` (pide contraseña, no se ejecutó nada):
+  `timedatectl set-local-rtc 0`, `hwclock --systohc --utc` y
+  `systemctl enable --now systemd-time-wait-sync.service`.
+- Decisión abierta: si además se quiere una red de seguridad en código, un guardián que
+  difiera el cierre automático cuando el reloj no esté sincronizado (capa 3 + test +
+  directiva), porque el fallo de S03 no fue de datos sino de confiar en el reloj local.
+
 ## Pendientes
-- **Bug del dry-run** en `flujo_registrar_nota_definitiva.py`: con `--dry-run` y sin
-  libro previo, `_verificar_libro` falla con código 1 porque el libro no se escribe. Un
-  dry-run debería validar sin exigir el artefacto. Corregir y añadir aserción (no se tocó
-  en esta sesión para no mezclar con la calificación).
-- **Desfase de reloj (RTC +5h52m al arrancar)**: causa raíz del cierre automático
-  temprano de S03. Valorar `systemd-time-wait-sync` y corregir `oculta_en` en
-  `.tmp/visibilidad_ventanas.json`. Requiere decisión y permisos de sistema.
+- **Corregir el RTC** (con `sudo`, cuando el usuario esté delante): `timedatectl
+  set-local-rtc 0`, `hwclock --systohc --utc` y `systemctl enable --now
+  systemd-time-wait-sync.service`. Decidir después si hace falta el guardián en código.
 - No usar `update_repo.sh` mientras existan los dos untracked intencionales de Lab I
   (`cursos/LABORATORIO_I_FISICA/practicas/web/`, `publicar_lab1_practicas_web.sh`):
   commit selectivo.

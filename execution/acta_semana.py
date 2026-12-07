@@ -116,6 +116,11 @@ def leer_acta(ruta: Path) -> list[dict]:
                     "estado": str(fila.get("estado") or ""),
                     "justif_estado": str(fila.get("justificaciones") or "n/a"),
                     "avisos": str(fila.get("avisos") or ""),
+                    # Contexto de lectura del docente: eventos de pegado y
+                    # duración declarada. Se propagan para que el consolidado
+                    # imprima las mismas columnas que el acta de cada rol.
+                    "pegas": str(fila.get("pegas") or "0"),
+                    "duracion_s": str(fila.get("duracion_s") or ""),
                 }
             )
     return filas

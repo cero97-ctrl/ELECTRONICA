@@ -672,6 +672,38 @@ def _nota_definitiva_tex(registro: dict) -> str:
     return r"\textbf{" + f"{numero:.2f}" + "}"
 
 
+def _duracion_tex(registro: dict) -> str:
+    """`duracion_s` como `Xm YYs`, o `--` si el Worker no la reportó.
+
+    Es la duración que declara la página (inicio -> entrega); un valor fuera de
+    0..7200 lo rechaza el Worker antes de archivar, así que aquí solo se
+    distingue «hay dato» de «no hay dato».
+    """
+    valor = registro.get("duracion_s")
+    if valor in (None, ""):
+        return "--"
+    try:
+        segundos = int(valor)
+    except (TypeError, ValueError):
+        return "--"
+    if segundos < 0:
+        return "--"
+    return f"{segundos // 60}m{segundos % 60:02d}s"
+
+
+def _pegas_tex(registro: dict) -> str:
+    """Eventos de pegado que contó la página; `0` si no reportó nada.
+
+    No es una sanción: se imprime para que el docente sepa qué contexto tenía
+    cuando leyó las justificaciones, no para restar nota.
+    """
+    valor = registro.get("pegas")
+    try:
+        return str(int(valor or 0))
+    except (TypeError, ValueError):
+        return "0"
+
+
 def latex_acta(
     registros: list[dict],
     *,
@@ -702,13 +734,15 @@ def latex_acta(
                     f"{r['aciertos']}/{r['total']}",
                     f"{float(r['nota_recalculada']):.2f}",
                     _nota_definitiva_tex(r),
+                    _pegas_tex(r),
+                    _duracion_tex(r),
                     _icono_justificacion(r),
                     estado,
                 ]
             )
             + r" \\"
         )
-    tabla = "\n".join(filas) if filas else r"\multicolumn{8}{c}{\textit{Sin entregas}} \\"
+    tabla = "\n".join(filas) if filas else r"\multicolumn{10}{c}{\textit{Sin entregas}} \\"
 
     calificados = [r for r in registros if es_sin_entrega(r)]
     cobertura_tex = ""
@@ -885,9 +919,9 @@ def latex_acta(
         + r"""
 
 \section*{Resultados por grupo}
-\begin{longtable}{@{}c l p{4.2cm} r r r c c@{}}
+\begin{longtable}{@{}c l p{3.4cm} r r r r r c c@{}}
 \toprule
-\textbf{G} & \textbf{Cédula} & \textbf{Nombre} & \textbf{Aciertos} & \textbf{Prelim.} & \textbf{Final} & \textbf{J} & \textbf{Estado} \\
+\textbf{G} & \textbf{Cédula} & \textbf{Nombre} & \textbf{Aciertos} & \textbf{Prelim.} & \textbf{Final} & \textbf{Pegas} & \textbf{Dur.} & \textbf{J} & \textbf{Estado} \\
 \midrule
 \endhead
 """
@@ -900,7 +934,10 @@ def latex_acta(
 {\footnotesize \textbf{Prelim.} es la nota recalculada con la clave vigente
 ($10\cdot\text{aciertos}/\text{preguntas}$): la que el alumno vio al entregar.
 \textbf{Final} es la nota que el docente registra tras leer las justificaciones
-(\texttt{--} mientras no la haya decidido). Las filas marcadas con
+(\texttt{--} mientras no la haya decidido). \textbf{Pegas} son los eventos de
+pegado que contó la página en los campos de justificación y \textbf{Dur.} la
+duración que declaró (inicio a entrega): ninguno de los dos es una sanción ni
+prueba de copia, se imprimen como contexto de la lectura. Las filas marcadas con
 \textcolor{rojoAlerta}{\faIcon{exclamation-triangle}} \textbf{no son publicables
 tal cual}: la nota o los \texttt{aciertos} no cuadran con la clave vigente, o la
 justificación está incompleta o coincide con la de otro alumno."""
