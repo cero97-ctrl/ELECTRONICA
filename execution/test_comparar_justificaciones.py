@@ -279,6 +279,11 @@ def test_latex() -> None:
               latex.count("procedimiento exige sellar") == 2)
     comprobar("declara que no decide", "El veredicto es del docente" in latex)
     comprobar("sin caracteres perdidos", perdidos == 0)
+    # El mismo nombre impreso que en las actas (constante compartida): dos
+    # vocabularios para el mismo número es la divergencia silenciosa de siempre.
+    comprobar("la columna de pegados usa el nombre compartido",
+              comparar_mod.dr.ETIQUETA_PEGAS in latex
+              and r"\textbf{Pegas}" not in latex)
 
     resultado_vacio = comparar_mod.comparar([a], umbral=0.85)
     latex_vacio, _ = comparar_mod.latex_informe(

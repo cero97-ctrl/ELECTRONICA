@@ -211,6 +211,11 @@ def main() -> int:
         )
         comprobar("documento cerrado", latex.rstrip().endswith(r"\end{document}"))
         comprobar("una longtable", latex.count(r"\begin{longtable}") == 1)
+        # La columna de eventos de pegado se imprime con el nombre que entienden
+        # los estudiantes (constante compartida con las actas por rol), no con
+        # el nombre interno del campo.
+        comprobar("la columna de pegados se imprime como copy+paste",
+                  "copy+paste" in latex and r"\textbf{Pegas}" not in latex)
         comprobar("lista las cédulas", "V-11111111" in latex and "V-22222222" in latex)
         comprobar("usa la fecha del último envío", "2026-11-16T15:00:00Z" in latex)
         comprobar("cobertura con faltante", "Sin entrega" in latex and "V-33333333" in latex)

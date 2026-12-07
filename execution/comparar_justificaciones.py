@@ -542,7 +542,9 @@ El veredicto es del docente.
 \begin{center}\small
 \begin{tabular}{llllrrr}
 \toprule
-Rol & Grupo & Cédula & Nombre & Justif. & Pegas & Duración \\
+Rol & Grupo & Cédula & Nombre & Justif. & """
+        + dr.ETIQUETA_PEGAS
+        + r""" & Duración \\
 \midrule
 """
         + ("\n".join(filas) if filas else r"\multicolumn{7}{c}{Sin entregas} \\")
@@ -567,7 +569,9 @@ Se normaliza el espaciado y se compara con \texttt{difflib.SequenceMatcher}
 descartan las justificaciones por debajo de """
         + str(resultado["min_caracteres"])
         + r""" caracteres y los ítems declarados como evidencia literal en la
-fuente (\texttt{justificacion\_evidencia}). \textbf{Pegas} es el número de
+fuente (\texttt{justificacion\_evidencia}). \textbf{"""
+        + dr.ETIQUETA_PEGAS
+        + r"""} es el número de
 eventos de pegado que registra el HTML en los campos de justificación: no es
 prueba de copia, pero ayuda a priorizar la lectura.
 

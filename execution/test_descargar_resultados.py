@@ -591,9 +591,16 @@ def test_tex_y_latex() -> None:
     )
 
     # `pegas` y `duracion_s` vivían solo en el CSV: el docente leía el PDF sin
-    # el contexto con el que había juzgado las justificaciones.
-    comprobar("la cabecera imprime Pegas y Dur.",
-              r"\textbf{Pegas}" in tex and r"\textbf{Dur.}" in tex)
+    # el contexto con el que había juzgado las justificaciones. El nombre
+    # impreso de `pegas` es `copy+paste` (decisión del usuario 2026-12-07): los
+    # estudiantes lo entienden mejor, y sale de la constante compartida para
+    # que actas y comparación cruzada no diverjan de vocabulario.
+    comprobar("la cabecera imprime copy+paste y Dur.",
+              r"\textbf{copy+paste}" in tex and r"\textbf{Dur.}" in tex)
+    comprobar("el nombre interno ya no se imprime",
+              r"\textbf{Pegas}" not in tex)
+    comprobar("la etiqueta impresa es la constante compartida",
+              D.ETIQUETA_PEGAS == "copy+paste" and D.ETIQUETA_PEGAS in tex)
     con_contexto = dict(registros[0])
     con_contexto.update({"cedula": "V-87654321", "pegas": 17, "duracion_s": 3041})
     tex_ctx = D.latex_acta(

@@ -84,6 +84,16 @@ USER_AGENT = (
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
 LETRAS_VALIDAS = ("A", "B", "C", "D", "E")
+
+#: Nombre IMPRESO de la columna `pegas` en las actas (por rol y semanal) y en
+#: el informe de comparación cruzada. El campo interno (CSV, JSON archivado,
+#: secretos del Worker) se sigue llamando `pegas`: lo único que cambia es la
+#: etiqueta que lee el humano. Decisión del usuario 2026-12-07: los estudiantes
+#: entienden «copy+paste» mejor que el nombre interno. Fuente única: la leen
+#: `latex_acta` (actas por rol), `acta_semana` (semanal, que reusa `latex_acta`)
+#: y `comparar_justificaciones.latex_informe`, así los tres documentos no
+#: pueden divergir de nombre.
+ETIQUETA_PEGAS = "copy+paste"
 # Un ausente calificado por decisión docente NO es una fila a revisar: su 0 está
 # explicado en la caja de cobertura. Confundir ambos estados llenaba de avisos
 # falsos el acta y hacía creer que faltaba corregir algo.
@@ -919,9 +929,11 @@ def latex_acta(
         + r"""
 
 \section*{Resultados por grupo}
-\begin{longtable}{@{}c l p{3.4cm} r r r r r c c@{}}
+\begin{longtable}{@{}c l p{2.9cm} r r r r r c c@{}}
 \toprule
-\textbf{G} & \textbf{Cédula} & \textbf{Nombre} & \textbf{Aciertos} & \textbf{Prelim.} & \textbf{Final} & \textbf{Pegas} & \textbf{Dur.} & \textbf{J} & \textbf{Estado} \\
+\textbf{G} & \textbf{Cédula} & \textbf{Nombre} & \textbf{Aciertos} & \textbf{Prelim.} & \textbf{Final} & \textbf{"""
+        + ETIQUETA_PEGAS
+        + r"""} & \textbf{Dur.} & \textbf{J} & \textbf{Estado} \\
 \midrule
 \endhead
 """
@@ -934,7 +946,9 @@ def latex_acta(
 {\footnotesize \textbf{Prelim.} es la nota recalculada con la clave vigente
 ($10\cdot\text{aciertos}/\text{preguntas}$): la que el alumno vio al entregar.
 \textbf{Final} es la nota que el docente registra tras leer las justificaciones
-(\texttt{--} mientras no la haya decidido). \textbf{Pegas} son los eventos de
+(\texttt{--} mientras no la haya decidido). \textbf{"""
+        + ETIQUETA_PEGAS
+        + r"""} son los eventos de
 pegado que contó la página en los campos de justificación y \textbf{Dur.} la
 duración que declaró (inicio a entrega): ninguno de los dos es una sanción ni
 prueba de copia, se imprimen como contexto de la lectura. Las filas marcadas con

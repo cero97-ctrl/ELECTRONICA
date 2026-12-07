@@ -7,7 +7,7 @@ goal: |
   alumnos de **un mismo cuestionario** (`marcar_copias`), pero los roles de un
   cuestionario por equipos son exámenes distintos. Dos alumnos de roles
   diferentes que escriben lo mismo no los ve nadie: ni el acta, ni la columna
-  `Pegas`, ni la detección de copias intramural.
+  `copy+paste` (campo `pegas`), ni la detección de copias intramural.
 
   Por qué entre roles la señal es **más fuerte** que dentro de un rol: si los
   enunciados son disjuntos, dos respuestas idénticas no pueden venir de contestar
@@ -124,7 +124,7 @@ steps:
     detalle: |
       Abrir `comparacion_cruzada.pdf`. Mirar en este orden:
       1. la tabla «Los más parecidos por debajo del umbral» —calibración—;
-      2. la tabla de entregas, con `Pegas` y duración, para priorizar;
+      2. la tabla de entregas, con `copy+paste` y duración, para priorizar;
       3. los bloques de pares, que traen el enunciado de cada lado para que se
          vea que son preguntas distintas.
       Para cada par: ¿la prosa es la misma por copia, o es una definición del
@@ -165,7 +165,7 @@ edge_cases:
       que se pega es el de ese examen.
   - caso: "El alumno pegó texto de otro compañero en su propia entrega"
     respuesta: |
-      Aparece como par con ratio alto y `ambito` según los cuestionarios. `Pegas`
+      Aparece como par con ratio alto y `ambito` según los cuestionarios. `copy+paste`
       lo hace visible pero no distingue pegar apuntes propios de pegar a un
       compañero: el texto es lo único verificable.
   - caso: "Dos alumnos citan la misma definición del repositorio"

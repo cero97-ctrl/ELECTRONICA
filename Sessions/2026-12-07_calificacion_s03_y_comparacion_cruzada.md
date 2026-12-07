@@ -150,7 +150,59 @@ Calificación definitiva de S03 y comparación cruzada de justificaciones entre 
   Nota: las líneas de error de `getUpdates` incluyen el token del bot en la URL
   (formato del error de Telegram); el journal es local y no viaja al repo.
 
+## Cuarta ronda: «copy+paste» permanente (tres capas)
+
+- Petición del usuario: que el acta semanal impresa diga `copy+paste` en vez de
+  `Pegas` (los estudiantes lo entienden mejor); primero fue un edit puntual del
+  `.tex` de S03 + PDF, y después pidió hacerlo permanente «con las tres capas».
+- **Capa 3:** constante única `ETIQUETA_PEGAS = "copy+paste"` en
+  `execution/descargar_resultados.py` (el campo interno, CSV/JSON/Worker, sigue
+  siendo `pegas`: sólo cambia la etiqueta impresa). La leen `latex_acta` (actas
+  por rol), `acta_semana` (semanal, reusa `latex_acta`) y
+  `comparar_justificaciones.latex_informe`: tres documentos, un vocabulario,
+  divergencia imposible. Ancho de `Nombre` `p{3.4cm}` → `p{2.9cm}` (el nombre
+  nuevo es más ancho; sin eso, Overfull de 13.9 pt).
+- **Capa 2:** `flujo_acta_cuestionario.py` no cambia (la etiqueta no vive en el
+  orquestador); su verificación y `test_flujo_acta_cuestionario.py` (17/17)
+  siguen verdes.
+- **Capa 1:** `directives/acta_cuestionario.yaml` (clave nueva
+  `nombre_impreso_de_pegas` + expected output corregido a 10 columnas, que
+  decía 7) y `directives/comparar_justificaciones_cruzadas.yaml` (3 menciones).
+- Tests: `test_descargar_resultados.py` 152→154, `test_acta_semana.py` 81→82,
+  `test_comparar_justificaciones.py` 74→75 (aserciones de que la etiqueta sale
+  de la constante y de que el nombre interno ya no se imprime).
+- **Prueba de determinismo:** regenerar el acta semanal OFFLINE
+  (`--consolidar` desde los CSV existentes) produce un `.tex` **idéntico byte a
+  byte** al editado a mano minutos antes; PDF 1 página, 0 errores, 0 overfull.
+- `AGENTS.md`: vocabulario y conteos de los tres tests.
+
+### Hallazgo: credenciales GitHub caídas (bloqueante, fuera del repo)
+
+- `GITHUB_TOKEN` del `.env` → **401 Bad credentials**; `gh` (hosts.yml) →
+  **401** también. Esta mañana ambos funcionaban (las actas se descargaron con
+  entregas de las 15:39Z). El flujo reporta 404 porque GitHub oculta repos
+  privados a un cliente sin auth válida.
+- Consecuencias: no se pueden regenerar las 4 actas por rol ni la comparación
+  cruzada de S03 (quedan con la etiqueta vieja `Pegas`, coherente con lo que se
+  entregó en su momento); y —más importante— el interruptor de visibilidad por
+  Telegram y cualquier descarga futura de entregas fallarán hasta rotar el
+  token / rehacer `gh auth login --insecure-storage`.
+- No se inventó una ruta offline para regenerar sin credenciales: el
+  descargador no la tiene y añadirla era otra funcionalidad, no este cambio.
+
 ## Pendientes
+- **Rotar credenciales GitHub** (usuario): `GITHUB_TOKEN` en `.env` y
+  `gh auth login --hostname github.com --git-protocol ssh --with-token
+  --insecure-storage`. Verificar después con un `/estado electronica` o un
+  curl a la API. Hasta entonces: sin descargas de entregas ni interruptor de
+  visibilidad operativo.
+- Con credenciales sanas: regenerar las 4 actas por rol y
+  `comparacion_cruzada` de S03 para que toda la carpeta hable `copy+paste`
+  (comandos en la bitácora: `flujo_acta_cuestionario.py --fuente … --lista …
+  --repo cero97-ctrl/cuestionarios-ciberseguridad-s03 --rama master` y
+  `flujo_comparar_justificaciones.py --fuente ×4 --repo …`). Ojo: la rama del
+  repo privado hay que confirmarla cuando la auth funcione (el 404 de hoy era
+  por credenciales, no por rama).
 - No usar `update_repo.sh` mientras existan los dos untracked intencionales de Lab I
   (`cursos/LABORATORIO_I_FISICA/practicas/web/`, `publicar_lab1_practicas_web.sh`):
   commit selectivo.

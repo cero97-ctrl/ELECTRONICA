@@ -108,6 +108,19 @@ contract:
     fuente puede declarar `justificacion_evidencia`: los ítems que piden pegar
     un artefacto literal (el árbol del repositorio, una salida de consola) quedan
     exentos de la comparación, porque ahí el texto idéntico es lo esperado.
+  nombre_impreso_de_pegas: |
+    La columna del campo `pegas` se imprime en el PDF como **`copy+paste`**
+    (decisión del usuario 2026-12-07: los estudiantes entienden mejor ese
+    nombre que el interno). El campo interno (CSV, JSON archivado, Worker)
+    sigue siendo `pegas`: sólo cambia la etiqueta que lee el humano. La fuente
+    única del nombre es `execution/descargar_resultados.py::ETIQUETA_PEGAS`, y
+    la leen el acta por rol (`latex_acta`), el acta semanal (`acta_semana`, que
+    reusa `latex_acta`) y la comparación cruzada
+    (`comparar_justificaciones.latex_informe`): tres documentos, un solo
+    vocabulario. El pie del acta aclara que no es una sanción ni prueba de
+    copia. El ancho de la columna `Nombre` es `p{2.9cm}` (era 3.4 con la
+    etiqueta corta): el nombre nuevo es más ancho y la tabla debe seguir
+    cerrando sin `Overfull \hbox`.
   integridad_de_ruta: |
     La cédula y el grupo del **contenido** deben coincidir con los de la **ruta**
     (`resultados/<cid>/grupo_<NN>/<cedula>.json`). Un archivo movido o renombrado
@@ -165,7 +178,7 @@ steps:
 
 expected_outputs:
   - "CSV con cabecera `grupo,cedula,nombre,aciertos,total,nota,nota_recalculada,enviado_en,estado,archivo,avisos,justificaciones,duracion_s,pegas`, una fila por entrega."
-  - "PDF infográfico (longtable de 7 columnas —incluye `J` de justificación—, una fila por estudiante, resumen, caja de cobertura y, si hay filas `revisar`, caja «A revisar a mano» con el motivo de cada una) compilado sin errores `!` ni `Overfull \\hbox`."
+  - "PDF infográfico (longtable de 10 columnas —`G`, cédula, nombre, aciertos, `Prelim.`, `Final`, `copy+paste` (campo `pegas`), `Dur.`, `J` de justificación y estado—, una fila por estudiante, resumen, caja de cobertura y, si hay filas `revisar`, caja «A revisar a mano» con el motivo de cada una) compilado sin errores `!` ni `Overfull \\hbox`."
   - "Resumen por consola o JSON: entregas, promedio, mejor/peor, por grupo, último envío y cuántas filas hay que revisar."
   - "Con `--lista`: faltantes, sobrantes y cédulas cuyo grupo no coincide con la nómina."
   - "Con `--calificaciones`: `descriptor_calificaciones` en el JSON, `sin_entrega_calificados` separado de `entregas`, `promedio_final` sobre todas las notas y caja «Cobertura cerrada» con el motivo de cada 0."
