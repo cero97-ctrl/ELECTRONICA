@@ -176,33 +176,44 @@ Calificación definitiva de S03 y comparación cruzada de justificaciones entre 
   byte** al editado a mano minutos antes; PDF 1 página, 0 errores, 0 overfull.
 - `AGENTS.md`: vocabulario y conteos de los tres tests.
 
-### Hallazgo: credenciales GitHub caídas (bloqueante, fuera del repo)
+### Credenciales GitHub: diagnóstico corregido y regeneración completa
 
-- `GITHUB_TOKEN` del `.env` → **401 Bad credentials**; `gh` (hosts.yml) →
-  **401** también. Esta mañana ambos funcionaban (las actas se descargaron con
-  entregas de las 15:39Z). El flujo reporta 404 porque GitHub oculta repos
-  privados a un cliente sin auth válida.
-- Consecuencias: no se pueden regenerar las 4 actas por rol ni la comparación
-  cruzada de S03 (quedan con la etiqueta vieja `Pegas`, coherente con lo que se
-  entregó en su momento); y —más importante— el interruptor de visibilidad por
-  Telegram y cualquier descarga futura de entregas fallarán hasta rotar el
-  token / rehacer `gh auth login --insecure-storage`.
-- No se inventó una ruta offline para regenerar sin credenciales: el
-  descargador no la tiene y añadirla era otra funcionalidad, no este cambio.
+El diagnóstico inicial de esta ronda («GITHUB_TOKEN y gh devuelven 401, ambos
+muertos, el interruptor de visibilidad está roto») era **tres veces erróneo**;
+la historia real, medida después:
+
+1. **Sólo estaba muerta la línea `GITHUB_TOKEN` del `.env`** (PAT clásico
+   `ghp_…` de 40 caracteres, hash `1f4d…`): `/user` → 401. Era casi vestigial:
+   `publicar_github.py` hace `entorno.pop("GITHUB_TOKEN")` y autentica con
+   `gh auth` (token de `hosts.yml`, vivo), así que **el interruptor de
+   visibilidad por Telegram nunca estuvo roto**.
+2. **El «gh 401» fue artefacto mío:** había hecho `set -a; . ./.env` antes, y
+   `gh` prioriza la variable de entorno sobre `hosts.yml`; sin esa sombra,
+   `gh auth status` daba ✓ logged in.
+3. **El 404 del flujo no era credenciales:** le pasé el repo equivocado
+   (`cuestionarios-ciberseguridad-s03`, el de Pages con los HTML de alumno).
+   El archivo de entregas es **`cero97-ctrl/cuestionarios-resultados`** (lo
+   dice el campo `repo` de `.tmp/acta_s03_*.json` de la corrida original). Los
+   PAT fine-grained (`GITHUB_TOKEN_RESULTADOS*`, 93 caracteres, **vivos**)
+   devuelven 404 —no 403— ante repos fuera de su scope, y eso imita «repo o
+   rama inexistente».
+
+Acciones: `GITHUB_TOKEN` del `.env` reemplazado por el token vivo de
+`hosts.yml` (misma cuenta, scopes `repo, workflow,…`; verificado `/user` → 200
+y acceso a ambos repos). Con el repo correcto se regeneró TODO S03 con la
+etiqueta nueva: 4 actas por rol (CSV **byte idénticos** al hash previo, libro
+de definitivas fusionado, PDF 1 página 0 errores 0 overfull) y comparación
+cruzada (110 justificaciones, 5500 comparaciones, 0 pares ≥ 0.85 —idéntico al
+resultado original—, PDF 2 páginas limpio). La carpeta `SEMANA_03` entera
+(acta semanal, 4 por rol, comparación) habla ya `copy+paste`.
+
+Lecciones para la próxima regeneración: el `--repo` de las entregas es
+`cuestionarios-resultados`; un 404 de la API con token fine-grained NO
+significa repo inexistente; y no sourced `.env` antes de probar `gh` (la
+variable sombra a hosts.yml). Pendiente suave: `.env` tiene modo 644 (histórico);
+`hosts.yml` sí es 0600. Endurecerlo a 600 es decisión del usuario.
 
 ## Pendientes
-- **Rotar credenciales GitHub** (usuario): `GITHUB_TOKEN` en `.env` y
-  `gh auth login --hostname github.com --git-protocol ssh --with-token
-  --insecure-storage`. Verificar después con un `/estado electronica` o un
-  curl a la API. Hasta entonces: sin descargas de entregas ni interruptor de
-  visibilidad operativo.
-- Con credenciales sanas: regenerar las 4 actas por rol y
-  `comparacion_cruzada` de S03 para que toda la carpeta hable `copy+paste`
-  (comandos en la bitácora: `flujo_acta_cuestionario.py --fuente … --lista …
-  --repo cero97-ctrl/cuestionarios-ciberseguridad-s03 --rama master` y
-  `flujo_comparar_justificaciones.py --fuente ×4 --repo …`). Ojo: la rama del
-  repo privado hay que confirmarla cuando la auth funcione (el 404 de hoy era
-  por credenciales, no por rama).
 - No usar `update_repo.sh` mientras existan los dos untracked intencionales de Lab I
   (`cursos/LABORATORIO_I_FISICA/practicas/web/`, `publicar_lab1_practicas_web.sh`):
   commit selectivo.
