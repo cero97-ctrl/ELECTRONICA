@@ -1,0 +1,208 @@
+goal: |
+  Comparar las justificaciones de **todos** los cuestionarios de una semana entre
+  sí —no solo dentro de cada acta— y emitir un informe para que el docente decida
+  la nota definitiva con la información completa.
+
+  El hueco que cubre es concreto: el acta compara las justificaciones de los
+  alumnos de **un mismo cuestionario** (`marcar_copias`), pero los roles de un
+  cuestionario por equipos son exámenes distintos. Dos alumnos de roles
+  diferentes que escriben lo mismo no los ve nadie: ni el acta, ni la columna
+  `Pegas`, ni la detección de copias intramural.
+
+  Por qué entre roles la señal es **más fuerte** que dentro de un rol: si los
+  enunciados son disjuntos, dos respuestas idénticas no pueden venir de contestar
+  la misma pregunta. Medido sobre S03: 40 enunciados (4 roles x 10), ningún par
+  alcanza 0,60 de similitud. Ese dato no se asume: se vuelve a medir cuando el
+  cuestionario es nuevo (paso 1).
+
+  No marca filas, no cambia notas y no decide nada: emite JSON, CSV y PDF. La
+  comparación es de **texto contra texto**, nunca por número de pregunta, porque
+  la pregunta 3 de un rol no es la pregunta 3 de otro.
+
+layer: orchestration
+
+references:
+  orchestrator: flujo_comparar_justificaciones.py
+  scripts:
+    - execution/comparar_justificaciones.py
+    - execution/test_comparar_justificaciones.py
+    - execution/descargar_resultados.py (contrato del JSON archivado y escapado LaTeX)
+    - execution/md_a_html.py (lectura única de la fuente y su clave)
+  input: repo privado `cero97-ctrl/cuestionarios-resultados` → `resultados/<cuestionario>/grupo_<NN>/<cedula>.json`
+  fuentes: cursos/<CURSO>/evaluaciones/web/[SEMANA_NN/]fuentes/<CUESTIONARIO>.md (una por rol)
+  output: cursos/<CURSO>/evaluaciones/resultados/SEMANA_NN/comparacion_cruzada.{csv,tex,pdf}
+  vecinos:
+    - directives/acta_cuestionario.yaml (acta por grupo; compara solo intramural)
+    - directives/registrar_nota_definitiva.yaml (registra la decisión que este informe alimenta)
+  tests: python3 execution/test_comparar_justificaciones.py
+
+required_inputs:
+  - name: --fuente MD (repetible)
+    description: |
+      Una fuente por cuestionario a comparar. De cada una salen el id del
+      cuestionario (`md_a_html._slug`), los ítems que exigen justificación, los
+      ítems exentos por ser evidencia literal (`justificacion_evidencia`), el
+      curso, la semana y los enunciados. Se exige al menos una y se rechazan
+      cuestionarios repetidos: comparar un cuestionario consigo mismo no mide
+      nada nuevo (eso ya lo hace el acta).
+  - name: --respuestas MD (repetible)
+    description: |
+      Opcional; se empareja **por orden** con `--fuente`. Por defecto se usa el
+      hermano `<fuente>_respuestas.md`. Si se pasa, el número debe coincidir con
+      el de fuentes (si no, código 3): emparejar mal las claves haría comparar
+      entregas con la clave de otro cuestionario.
+  - name: .env → GITHUB_TOKEN_RESULTADOS[_<SUFIJO>]
+    description: |
+      Solo lectura sobre el repo de resultados, con la misma regla de derivación
+      que el resto de flujos (`execution/token_resultados.py`). `--token-env`
+      manda si se pasa.
+  - name: --umbral (por defecto 0.85)
+    description: |
+      Similitud mínima, en (0, 1]. Es el mismo valor que usa `marcar_copias`
+      dentro del acta: dos definiciones distintas de «parecido» divergirían en
+      silencio y una marcaría lo que la otra no.
+  - name: --min-caracteres (por defecto 40)
+    description: |
+      Longitud mínima para comparar. Es el mínimo que exige el Worker para
+      aceptar una justificación; por debajo, dos frases cortas dan ratios altos
+      por azar.
+
+contract:
+  unidad_de_comparacion: |
+    Una justificación (entrega + número de pregunta). Se normaliza el espaciado
+    con la misma regla que el acta y se compara con
+    `difflib.SequenceMatcher.ratio()`, que es simétrico.
+  orientacion_canonica: |
+    Cada par se etiqueta en orden canónico `(cuestionario, cédula, ítem)`, no en
+    el orden en que se pasaron los `--fuente`. Sin eso, invertir las fuentes
+    produciría JSON distinto para los mismos hechos.
+  nunca_se_compara: |
+    Un alumno consigo mismo (misma clave `(cuestionario, cédula)`), aunque haya
+    escrito la misma frase en dos preguntas.
+  evidencia_literal: |
+    Los ítems de `justificacion_evidencia` de **cada rol** quedan fuera: su
+    justificación es un artefacto que se pide pegar (el árbol del repositorio,
+    una línea de `grep`) y compañeros lo entregan igual sin haber copiado. La
+    exención es por rol, no global: el ítem 4 de un examen no es el 4 de otro.
+  ambito:
+    mismo_grupo: "Mismo cuestionario. El acta ya lo mira; aquí se reporta por completitud."
+    entre_grupos: "Cuestionarios distintos. Es la señal fuerte, y la razón de ser de este flujo."
+  cercanos: |
+    Además de los pares que superan el umbral se reportan los `--mostrar-cercanos`
+    más parecidos **por debajo** de él. No es adorno: un informe que solo dice
+    «0 pares» no distingue «nadie copió» de «el instrumento no midió». Ver el
+    máximo real (p. ej. 0,50 frente a un umbral de 0,85) es la prueba de que la
+    comparación corrió y de cuánto margen hay.
+
+steps:
+  - paso: 1
+    accion: "Verificar que los enunciados son disjuntos antes de interpretar un cruce"
+    detalle: |
+      Con las fuentes del cuestionario nuevo, comprobar que ningún enunciado de
+      un rol se repite en otro (similitud < 0,60 entre todos los pares). Si dos
+      roles comparten una pregunta, la señal «entre grupos» deja de ser fuerte
+      para ese par y hay que decirlo en el informe: la respuesta idéntica podría
+      venir de la misma pregunta.
+      Esta comprobación es la que justifica la herramienta; sin ella, un cruce
+      alto entre roles sería ambiguo.
+  - paso: 2
+    accion: "Validar las fuentes sin red"
+    detalle: |
+      `python3 execution/comparar_justificaciones.py --check --json --fuente A.md --fuente B.md ...`
+      Debe devolver código 0 y un rol por fuente con sus `justificacion_items`.
+      Una fuente sin justificaciones, dos fuentes con el mismo slug o un umbral
+      fuera de rango fallan aquí, antes de descargar nada.
+  - paso: 3
+    accion: "Comparar y emitir"
+    detalle: |
+      `python3 flujo_comparar_justificaciones.py --fuente A.md --fuente B.md ... --json`
+      La capa 3 descarga las entregas de cada cuestionario, las valida con el
+      mismo `validar_registro` del acta (una entrega corrupta se reporta y no se
+      compara en silencio) y escribe los tres artefactos.
+  - paso: 4
+    accion: "Leer el informe"
+    detalle: |
+      Abrir `comparacion_cruzada.pdf`. Mirar en este orden:
+      1. la tabla «Los más parecidos por debajo del umbral» —calibración—;
+      2. la tabla de entregas, con `Pegas` y duración, para priorizar;
+      3. los bloques de pares, que traen el enunciado de cada lado para que se
+         vea que son preguntas distintas.
+      Para cada par: ¿la prosa es la misma por copia, o es una definición del
+      repositorio que ambos citan? El informe no lo decide.
+  - paso: 5
+    accion: "Registrar la nota definitiva"
+    detalle: |
+      Con el informe leído, la decisión se registra con
+      `flujo_registrar_nota_definitiva.py` (ver `registrar_nota_definitiva.yaml`).
+      Este flujo no escribe en las actas ni en el libro de notas.
+
+expected_outputs:
+  - "comparacion_cruzada.csv — un renglón por par de ítems, con ámbito, ratio y el texto completo de ambos lados."
+  - "comparacion_cruzada.tex / .pdf — banner, contrato del informe, tabla de entregas, pares con enunciado y texto, tabla de calibración y método."
+  - "JSON por stdout (--json) — conteos, `pares`, `por_estudiante`, `cercanos`, rutas y `caracteres_perdidos`."
+  - "Códigos: 0 sin pares · 1 E/S o verificación fallida · 3 fuente/clave/uso · 4 red o credenciales · 5 hay pares que revisar a mano."
+
+edge_cases:
+  - caso: "No hay pares por encima del umbral"
+    respuesta: |
+      Código 0 y un PDF que lo dice con el conteo de comparaciones y la tabla de
+      calibración. No es un fallo y no debe leerse como «no se pudo medir»: si el
+      máximo reportado está muy por debajo del umbral, la comparación midió.
+  - caso: "Hay pares"
+    respuesta: |
+      Código 5 (aviso, no error). El par está en el CSV con el texto completo y en
+      el PDF con el enunciado de cada lado. No se marca ninguna fila del acta: la
+      consecuencia sobre la nota es una decisión del docente, no del script.
+  - caso: "Dos roles comparten enunciado"
+    respuesta: |
+      El informe sigue siendo válido, pero la interpretación «entre grupos» deja
+      de ser fuerte para ese par: hay que leerlo como intramural. Si el
+      cuestionario se diseñó así, anotarlo en la bitácora de la semana.
+  - caso: "Un ítem está en `justificacion_evidencia` de un rol y en otro no"
+    respuesta: |
+      La exención se aplica por rol: el ítem exento de un cuestionario no se
+      compara desde ese lado, pero sí desde el otro. Es lo correcto: el artefacto
+      que se pega es el de ese examen.
+  - caso: "El alumno pegó texto de otro compañero en su propia entrega"
+    respuesta: |
+      Aparece como par con ratio alto y `ambito` según los cuestionarios. `Pegas`
+      lo hace visible pero no distingue pegar apuntes propios de pegar a un
+      compañero: el texto es lo único verificable.
+  - caso: "Dos alumnos citan la misma definición del repositorio"
+    respuesta: |
+      Falso positivo esperado. El enunciado invita a apoyarse en el repositorio,
+      así que una frase idéntica puede ser legítima. El bloque del par imprime el
+      enunciado para que el docente distinga cita de copia; si el caso se repite
+      mucho, subir `--umbral` y dejarlo documentado en la bitácora.
+  - caso: "Una entrega no valida"
+    respuesta: |
+      Se lista en `avisos` con su ruta y **no** entra en la comparación. Comparar
+      un JSON corrupto produciría pares fantasma.
+  - caso: "La salida caería fuera de una ruta ignorada por git"
+    respuesta: |
+      Código 3 antes de escribir nada. El informe lleva nombres, cédulas y texto
+      íntegro de los alumnos: solo puede vivir en `cursos/<CURSO>/evaluaciones/
+      resultados/` o en `.tmp/`.
+  - caso: "El PDF no compila"
+    respuesta: |
+      La capa 3 devuelve 1 con el motivo; la capa 2 lo verifica otra vez (existe,
+      tamaño, `\\end{document}`) y falla si no cuadra. El CSV y el JSON se
+      conservan: la comparación ya está hecha y perderla por un fallo de LaTeX
+      sería tirar el trabajo.
+  - caso: "Caracteres que pdflatex no compone"
+    respuesta: |
+      Se traducen a su macro (Ω, μ, →, ≥, “ ”, …) y lo que no esté mapeado se
+      sustituye por `?` y se cuenta en `caracteres_perdidos`. Nunca se pierde en
+      silencio ni rompe la compilación.
+
+verification:
+  - "La capa 2 no se cree el resumen: exige que el CSV tenga exactamente tantas filas como pares reportados, que el .tex cierre con \\end{document} y que el PDF exista y no sea diminuto."
+  - "El determinismo se prueba con el mismo conjunto en orden invertido: el JSON debe ser idéntico (orientación canónica de los pares)."
+  - "Los tests no tocan la red: fijan aplanado, ámbitos, exclusión de evidencia, umbral inclusivo, auto-comparación, escapado, CSV y truncado del PDF."
+
+privacy: |
+  Los artefactos llevan nombres, cédulas y el texto íntegro de las
+  justificaciones. Solo se escriben en rutas que `git check-ignore` confirma
+  ignoradas (`cursos/*/evaluaciones/resultados/**` o `.tmp/`); si no lo están, el
+  flujo falla con código 3 antes de escribir. El repo del curso es público: un
+  CSV con cédulas en el índice sería una fuga.

@@ -1,25 +1,32 @@
 #!/usr/bin/env python3
-"""Capa 2: genera la tabla privada que faceda justificaciones y explicaciones.
+"""Capa 2: compara las justificaciones de varios cuestionarios entre sí.
 
-No decide nada: valida las fuentes, invoca la capa 3 y comprueba que los
-archivos que ésta dice haber escrito existen y cuadran. La tabla contiene
-nombres, cédulas y la clave, así que la capa 3 sólo escribe en rutas ignoradas
-por git; aquí se verifica además que los caminos reportados existen de verdad.
+Orquesta `execution/comparar_justificaciones.py`. Aquí no se decide nada sobre
+las notas ni se marca a nadie: la capa 3 mide similitud de texto y emite JSON,
+CSV y PDF; este flujo resuelve rutas, encadena el script, **verifica** que los
+tres artefactos existen y que lo que la capa 3 dice haber encontrado está en el
+CSV, y deja trazabilidad.
+
+El informe lleva nombres y cédulas, así que la capa 3 solo escribe en rutas que
+git ignora; este flujo comprueba además que el conteo de filas del CSV coincide
+con los pares reportados (un informe que dice «3 pares» y trae 0 filas es peor
+que no tenerlo).
 
 Uso:
-    python3 flujo_comparar_justificaciones.py --check
-    python3 flujo_comparar_justificaciones.py --json
-    python3 flujo_comparar_justificaciones.py --local .tmp/resultados --sin-pdf
+    python3 flujo_comparar_justificaciones.py --fuente A.md --fuente B.md ...
+    python3 flujo_comparar_justificaciones.py --fuente ... --solo-entre-grupos
+    python3 flujo_comparar_justificaciones.py --fuente ... --check
 
-Códigos: 0 ok · 1 E/S · 3 fuente/ruta inválida · 4 red/credenciales ·
-5 entregas descartadas · 6 verificación del flujo fallida.
+Códigos de salida: 0 sin pares · 1 E/S o verificación fallida · 3 fuente/clave
+inválida o uso incorrecto · 4 red/credenciales · 5 hay pares por encima del
+umbral (revisar a mano; no es un error del flujo).
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
-import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -28,39 +35,73 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent
 EJECUCION = RAIZ / "execution"
 PYTHON = sys.executable
-SCRIPT = EJECUCION / "comparar_justificaciones.py"
+COMPARADOR = EJECUCION / "comparar_justificaciones.py"
 SESION_LOG = EJECUCION / "sesion_log.py"
 ALERTAR = EJECUCION / "alert_user.py"
-SEMANA = "SEMANA_02"
 
 DIAGNOSTICO = {
-    0: "tabla generada",
-    1: "error de E/S",
-    3: "fuente o ruta de salida inválida",
-    4: "red o credenciales",
-    5: "hubo entregas descartadas (se informan en `descartados`)",
-    6: "falló la verificación del flujo",
+    0: "sin pares por encima del umbral",
+    1: "error de E/S o verificación fallida",
+    3: "fuente/clave inválida o uso incorrecto",
+    4: "red o credenciales (token ausente, 401/403/404)",
+    5: "hay pares por encima del umbral: revisar a mano",
 }
 
 sys.path.insert(0, str(EJECUCION))
-import comparar_justificaciones as C  # noqa: E402  (capa 3: regla única de descubrimiento)
 import run_state  # noqa: E402  (capa 3: vista por corrida)
 
 
-def _trazar(run_id: str, tipo: str, datos: dict) -> None:
+def _trazar(run_id: str, tipo: str, datos: dict) -> bool:
     try:
-        subprocess.run(
-            [PYTHON, str(SESION_LOG), "add", "--run", run_id, "--tipo", tipo,
-             "--datos", json.dumps(datos, ensure_ascii=False)],
-            cwd=RAIZ, capture_output=True, text=True, timeout=60,
+        proc = subprocess.run(
+            [
+                PYTHON,
+                str(SESION_LOG),
+                "add",
+                "--run",
+                run_id,
+                "--tipo",
+                tipo,
+                "--datos",
+                json.dumps(datos, ensure_ascii=False),
+            ],
+            cwd=RAIZ,
+            capture_output=True,
+            text=True,
+            timeout=60,
         )
     except (OSError, subprocess.SubprocessError):
-        pass
+        return False
+    return proc.returncode == 0
 
 
-def _ejecutar(cmd: list[str]) -> dict:
+def _comparar(args: argparse.Namespace) -> dict:
+    cmd = [PYTHON, str(COMPARADOR), "--json", "--umbral", str(args.umbral)]
+    for fuente in args.fuente:
+        cmd.extend(["--fuente", fuente])
+    for respuestas in args.respuestas or []:
+        cmd.extend(["--respuestas", respuestas])
+    for flag, valor in (
+        ("--repo", args.repo),
+        ("--rama", args.rama),
+        ("--token-env", args.token_env),
+        ("--salida-dir", args.salida_dir),
+        ("--nombre", args.nombre),
+        ("--fecha", args.fecha),
+    ):
+        if valor:
+            cmd.extend([flag, valor])
+    cmd.extend(["--min-caracteres", str(args.min_caracteres)])
+    cmd.extend(["--max-pares-pdf", str(args.max_pares_pdf)])
+    cmd.extend(["--mostrar-cercanos", str(args.mostrar_cercanos)])
+    if args.solo_entre_grupos:
+        cmd.append("--solo-entre-grupos")
+    if args.sin_pdf:
+        cmd.append("--sin-pdf")
+    if args.check:
+        cmd.append("--check")
     try:
-        proc = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=900)
+        proc = subprocess.run(cmd, cwd=RAIZ, capture_output=True, text=True, timeout=1800)
     except (OSError, subprocess.SubprocessError) as exc:
         return {"status": "error", "code": 1, "message": f"no se pudo ejecutar: {exc}"}
     try:
@@ -75,141 +116,244 @@ def _ejecutar(cmd: list[str]) -> dict:
     return datos
 
 
-def _verificar(resultado: dict, sin_pdf: bool) -> list[str]:
-    """Comprueba archivos, filas y que la tabla lleva la etiqueta de privacidad."""
+def _verificar(resultado: dict, sin_pdf: bool, check: bool) -> list[str]:
+    """Comprueba que lo que la capa 3 dice haber medido está donde dice."""
     problemas: list[str] = []
-    ruta_md = Path(str(resultado.get("md") or ""))
-    if not ruta_md.is_file():
-        return [f"la capa 3 no escribió el Markdown: {ruta_md}"]
-    contenido = ruta_md.read_text(encoding="utf-8", errors="ignore")
-    if len(contenido) < 100 or "# Comparativa de justificaciones" not in contenido:
-        problemas.append("el Markdown no parece la tabla esperada")
-    filas = resultado.get("filas")
-    if not isinstance(filas, int):
-        return problemas + ["la capa 3 no reportó `filas`"]
-    coincide = re.search(r"(?m)^> filas: (\d+)$", contenido)
-    if coincide is None or int(coincide.group(1)) != filas:
-        problemas.append(f"el Markdown no declara {filas} filas")
-    if "uso docente" not in contenido.lower():
-        problemas.append("la tabla no lleva el aviso de uso docente privado")
-    mal = resultado.get("mal_dirigidas")
-    if isinstance(mal, list) and mal:
-        if "Entregas mal dirigidas" not in contenido:
-            problemas.append("la capa 3 excluyó entregas pero no lo declara en el Markdown")
-        coincide_mal = re.search(r"(?m)^> mal dirigidas: (\d+)$", contenido)
-        if coincide_mal is None or int(coincide_mal.group(1)) != len(mal):
-            problemas.append(f"el Markdown no declara {len(mal)} entregas mal dirigidas")
+    if check:
+        roles = resultado.get("roles")
+        if not isinstance(roles, list) or not roles:
+            problemas.append("--check no reportó roles: no se validó ninguna fuente")
+        return problemas
+
+    pares = resultado.get("pares")
+    comparaciones = resultado.get("comparaciones")
+    unidades = resultado.get("unidades")
+    if not isinstance(pares, int) or not isinstance(comparaciones, int):
+        problemas.append("la capa 3 no reportó `pares` y `comparaciones`")
+        pares = None
+    if not isinstance(unidades, int) or unidades < 1:
+        problemas.append("la capa 3 no reportó justificaciones comparadas (`unidades`)")
+    elif isinstance(comparaciones, int):
+        if comparaciones < 1 and unidades > 1:
+            problemas.append(
+                f"se compararon {unidades} justificaciones pero 0 comparaciones: "
+                "revisar los filtros (¿--solo-entre-grupos con un solo cuestionario?)"
+            )
+        if isinstance(pares, int) and pares > comparaciones:
+            problemas.append(
+                f"pares={pares} no puede superar comparaciones={comparaciones}"
+            )
+
+    ruta_csv = resultado.get("csv")
+    if not ruta_csv:
+        problemas.append("la capa 3 no reportó `csv`")
+    else:
+        csv_path = Path(ruta_csv)
+        if not csv_path.is_file():
+            problemas.append(f"el CSV no existe: {csv_path}")
+        else:
+            try:
+                with csv_path.open(newline="", encoding="utf-8") as fh:
+                    filas = list(csv.DictReader(fh))
+            except (OSError, csv.Error) as exc:
+                problemas.append(f"el CSV no se pudo leer: {exc}")
+            else:
+                if isinstance(pares, int) and len(filas) != pares:
+                    problemas.append(
+                        f"el CSV tiene {len(filas)} fila(s) y la capa 3 "
+                        f"reportó {pares} par(es)"
+                    )
+
+    ruta_tex = resultado.get("tex")
+    if not ruta_tex:
+        problemas.append("la capa 3 no reportó `tex`")
+    else:
+        tex_path = Path(ruta_tex)
+        if not tex_path.is_file() or tex_path.stat().st_size < 512:
+            problemas.append(f"el .tex no existe o está vacío: {tex_path}")
+        elif "\\end{document}" not in tex_path.read_text(
+            encoding="utf-8", errors="ignore"
+        ):
+            problemas.append(f"el .tex está truncado (sin \\end{{document}}): {tex_path}")
+
     if not sin_pdf:
-        ruta_pdf = Path(str(resultado.get("pdf") or ""))
-        if not ruta_pdf.is_file():
-            problemas.append(f"la capa 3 no escribió el PDF: {ruta_pdf}")
-        elif ruta_pdf.stat().st_size < 2048:
+        ruta_pdf = resultado.get("pdf")
+        if not ruta_pdf:
+            problemas.append("se pidió PDF y la capa 3 no reportó `pdf`")
+        elif not Path(ruta_pdf).is_file():
+            problemas.append(f"el PDF no existe: {ruta_pdf}")
+        elif Path(ruta_pdf).stat().st_size < 2048:
             problemas.append(f"el PDF es sospechosamente pequeño: {ruta_pdf}")
+        if resultado.get("pdf_ok") is False:
+            problemas.append("la capa 3 reportó que el PDF no compiló")
+
     return problemas
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--fuente", action="append", default=[], help="Markdown (repetible).")
-    parser.add_argument("--semana", default=SEMANA, help="Carpeta bajo evaluaciones/web/.")
-    parser.add_argument("--repo", default=None, help="Repo privado de resultados.")
-    parser.add_argument("--rama", default="main", help="Rama del repo.")
-    parser.add_argument("--local", default=None, help="Lee JSON locales en vez de la API.")
-    parser.add_argument("--token-env", default=None, help="Variable del token de lectura.")
-    parser.add_argument(
-        "--mal-dirigidas", default=None,
-        help="JSON de entregas a excluir (default: <SEMANA>/revision/mal_dirigidas.json).",
+    parser = argparse.ArgumentParser(
+        description=(
+            "Compara las justificaciones de varios cuestionarios (p. ej. los roles "
+            "de una semana) y emite JSON, CSV y PDF para que el docente decida."
+        )
     )
-    parser.add_argument("--salida", default=None, help="Ruta del Markdown.")
-    parser.add_argument("--pdf", default=None, help="Ruta del PDF.")
-    parser.add_argument("--sin-pdf", action="store_true", help="Sólo Markdown.")
-    parser.add_argument("--check", action="store_true", help="Sólo valida fuentes.")
+    parser.add_argument(
+        "--fuente",
+        action="append",
+        required=True,
+        help="Markdown de un cuestionario. Repetir una vez por rol.",
+    )
+    parser.add_argument(
+        "--respuestas",
+        action="append",
+        default=[],
+        help="Archivo de respuestas de la fuente correspondiente (se empareja por orden).",
+    )
+    parser.add_argument("--repo", default=None, help="owner/repo privado de resultados.")
+    parser.add_argument("--rama", default="main", help="Rama del repo.")
+    parser.add_argument("--token-env", default=None, help="Variable con el token de lectura.")
+    parser.add_argument("--umbral", type=float, default=0.85, help="Similitud mínima (0,1].")
+    parser.add_argument(
+        "--min-caracteres", type=int, default=40, help="Longitud mínima comparada."
+    )
+    parser.add_argument(
+        "--solo-entre-grupos",
+        action="store_true",
+        help="Ignora los pares dentro del mismo cuestionario (ya los ve el acta).",
+    )
+    parser.add_argument(
+        "--mostrar-cercanos", type=int, default=5, help="Pares de calibración (0 = ninguno)."
+    )
+    parser.add_argument(
+        "--max-pares-pdf", type=int, default=40, help="Máximo de bloques en el PDF."
+    )
+    parser.add_argument("--salida-dir", default=None, help="Carpeta de salida.")
+    parser.add_argument("--nombre", default="comparacion_cruzada", help="Nombre base.")
+    parser.add_argument("--fecha", default=None, help="Fecha del informe (por defecto, hoy).")
+    parser.add_argument("--sin-pdf", action="store_true", help="No generar el PDF.")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Valida fuentes y umbrales sin descargar nada ni llamar a la API.",
+    )
     parser.add_argument("--json", action="store_true", help="Salida JSON.")
     parser.add_argument("--no-alert", action="store_true", help="Sin alerta audible.")
     args = parser.parse_args()
 
-    fuentes: list[Path]
-    if args.fuente:
-        fuentes = [Path(f).resolve() for f in args.fuente]
-    else:
-        try:
-            patron = C.patron_fuentes(args.semana)
-        except C.ComparacionError as exc:
-            print(f"FALLA (3): {exc}", file=sys.stderr)
-            return 3
-        carpeta = RAIZ / "cursos/CYBERSEGURIDAD/evaluaciones/web" / args.semana / "fuentes"
-        fuentes = sorted(p for p in carpeta.glob(patron) if p.is_file())
-    if not fuentes:
-        print("FALLA (3): no hay fuentes; pasar --fuente o revisar --semana", file=sys.stderr)
-        return 3
-
     run_id = run_state.run_id_de_la_corrida("comparar-justificaciones")
-    vista = run_state.ruta_vista(run_id)
-    _trazar(run_id, "flujo/inicio", {
-        "fuentes": [f.name for f in fuentes], "check": args.check, "local": bool(args.local),
-    })
+    ruta_estado = run_state.ruta_vista(run_id)
+    _trazar(
+        run_id,
+        "flujo/inicio",
+        {
+            "fuentes": args.fuente,
+            "umbral": args.umbral,
+            "solo_entre_grupos": args.solo_entre_grupos,
+            "check": args.check,
+        },
+    )
 
-    cmd = [PYTHON, str(SCRIPT)]
-    for fuente in fuentes:
-        cmd += ["--fuente", str(fuente)]
-    if not args.fuente:
-        cmd += ["--semana", args.semana]
-    for flag, valor in (
-        ("--repo", args.repo), ("--rama", args.rama), ("--local", args.local),
-        ("--token-env", args.token_env), ("--mal-dirigidas", args.mal_dirigidas),
-        ("--salida", args.salida), ("--pdf", args.pdf),
-    ):
-        if valor:
-            cmd += [flag, valor]
-    if args.sin_pdf:
-        cmd.append("--sin-pdf")
-    if args.check:
-        cmd.append("--check")
-    cmd.append("--json")
+    resultado = _comparar(args)
+    codigo = int(resultado.get("code", 1))
+    problemas_verificacion: list[str] = []
+    if codigo in (0, 5):
+        problemas_verificacion = _verificar(resultado, args.sin_pdf, args.check)
+        if problemas_verificacion:
+            codigo = 1
+            resultado["status"] = "error"
+            resultado["message"] = "; ".join(problemas_verificacion)
 
-    datos = _ejecutar(cmd)
-    codigo = int(datos.get("code", 1))
-    if args.check:
-        problemas: list[str] = []
-    elif codigo == 0:
-        problemas = _verificar(datos, args.sin_pdf)
-        if problemas:
-            codigo = 6
-    else:
-        problemas = []
+    estado = "ok" if codigo == 0 else ("aviso" if codigo == 5 else "error")
 
-    if vista is not None:
-        run_state.escribir_vista(vista, {
-            "run_id": run_id,
-            "current_step": 1,
-            "status": "ok" if codigo == 0 else "error",
+    if ruta_estado is not None:
+        run_state.escribir_vista(
+            ruta_estado,
+            {
+                "run_id": run_id,
+                "current_step": 1,
+                "status": estado,
+                "exit_code": codigo,
+                "pares": resultado.get("pares"),
+                "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            },
+        )
+
+    _trazar(
+        run_id,
+        "flujo/fin",
+        {
+            "status": estado,
             "exit_code": codigo,
-            "updated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        })
-    _trazar(run_id, "flujo/fin", {"status": "ok" if codigo == 0 else "error", "exit_code": codigo})
-    if vista is not None:
-        run_state.retirar_vista(vista)
+            "pares": resultado.get("pares"),
+            "comparaciones": resultado.get("comparaciones"),
+            "unidades": resultado.get("unidades"),
+            "verificacion": problemas_verificacion,
+        },
+    )
+    if ruta_estado is not None:
+        run_state.retirar_vista(ruta_estado)
 
-    if problemas:
-        datos["problemas_verificacion"] = problemas
-    datos["diagnostico"] = DIAGNOSTICO.get(codigo, "desconocido")
     if args.json:
-        print(json.dumps(datos, ensure_ascii=False, indent=2))
-    elif codigo == 0:
-        print(f"Tabla generada: {datos.get('md')} ({datos.get('filas')} filas).")
-        if not args.sin_pdf:
-            print(f"PDF: {datos.get('pdf')}")
+        if problemas_verificacion:
+            resultado["problemas_verificacion"] = problemas_verificacion
+        resultado["diagnostico"] = DIAGNOSTICO.get(codigo, "desconocido")
+        print(json.dumps(resultado, ensure_ascii=False, indent=2))
+    elif codigo in (0, 5):
+        print(
+            f"Comparación cruzada — {resultado.get('unidades')} justificación(es) "
+            f"de {resultado.get('entregas')} entrega(s), "
+            f"{resultado.get('comparaciones')} comparación(es)"
+        )
+        print(f"  pares >= {resultado.get('umbral')}: {resultado.get('pares')}")
+        print(f"  CSV: {resultado.get('csv')}")
+        if resultado.get("pdf"):
+            print(f"  PDF: {resultado.get('pdf')}")
+        for par in resultado.get("por_estudiante", []) or []:
+            a, b = par["estudiantes"]
+            print(
+                f"    {par['ratio_maximo']:.3f} {par['ambito']}: "
+                f"{a['rol']} {a['cedula']} <-> {b['rol']} {b['cedula']} "
+                f"({len(par['items'])} par(es) de ítem)"
+            )
+        if codigo == 5:
+            print(
+                "  AVISO: hay prosa compartida; leerla antes de fijar la nota "
+                "definitiva. No es prueba de copia."
+            )
     else:
-        mensaje = datos.get("message") or "; ".join(problemas) or datos["diagnostico"]
-        print(f"FALLA ({codigo}): {mensaje}", file=sys.stderr)
+        print(
+            f"FALLA ({codigo}): {resultado.get('message', DIAGNOSTICO.get(codigo, 'error'))}",
+            file=sys.stderr,
+        )
+        for problema in problemas_verificacion:
+            print(f"  - {problema}", file=sys.stderr)
+        for aviso in resultado.get("avisos", []) or []:
+            print(f"  ! {aviso}", file=sys.stderr)
 
-    if codigo == 0 and not args.check and not args.no_alert:
+    if codigo in (0, 5) and not args.no_alert:
         try:
-            subprocess.run([PYTHON, str(ALERTAR), "success"], cwd=RAIZ, capture_output=True, timeout=30)
+            subprocess.run(
+                [
+                    PYTHON,
+                    str(ALERTAR),
+                    "success" if codigo == 0 else "waiting",
+                    "--message",
+                    (
+                        "Comparación cruzada sin pares"
+                        if codigo == 0
+                        else f"{resultado.get('pares')} par(es) a revisar"
+                    ),
+                ],
+                cwd=RAIZ,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
         except (OSError, subprocess.SubprocessError):
             pass
+
     return codigo
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
