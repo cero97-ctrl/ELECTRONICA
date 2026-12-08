@@ -540,7 +540,12 @@ El veredicto es del docente.
 
 \section*{Entregas comparadas}
 \begin{center}\small
-\begin{tabular}{llllrrr}
+% Rol y Nombre van en columnas `p{}` a propósito: con `l` su ancho lo fija la
+% celda más larga del grupo ("Legal --- Reporte técnico", "Andirson Moise
+% Caballero Barreto") y la tabla se sale del margen (Overfull \hbox de 20,75 pt
+% medido en S02, trampa 11 de `.agent/latex.md`). Las columnas de `l`/`r` cortas
+% no pueden desbordar. El `@{}` recorta el \tabcolsep de los bordes.
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.1cm} l l >{\raggedright\arraybackslash}p{4.3cm} r r r@{}}
 \toprule
 Rol & Grupo & Cédula & Nombre & Justif. & """
         + dr.ETIQUETA_PEGAS

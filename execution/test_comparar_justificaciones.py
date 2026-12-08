@@ -284,6 +284,13 @@ def test_latex() -> None:
     comprobar("la columna de pegados usa el nombre compartido",
               comparar_mod.dr.ETIQUETA_PEGAS in latex
               and r"\textbf{Pegas}" not in latex)
+    # S02: con `{llllrrr}` el ancho lo fijaba la celda más larga y la tabla se
+    # salía del margen (Overfull de 20,75 pt). Rol y Nombre deben ser `p{}`.
+    comprobar("la tabla de entregas no usa columnas de ancho libre para texto",
+              r"\begin{tabular}{llllrrr}" not in latex
+              and "p{3.1cm}" in latex
+              and "p{4.3cm}" in latex,
+              latex[latex.find("Entregas comparadas"):][:400])
 
     resultado_vacio = comparar_mod.comparar([a], umbral=0.85)
     latex_vacio, _ = comparar_mod.latex_informe(

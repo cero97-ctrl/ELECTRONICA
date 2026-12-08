@@ -124,5 +124,25 @@ cierre_s02_aparato_evaluacion
       para no chocar con el escape.
     - `test_descargar_resultados` = 182/182 (mapa Unicode + cortes de token).
 
+- **F5 — acta semanal y comparación cruzada.** Con las 4 actas por rol como
+  entrada:
+  - `flujo_acta_cuestionario.py --consolidar --semana 2 --curso CYBERSEGURIDAD
+    --actas-dir .../actas_grupo --listas-dir .../listas --salida-dir .../SEMANA_02`
+    → `acta_semana_02.{tex,pdf}`: 7 entregas válidas, 4 grupos, `a_revisar=0`,
+    0 `!`, 0 overfull. Las 3 mal dirigidas no entran a la tabla pero sí aparecen
+    anotadas como faltantes ("no se compara contra la clave Legal"), y
+    `V-31157199` (Alfonzo) aparece como `Sin entrega` del grupo 4.
+  - `flujo_comparar_justificaciones.py` con las 4 fuentes S2 → 10 entregas
+    (mal dirigidas **incluidas**), 4500 comparaciones, **0 pares** sobre 0,85,
+    0 caracteres perdidos. Calibración: el máximo es 82,5 % y es *mismo grupo*
+    (Rojo p3 vs Rojo p3); entre grupos queda por debajo. El CSV de pares sale
+    solo con cabecera, que es correcto cuando no hay ninguno.
+  - **Tercer fallo cazado (tabla de entregas del PDF cruzado):** con
+    `\begin{tabular}{llllrrr}` el ancho de Rol/Nombre lo fijaba la celda más
+    larga y la tabla daba `Overfull \hbox (20,75pt)`. Se pasaron ambas a `p{}`
+    (`p{3,1cm}` y `p{4,3cm}` con `>{\raggedright\arraybackslash}`) y se recortó
+    el `\tabcolsep` de los bordes con `@{}`: 0 overfull. Test nuevo en
+    `test_comparar_justificaciones` (76 aserciones) que prohíbe volver a `llllrrr`.
+
 ## Pendientes
 - (Qué queda abierto; pendientes acordados de otras sesiones que NO se tocaron.)
