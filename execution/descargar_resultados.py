@@ -65,6 +65,8 @@ sys.path.insert(0, str(RAIZ / "execution"))
 
 import md_a_html  # noqa: E402  (capa 3: formato del cuestionario y su clave)
 import token_resultados  # noqa: E402  (capa 3: nombre del token por repo, compartido con el despliegue)
+import exclusiones_entregas  # noqa: E402  (capa 3: mal dirigidas, dato compartido)
+import barajar_cuestionario  # noqa: E402  (capa 3: _clave_degenerada, constancia todo-A)
 from execution.notas_definitivas import (  # noqa: E402
     COLUMNAS as COLUMNAS_DEFINITIVAS,
     cedulas_de_acta,
@@ -199,6 +201,21 @@ def recalcular(respuestas: dict[str, str], clave: dict[int, str]) -> tuple[int, 
         return 0, 0, 0.0
     aciertos = sum(1 for n in clave if respuestas.get(str(n)) == clave[n])
     return aciertos, total, round(10 * aciertos * 100 / total) / 100
+
+
+def letra_dominante(clave: dict[int, str]) -> str | None:
+    """Letra que más se repite en la clave; desempate determinista por orden.
+
+    Se usa para la constancia de clave degenerada (p. ej. todo-A en S02): si una
+    letra concentra más de la mitad de las respuestas, marcar a quien la eligió
+    en TODAS las preguntas avisa de que esa nota no distingue acierto de azar.
+    """
+    if not clave:
+        return None
+    cuenta: dict[str, int] = {}
+    for letra in clave.values():
+        cuenta[letra] = cuenta.get(letra, 0) + 1
+    return sorted(cuenta.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
 
 
 def normalizar_justificaciones(
@@ -723,6 +740,9 @@ def latex_acta(
     fecha: str,
     grupos: int,
     cobertura: dict | None,
+    excluidas: list[dict] | None = None,
+    clave_concentrada: bool = False,
+    letra_dominante_clave: str | None = None,
 ) -> str:
     from execution.estilo_infografia import PREAMBULO_INFOGRAFIA
 
@@ -742,7 +762,12 @@ def latex_acta(
                     _tex(r["cedula"]),
                     _tex(r["nombre"]),
                     f"{r['aciertos']}/{r['total']}",
-                    f"{float(r['nota_recalculada']):.2f}",
+                    f"{float(r['nota_recalculada']):.2f}"
+                    + (
+                        r"\,\textdagger"
+                        if (clave_concentrada and r.get("todo_dominante"))
+                        else ""
+                    ),
                     _nota_definitiva_tex(r),
                     _pegas_tex(r),
                     _duracion_tex(r),
@@ -791,6 +816,11 @@ def latex_acta(
             items = "\n".join(
                 f"\\item {_tex(f['nombre']) or '(sin nombre)'} --- \\texttt{{{_tex(f['cedula'])}}}"
                 + (f", grupo {f['grupo']}" if f.get("grupo") else "")
+                + (
+                    f" --- \\textit{{{_tex(f['anotacion'])}}}"
+                    if f.get("anotacion")
+                    else ""
+                )
                 for f in sin_calificar
             )
             cerrado = ""
@@ -846,6 +876,51 @@ def latex_acta(
             r"\begin{tcolorbox}[cajaContenido, title={A revisar a mano}]"
             f"\n{len(revisables)} fila(s) no publicables tal cual:\n"
             "\\begin{itemize}\n" + "\n".join(motivos_tex) + "\n\\end{itemize}\n\\end{tcolorbox}"
+        )
+
+    # Caja de entregas mal dirigidas (excluidas del acta y de la cobertura).
+    excluidas_tex = ""
+    if excluidas:
+        items_excl = "\n".join(
+            f"\\item {_tex(e.get('nombre') or '(sin nombre)')} --- "
+            f"\\texttt{{{_tex(e.get('cedula') or '')}}}"
+            + (
+                f", archivada en grupo {e['grupo_archivado']}"
+                if e.get("grupo_archivado")
+                else ""
+            )
+            + (
+                f", pertenece a {_tex(e['rol_real'])}/G{e['grupo_real']}"
+                if e.get("rol_real") and e.get("grupo_real")
+                else ""
+            )
+            + f": {_tex(e.get('motivo') or '')}"
+            for e in excluidas
+        )
+        excluidas_tex = (
+            "\n\n"
+            r"\begin{tcolorbox}[cajaContenido, title={Entregas mal dirigidas (excluidas)}]"
+            f"\n{len(excluidas)} entrega(s) archivadas en este Worker pero que pertenecen "
+            "a otro grupo. NO se comparan contra esta clave y no cuentan en la cobertura; "
+            "se listan para reenvío o tratamiento manual:\n"
+            f"\\begin{{itemize}}\n{items_excl}\n\\end{{itemize}}\n\\end{{tcolorbox}}"
+        )
+
+    # Aviso de clave degenerada: no cambia nota ni estado, solo contexto. Las
+    # filas marcadas con \textdagger{} respondieron la letra dominante en todas
+    # las preguntas, así que con esta clave un acierto total no distingue saber
+    # de responder al azar.
+    concentrada_tex = ""
+    if clave_concentrada and letra_dominante_clave:
+        concentrada_tex = (
+            "\n\n"
+            r"\begin{tcolorbox}[cajaContenido, title={Clave degenerada (aviso)}]"
+            "\nLa clave vigente concentra más de la mitad de las respuestas en la letra "
+            f"\\textbf{{{_tex(letra_dominante_clave)}}}. Las filas marcadas con "
+            r"\textdagger{} respondieron esa letra en TODAS las preguntas: con esta "
+            "clave, un acierto total no distingue saber de responder al azar. No cambia "
+            "la nota ni el estado; es contexto para la lectura del docente.\n"
+            "\\end{tcolorbox}"
         )
 
     promedio = "--" if datos["promedio"] is None else f"{datos['promedio']:.2f}"
@@ -925,6 +1000,8 @@ def latex_acta(
 
 """
         + cobertura_tex
+        + excluidas_tex
+        + concentrada_tex
         + revision_tex
         + r"""
 
@@ -1242,6 +1319,18 @@ def main() -> int:
     parser.add_argument("--cuestionario", default=None, help="Id del cuestionario (slug de la fuente).")
     parser.add_argument("--lista", default=None, help="Nómina CSV/YAML para detectar faltantes.")
     parser.add_argument(
+        "--mal-dirigidas",
+        default=None,
+        metavar="JSON",
+        help=(
+            "Reglas de entregas mal dirigidas (JSON). Por defecto, "
+            "<fuente>.parent.parent/revision/mal_dirigidas.json si existe. Las "
+            "entregas archivadas en este Worker pero que pertenecen a otro grupo "
+            "se excluyen del acta y de la cobertura, y se listan aparte con su "
+            "motivo. Archivo roto = fallo (código 3), nunca exclusión a medias."
+        ),
+    )
+    parser.add_argument(
         "--calificaciones",
         default=None,
         metavar="YAML",
@@ -1330,6 +1419,16 @@ def main() -> int:
     cuestionario = args.cuestionario or md_a_html._slug(fuente.stem)
     curso = str(meta.get("curso") or "CURSO")
     titulo = str(meta.get("titulo") or cuestionario)
+
+    # --- exclusiones (mal dirigidas): dato explícito, falla rápido si está roto ---
+    try:
+        ruta_mal_dirigidas = exclusiones_entregas.ruta_mal_dirigidas(
+            [fuente],
+            Path(args.mal_dirigidas).resolve() if args.mal_dirigidas else None,
+        )
+        reglas_mal_dirigidas = exclusiones_entregas.leer_mal_dirigidas(ruta_mal_dirigidas)
+    except exclusiones_entregas.ExclusionError as exc:
+        return terminar(_resultado("error", EXIT_DATOS, message=str(exc)), EXIT_DATOS)
 
     repo = args.repo or _repo_por_defecto()
     if not repo:
@@ -1447,6 +1546,16 @@ def main() -> int:
             continue
         registros.append(registro)
 
+    # Excluir las mal dirigidas ANTES de las copias y la cobertura: respondieron
+    # otro examen, así que no deben influir en la detección de copias del grupo
+    # ni contar como entrega propia. Es un dato (el JSON de reglas), no una
+    # decisión del script.
+    excluidos: list[dict] = []
+    if reglas_mal_dirigidas:
+        registros, excluidos = exclusiones_entregas.filtrar(
+            registros, reglas_mal_dirigidas, cuestionario
+        )
+
     copias = marcar_copias(
         registros,
         datos_fuente["justificacion_items"],
@@ -1458,6 +1567,21 @@ def main() -> int:
         avisos.extend(f"{r['archivo']}: {a}" for a in r["avisos"])
     for item in invalidos:
         avisos.extend(f"{item['archivo']}: {a}" for a in item["avisos"])
+    if excluidos:
+        avisos.append(
+            f"{len(excluidos)} entrega(s) mal dirigidas excluidas del acta "
+            f"(archivadas en este Worker pero de otro grupo)"
+        )
+        cedulas_excluidas = {e["cedula"] for e in excluidos}
+        for regla in exclusiones_entregas.reglas_para(
+            reglas_mal_dirigidas, cuestionario
+        ).values():
+            if regla["cedula"] not in cedulas_excluidas:
+                avisos.append(
+                    f"la regla de mal dirigida de {regla['cedula']} no casó con "
+                    f"ninguna entrega archivada en {cuestionario} (regla obsoleta "
+                    f"o ese alumno no llegó a enviar)"
+                )
 
     cobertura = None
     if args.lista:
@@ -1538,6 +1662,19 @@ def main() -> int:
     datos_resumen = resumen(registros)
     fecha = args.fecha or datos_resumen["ultimo_envio"] or ""
 
+    # Constancia de clave degenerada (p. ej. todo-A en S02): si la clave vigente
+    # concentra más de la mitad en una letra, marcar a quien la eligió en TODAS
+    # las preguntas. NO cambia el estado ni la nota: solo añade un aviso y un
+    # \textdagger{} en la fila para que el docente sepa que ese acierto total no
+    # distingue saber de azar. La marca es en memoria; el CSV no lleva columna
+    # nueva (su esquema es fijo y lo verifica el consolidado semanal).
+    clave_concentrada = barajar_cuestionario._clave_degenerada(clave)
+    letra_dom = letra_dominante(clave) if clave_concentrada else None
+    if letra_dom:
+        for r in registros:
+            resp = r.get("respuestas") or {}
+            r["todo_dominante"] = bool(resp) and all(v == letra_dom for v in resp.values())
+
     try:
         _escribir(salida_csv, csv_texto(registros))
     except OSError as exc:
@@ -1556,6 +1693,9 @@ def main() -> int:
             fecha=fecha,
             grupos=grupos,
             cobertura=cobertura,
+            excluidas=excluidos,
+            clave_concentrada=clave_concentrada,
+            letra_dominante_clave=letra_dom,
         )
         pdf_ok, pdf_error = _compilar_pdf(
             latex, salida_pdf, f"acta_{cuestionario}"
@@ -1598,6 +1738,16 @@ def main() -> int:
             else (str(salida_justificaciones) if justificaciones_ok else None)
         ),
         "entregas": datos_resumen["entregas"],
+        "excluidas": len(excluidos),
+        "excluidas_detalle": [
+            {
+                "cedula": e.get("cedula"),
+                "nombre": e.get("nombre"),
+                "grupo_real": e.get("grupo_real"),
+                "rol_real": e.get("rol_real"),
+            }
+            for e in excluidos
+        ],
         "sin_entrega_calificados": datos_resumen["sin_entrega_calificados"],
         "promedio": datos_resumen["promedio"],
         "promedio_final": datos_resumen["promedio_final"],

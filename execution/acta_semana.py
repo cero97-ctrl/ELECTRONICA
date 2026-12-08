@@ -37,6 +37,7 @@ if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
 from execution.calificaciones_inasistencia import incorporar  # noqa: E402
+from execution import exclusiones_entregas  # noqa: E402  (mal dirigidas: anotar faltantes)
 from execution.descargar_resultados import (  # noqa: E402
     _compilar_pdf,
     es_sin_entrega,
@@ -218,6 +219,17 @@ def main() -> int:
     parser.add_argument("--salida", default=None,
                         help="Carpeta destino (por defecto <actas-dir>/SEMANA_NN).")
     parser.add_argument("--curso", default=None, help="Nombre del curso en el acta.")
+    parser.add_argument(
+        "--mal-dirigidas",
+        default=None,
+        metavar="JSON",
+        help=(
+            "Reglas de entregas mal dirigidas. Por defecto se descubren con la "
+            "convención de la semana (cursos/<curso>/evaluaciones/web/SEMANA_NN/"
+            "revision/mal_dirigidas.json). Sirven para anotar a quien figura sin "
+            "entrega pero envió con el enlace de otro rol."
+        ),
+    )
     parser.add_argument("--sin-pdf", action="store_true", help="Solo el .tex.")
     parser.add_argument("--json", action="store_true", help="Salida JSON.")
     args = parser.parse_args()
@@ -259,6 +271,27 @@ def main() -> int:
                 "tienen filas (¿se corrió el consolidado antes del examen?)"
             )
         curso = args.curso or curso_desde(actas_dir)
+        # Anotar los faltantes mal dirigidos: el acta semanal consolida CSV por
+        # rol (que ya excluyeron las mal dirigidas), así que no ve los JSON
+        # archivados y no puede «excluir» nada. Lo que hace es explicar por qué
+        # un alumno que sí envió —pero con el enlace de otro rol— figura aquí
+        # como sin entrega. Es el mismo dato (mal_dirigidas.json) que usa el acta
+        # por rol para excluir; una sola fuente, dos presentaciones.
+        try:
+            ruta_mal = (
+                Path(args.mal_dirigidas).resolve()
+                if args.mal_dirigidas
+                else exclusiones_entregas.ruta_por_semana(RAIZ, curso, args.semana)
+            )
+            reglas_mal = exclusiones_entregas.leer_mal_dirigidas(ruta_mal)
+        except exclusiones_entregas.ExclusionError as exc:
+            return fallar(EXIT_DATOS, str(exc))
+        if reglas_mal:
+            mapa_mal = exclusiones_entregas.cedulas_mal_dirigidas(reglas_mal)
+            for ausente in ausentes:
+                regla = mapa_mal.get(normalizar_cedula(ausente["cedula"]))
+                if regla is not None:
+                    ausente["anotacion"] = regla["motivo"]
         latex = construir(registros, curso=curso, semana=args.semana,
                           esperados=esperados, ausentes=ausentes, decision=decision)
     except ValueError as exc:

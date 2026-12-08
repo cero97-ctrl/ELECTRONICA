@@ -79,6 +79,29 @@ required_inputs:
       `execution/calificaciones_inasistencia.py`; ni el orquestador ni este SOP
       las reimplementan. El acta lleva `entregas` y `sin_entrega_calificados`
       separados y el promedio final divide entre TODAS las notas.
+  - name: --mal-dirigidas JSON
+    description: |
+      Opcional. Reglas de entregas «mal dirigidas»: JSON que el Worker archivó
+      bajo un cuestionario distinto del que corresponde al grupo del alumno
+      (caso real S02: el grupo 2/Azul entregó con el enlace del rol Legal, así
+      que sus JSON quedaron en `rol_legal_cuestionario_s2/grupo_02/`). Decisión
+      docente: NO se comparan contra la clave del Worker que las recibió; se
+      excluyen del acta y de la cobertura y se listan aparte, en una caja, con su
+      motivo. Por defecto se descubren con la convención
+      `<fuente>.parent.parent/revision/mal_dirigidas.json` (junto a las fuentes
+      de la semana); si el archivo no existe, la lista está vacía y el acta no
+      cambia (así S03 y cualquier semana sin mal dirigidas queda intacta).
+      Esquema: `{semana, criterio, reglas: [{cuestionario, cedula, grupo_real,
+      rol_real, motivo}]}`. La lectura/validación/filtrado viven SOLO en
+      `execution/exclusiones_entregas.py` (fuente única; la re-exporta
+      `tabla_justificaciones.py` y la consume también el acta semanal). Archivo
+      roto o regla incompleta = código 3, NUNCA una exclusión a medias que
+      dejaría alumnos fuera en silencio. Una regla que no casa con ninguna
+      entrega archivada se reporta como aviso (regla obsoleta), no como fallo.
+      OJO: la comparación cruzada (`comparar_justificaciones.py`) NO filtra las
+      mal dirigidas —decisión del usuario 2026-12-08—: ese informe no califica ni
+      imprime nota, solo compara texto, y sacarlas borraría del único análisis
+      cruzado a esos alumnos.
 
 contract:
   recalculo: |
@@ -228,6 +251,28 @@ edge_cases:
       Se lista en `grupo_distinto`. Vale el grupo del envío (es el que el
       estudiante eligió en la página), pero hay que mirarlo: puede ser un alumno
       que cambió de grupo y la nómina está vieja.
+  - caso: "Entrega archivada en el Worker equivocado (mal dirigida)"
+    respuesta: |
+      Con `--mal-dirigidas` (o el archivo por convención), la entrega se excluye
+      del acta y de la cobertura ANTES de la detección de copias y de comparar
+      con la nómina: respondió otro examen, así que no debe influir en las copias
+      del grupo ni contar como entrega propia. Se lista en una caja «Entregas
+      mal dirigidas (excluidas)» con nombre, cédula, grupo donde quedó archivada,
+      grupo/rol real y motivo. El JSON de reglas es la ÚNICA fuente
+      (`execution/exclusiones_entregas.py`); roto o incompleto = código 3, nunca
+      exclusión a medias. Una regla que no casa con ninguna entrega = aviso.
+  - caso: "La clave vigente concentra más de la mitad en una letra (p. ej. todo-A)"
+    respuesta: |
+      Constancia determinista, NO corrección: el acta añade una caja «Clave
+      degenerada (aviso)» y marca con \textdagger{} las filas que respondieron la
+      letra dominante en TODAS las preguntas, porque con esa clave un acierto
+      total no distingue saber de responder al azar. No cambia `estado` ni la
+      nota. La degeneración se mide con `barajar_cuestionario._clave_degenerada`
+      (la misma regla del barajado) y la letra con `letra_dominante`. La marca es
+      en memoria: el CSV no añade columna (su esquema es fijo y lo verifica el
+      consolidado semanal), así que el acta semanal no repite los \textdagger{}
+      por fila —la constancia vive en el acta por rol, donde coexisten clave y
+      respuestas, y en la bitácora.
   - caso: "El PDF no compila"
     respuesta: |
       El CSV se conserva y el PDF se reporta como `null` con el error en los
@@ -256,12 +301,13 @@ consolidar_semana:
   layer: orchestration
   references:
     orchestrator: flujo_acta_cuestionario.py --consolidar
-    scripts: execution/acta_semana.py, execution/calificaciones_inasistencia.py
+    scripts: execution/acta_semana.py, execution/calificaciones_inasistencia.py, execution/exclusiones_entregas.py
     input: cursos/<CURSO>/evaluaciones/resultados/SEMANA_<NN>/actas_grupo/acta_*.csv (uno por grupo)
     nominas: cursos/<CURSO>/evaluaciones/resultados/SEMANA_<NN>/listas/grupo_<N>.csv con cabecera `cedula,nombre,grupo`
     decision: cursos/<CURSO>/evaluaciones/resultados/calificaciones_inasistencia.yaml
+    mal_dirigidas: cursos/<CURSO>/evaluaciones/web/SEMANA_<NN>/revision/mal_dirigidas.json (por convención; opcional)
     output: cursos/<CURSO>/evaluaciones/resultados/SEMANA_<NN>/acta_semana_<NN>.{tex,pdf}
-    tests: python3 execution/test_acta_semana.py, python3 execution/test_calificaciones_inasistencia.py, python3 execution/test_flujo_acta_cuestionario.py
+    tests: python3 execution/test_acta_semana.py, python3 execution/test_calificaciones_inasistencia.py, python3 execution/test_exclusiones_entregas.py, python3 execution/test_flujo_acta_cuestionario.py
 
   required_inputs:
     - name: --semana N
@@ -291,6 +337,17 @@ consolidar_semana:
         `cedula`, `nombre`, `grupo` y `nota` (0..10) por ausente. Solo se acepta
         una cédula que figure como faltante en la nómina y que **no** aparezca en
         ningún acta; cualquier otra cosa es código 3 sin escribir nada.
+    - name: --mal-dirigidas JSON
+      description: |
+        Opcional. Mismo dato que usa el acta por rol para EXCLUIR las entregas mal
+        dirigidas, pero aquí sirve para otra cosa: el consolidado semanal une CSV
+        por rol (que ya las excluyeron), así que no ve los JSON archivados y no
+        puede excluir nada. Lo que hace es ANOTAR a quien figura como sin-entrega
+        pero cuya cédula está mal dirigida, para explicar por qué aparece así
+        (p. ej. «Grupo 2/Azul: entregó con el enlace Legal; no cuenta como
+        entregada»). Por defecto se descubren con la convención de la semana
+        (`cursos/<curso>/evaluaciones/web/SEMANA_NN/revision/mal_dirigidas.json`),
+        que el flujo resuelve con el curso del acta. Archivo roto = código 3.
 
   steps:
     - paso: 1

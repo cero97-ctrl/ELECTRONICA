@@ -899,6 +899,108 @@ def test_nota_definitiva_en_acta() -> None:
     comprobar("promedio definitivo", resumen["promedio_definitivo"] == 9.5)
 
 
+def test_letra_dominante() -> None:
+    print("\n-- letra_dominante: la letra que más se repite en la clave")
+    comprobar("todo-A -> A", D.letra_dominante({i: "A" for i in range(1, 11)}) == "A")
+    comprobar(
+        "mayoría B -> B",
+        D.letra_dominante({1: "A", 2: "B", 3: "B", 4: "B"}) == "B",
+    )
+    comprobar("clave vacía -> None", D.letra_dominante({}) is None)
+    # empate: determinista por orden alfabético (no por inserción)
+    comprobar(
+        "empate desempata por orden",
+        D.letra_dominante({1: "B", 2: "A"}) == "A",
+        D.letra_dominante({1: "B", 2: "A"}),
+    )
+    comprobar(
+        "empate estable con claves al revés",
+        D.letra_dominante({1: "A", 2: "B"}) == "A",
+    )
+
+
+def test_mal_dirigidas_y_clave_degenerada() -> None:
+    print("\n-- acta: caja de mal dirigidas y constancia de clave degenerada")
+    base = {
+        "grupo": 4, "cedula": "V-29855978", "nombre": "Juan Rodríguez",
+        "aciertos": 8, "total": 10, "nota": 8.0, "nota_recalculada": 8.0,
+        "enviado_en": "2026-11-30T15:20:00Z", "archivo": "f", "avisos": [],
+        "estado": "ok", "justif_estado": "ok", "duracion_s": 900, "pegas": 0,
+        "respuestas": {str(i): "A" for i in range(1, 11)},
+    }
+    excluidas = [
+        {
+            "cedula": "V-31825862", "nombre": "Alejandra Delgado",
+            "grupo_archivado": 2, "grupo_real": 2, "rol_real": "Azul",
+            "motivo": "Grupo 2 (Azul) entregó con el enlace Legal.",
+        }
+    ]
+    # 1) caja de mal dirigidas
+    tex = D.latex_acta(
+        [base], titulo="Legal", curso="CYBERSEGURIDAD",
+        cuestionario="rol_legal_cuestionario_s2", fecha="2026-11-30T15:20:00Z",
+        grupos=4, cobertura=None, excluidas=excluidas,
+    )
+    comprobar(
+        "caja de mal dirigidas presente",
+        r"title={Entregas mal dirigidas (excluidas)}" in tex,
+    )
+    comprobar("nombra a la excluida", "Alejandra Delgado" in tex)
+    comprobar("lleva el motivo", "entregó con el enlace Legal" in tex)
+    comprobar("lleva el rol real", "Azul" in tex)
+
+    # 2) sin excluidas no hay caja
+    tex_sin = D.latex_acta(
+        [base], titulo="Legal", curso="CYBERSEGURIDAD",
+        cuestionario="rol_legal_cuestionario_s2", fecha="", grupos=4, cobertura=None,
+    )
+    comprobar(
+        "sin excluidas no hay caja",
+        "Entregas mal dirigidas" not in tex_sin,
+    )
+
+    # 3) constancia de clave degenerada: dagger en la fila todo-dominante
+    todo_a = dict(base)
+    todo_a["aciertos"] = 10
+    todo_a["nota"] = 10.0
+    todo_a["nota_recalculada"] = 10.0
+    todo_a["todo_dominante"] = True
+    tex_deg = D.latex_acta(
+        [todo_a], titulo="Púrpura", curso="CYBERSEGURIDAD",
+        cuestionario="rol_purpura_cuestionario_s2", fecha="", grupos=4,
+        cobertura=None, clave_concentrada=True, letra_dominante_clave="A",
+    )
+    comprobar(
+        "caja de clave degenerada presente",
+        r"title={Clave degenerada (aviso)}" in tex_deg,
+    )
+    comprobar(
+        "dagger en la nota de la fila todo-dominante",
+        r"10.00\,\textdagger" in tex_deg,
+        tex_deg[-1500:],
+    )
+    comprobar("avisa que no distingue azar", "responder al azar" in tex_deg)
+
+    # 4) clave NO degenerada -> sin caja ni dagger aunque la fila exista
+    tex_nodeg = D.latex_acta(
+        [todo_a], titulo="T", curso="C", cuestionario="q", fecha="", grupos=4,
+        cobertura=None, clave_concentrada=False, letra_dominante_clave=None,
+    )
+    comprobar("clave sana sin caja degenerada", "Clave degenerada" not in tex_nodeg)
+    comprobar("clave sana sin dagger", r"\textdagger" not in tex_nodeg)
+
+    # 5) anotación de faltante mal dirigido en la caja Sin entrega
+    tex_anot = D.latex_acta(
+        [], titulo="Azul", curso="CYBERSEGURIDAD",
+        cuestionario="rol_azul_cuestionario_s2", fecha="", grupos=4,
+        cobertura={"esperados": 1, "faltantes": [
+            {"cedula": "V-31825862", "nombre": "Alejandra Delgado", "grupo": 2,
+             "anotacion": "entregó con el enlace Legal; no cuenta"},
+        ], "sobrantes": [], "grupo_distinto": []},
+    )
+    comprobar("anotación de faltante se imprime", "no cuenta" in tex_anot)
+
+
 def main() -> int:
     print("Pruebas de execution/descargar_resultados.py")
     test_cedula()
@@ -917,6 +1019,8 @@ def main() -> int:
     test_repo_por_defecto()
     test_token_por_repo()
     test_calificaciones_en_acta()
+    test_letra_dominante()
+    test_mal_dirigidas_y_clave_degenerada()
     test_guarda_de_privacidad()
     print(f"\n{PRUEBAS - len(FALLOS)}/{PRUEBAS} aserciones OK")
     if FALLOS:

@@ -58,6 +58,7 @@ sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(RAIZ / "execution"))
 
 import descargar_resultados as D  # noqa: E402  (barrera, validación y descarga)
+import exclusiones_entregas as EX  # noqa: E402  (fuente única de mal dirigidas)
 import md_a_html as M  # noqa: E402  (única lectura de la fuente y su clave)
 
 EXIT_OK = 0
@@ -103,66 +104,27 @@ def ruta_referencia(fuente: Path) -> Path:
 
 
 def ruta_mal_dirigidas(fuentes: list[Path], explicita: Path | None = None) -> Path | None:
-    """Convención: `<SEMANA>/revision/mal_dirigidas.json`, junto a la tabla."""
-    if explicita is not None:
-        return explicita
-    if not fuentes:
-        return None
-    return fuentes[0].parent.parent / "revision" / "mal_dirigidas.json"
+    """Delegada en `exclusiones_entregas` (fuente única de la convención)."""
+    return EX.ruta_mal_dirigidas(fuentes, explicita)
 
 
 def clave_registro(cuestionario: str, cedula: Any) -> str:
-    """Clave estable `cuestionario:cedula` para la lista de exclusión."""
-    return f"{cuestionario}:{str(cedula or '').strip().upper()}"
+    """Delegada en `exclusiones_entregas` (fuente única de la clave estable)."""
+    return EX.clave_registro(cuestionario, cedula)
 
 
 def leer_mal_dirigidas(ruta: Path | None) -> list[dict]:
-    """Reglas de entregas mal dirigidas: dato explícito, no decisión del script.
+    """Delegada en `exclusiones_entregas`; envuelve `ExclusionError` en
+    `ComparacionError` para conservar el contrato original de este módulo.
 
-    Es un archivo JSON local e ignorado por git (vive junto a la tabla privada).
-    No existe → lista vacía, así que S03 no cambia. Existe y está mal formado →
-    falla ruidosamente con código 3: una lista a medias excluiría alumnos en
-    silencio, que es justo el error que esta barrera evita en el acta.
+    La lectura/validación de las reglas vive UNA sola vez, en
+    `exclusiones_entregas.py`: dos lectores divergen en silencio, que es la forma
+    más cara de equivocarse en una barrera cuya razón de ser es la consistencia.
     """
-    if ruta is None or not ruta.is_file():
-        return []
     try:
-        datos = json.loads(ruta.read_text(encoding="utf-8"))
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        raise ComparacionError(
-            f"mal dirigidas: no se pudo leer {ruta}: {exc}", EXIT_DATOS
-        ) from exc
-    if not isinstance(datos, dict) or not isinstance(datos.get("reglas"), list):
-        raise ComparacionError("mal_dirigidas: falta `reglas` (lista)", EXIT_DATOS)
-    reglas: list[dict] = []
-    vistos: set[str] = set()
-    for entrada in datos["reglas"]:
-        if not isinstance(entrada, dict):
-            raise ComparacionError(
-                "mal_dirigidas: cada regla debe ser un objeto", EXIT_DATOS
-            )
-        cuestionario = str(entrada.get("cuestionario") or "").strip()
-        cedula = str(entrada.get("cedula") or "").strip().upper()
-        motivo = str(entrada.get("motivo") or "").strip()
-        if not cuestionario or not cedula or not motivo:
-            raise ComparacionError(
-                "mal_dirigidas: cuestionario, cedula y motivo son obligatorios",
-                EXIT_DATOS,
-            )
-        clave = clave_registro(cuestionario, cedula)
-        if clave in vistos:
-            continue
-        vistos.add(clave)
-        reglas.append(
-            {
-                "cuestionario": cuestionario,
-                "cedula": cedula,
-                "grupo_real": entrada.get("grupo_real"),
-                "rol_real": str(entrada.get("rol_real") or "").strip(),
-                "motivo": motivo,
-            }
-        )
-    return sorted(reglas, key=lambda r: (r["cuestionario"], r["cedula"]))
+        return EX.leer_mal_dirigidas(ruta)
+    except EX.ExclusionError as exc:
+        raise ComparacionError(str(exc), EXIT_DATOS) from exc
 
 
 # --------------------------------------------------------------------------- #

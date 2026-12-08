@@ -191,6 +191,34 @@ def main() -> int:
         )
         comprobar("--curso se reenvía", "CYBERSEGURIDAD" in cmd, " ".join(cmd))
 
+        print("\n-- --mal-dirigidas se reenvía al consolidador")
+        reglas = tmp_path / "mal_dirigidas.json"
+        reglas.write_text('{"reglas": []}\n', encoding="utf-8")
+        fake = _SubprocessFake(respuesta)
+        codigo, _ = _correr_consolidar(
+            mod,
+            fake,
+            ["--consolidar", "--semana", "2", "--mal-dirigidas", str(reglas), "--json"],
+        )
+        cmd = fake.cmds[0] if fake.cmds else []
+        comprobar("sale 0", codigo == 0, str(codigo))
+        comprobar(
+            "--mal-dirigidas llega al consolidador",
+            "--mal-dirigidas" in cmd and str(reglas) in cmd,
+            " ".join(cmd),
+        )
+
+        print("\n-- sin --mal-dirigidas no se inventa la bandera (consolidado)")
+        fake = _SubprocessFake(respuesta)
+        codigo, _ = _correr_consolidar(mod, fake, ["--consolidar", "--semana", "2", "--json"])
+        cmd = fake.cmds[0] if fake.cmds else []
+        comprobar("sale 0", codigo == 0, str(codigo))
+        comprobar(
+            "el consolidador descubre las reglas por convención",
+            "--mal-dirigidas" not in cmd,
+            " ".join(cmd),
+        )
+
         print("\n-- uso incorrecto (sin subprocess de por medio)")
         fake = _SubprocessFake(respuesta)
         codigo, _ = _correr_consolidar(mod, fake, ["--consolidar", "--json"])

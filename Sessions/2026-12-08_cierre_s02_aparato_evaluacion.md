@@ -65,6 +65,43 @@ cierre_s02_aparato_evaluacion
   inventario de `AGENTS.md`. `test_detectar_copias_informes_grupos.py` = 87/87.
   Confirmado que ningún otro módulo importa el viejo; el flujo S03 usa
   `comparar_justificaciones.py` por subprocess (COMPARADOR), intacto.
+- **F3 — mal dirigidas como dato compartido (3 capas) + constancia todo-A.**
+  - Capa 3 nueva `execution/exclusiones_entregas.py`: `ruta_mal_dirigidas`
+    (convención `<fuente>.parent.parent/revision/mal_dirigidas.json`),
+    `ruta_por_semana` (la misma vista desde la semana, para el consolidado),
+    `clave_registro` (normaliza la cédula con la regla del Worker),
+    `leer_mal_dirigidas` (JSON roto/regla incompleta = `ExclusionError` código 3;
+    ausente/None = lista vacía; duplicadas colapsan) y
+    `filtrar(registros, reglas, cuestionario) -> (validos, excluidos)` con la
+    invariante válidos+excluidos==entrada, más `reglas_para` y
+    `cedulas_mal_dirigidas`.
+  - `descargar_resultados.py`: `--mal-dirigidas` (default por convención);
+    filtra ANTES de `marcar_copias`/`comparar`; reporta `excluidas` en el JSON;
+    avisa de reglas que no casan con ninguna entrega; caja «Entregas mal
+    dirigidas (excluidas)» en el acta. Constancia todo-A: helper
+    `letra_dominante` (desempate alfabético determinista) + `\textdagger` en la
+    fila que respondió la letra dominante en todas las preguntas, SOLO si la
+    clave es degenerada (`barajar_cuestionario._clave_degenerada`), + caja
+    «Clave degenerada (aviso)». No cambia `estado` ni nota; el CSV no gana
+    columnas (esquema fijo).
+  - `tabla_justificaciones.py` re-exporta `ruta_mal_dirigidas`/`clave_registro`/
+    `leer_mal_dirigidas` desde el módulo nuevo (una sola implementación;
+    `ExclusionError` envuelto en su `ComparacionError`).
+  - `acta_semana.py`: `--mal-dirigidas` (default por convención de la semana) y
+    anotación de los faltantes mal dirigidos en la caja «Sin entrega»
+    (`anotacion`), porque el semanal consolida CSV que ya los excluyeron.
+  - Capa 2 `flujo_acta_cuestionario.py`: reenvía `--mal-dirigidas` en el acta
+    simple y en `--consolidar`.
+  - Capa 1 `directives/acta_cuestionario.yaml`: input, contrato, edge cases
+    (mal dirigida; clave degenerada) y references del `consolidar_semana`.
+  - Tests: nuevo `execution/test_exclusiones_entregas.py` (37 aserciones) y
+    extensiones de `test_descargar_resultados.py` (170), `test_acta_semana.py`
+    (84) y `test_flujo_acta_cuestionario.py` (21). Un test cazó un fallo
+    defensivo real (el † no dependía de que la clave fuese degenerada) y se
+    corrigió la fuente, no el test.
+  - Verificación e2e con datos reales a `.tmp/`: Legal → 2 entregas, 3
+    excluidas, `a_revisar=0`, único faltante Alfonzo, PDF 0 `!`/0 overfull;
+    Púrpura → 3 entregas, las 3 con †, caja de clave degenerada.
 
 ## Pendientes
 - (Qué queda abierto; pendientes acordados de otras sesiones que NO se tocaron.)

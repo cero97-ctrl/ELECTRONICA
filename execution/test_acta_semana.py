@@ -227,6 +227,21 @@ def main() -> int:
         comprobar("sin nómina avisa que no es verificable",
                   "Cobertura no verificable" in sin_nomina)
 
+        # Un faltante mal dirigido lleva `anotacion`: el acta semanal no ve los
+        # JSON archivados (consolida CSV que ya los excluyeron), así que explica
+        # por qué quien sí envió —con otro enlace— figura aquí sin entrega.
+        ausentes_anotados = [
+            {"cedula": "V-33333333", "nombre": "C ALUMNO", "grupo": 2,
+             "anotacion": "entregó con el enlace Legal; no cuenta como entregada"},
+        ]
+        tex_anot = mod.construir(
+            registros, curso="CYBERSEGURIDAD", semana=2,
+            esperados=3, ausentes=ausentes_anotados,
+        )
+        comprobar("anotación de mal dirigida se imprime en el semanal",
+                  "no cuenta como entregada" in tex_anot)
+        comprobar("el faltante anotado sigue listado", "V-33333333" in tex_anot)
+
         escapado = mod.construir(
             [{"grupo": 1, "cedula": "V-11111111", "nombre": "PEREZ & CIA_S.A.",
               "aciertos": 10, "total": 10, "nota_recalculada": 10.0,

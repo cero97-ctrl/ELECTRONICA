@@ -92,6 +92,7 @@ def _descargar(args: argparse.Namespace) -> dict:
         ("--cuestionario", args.cuestionario),
         ("--lista", args.lista),
         ("--calificaciones", args.calificaciones),
+        ("--mal-dirigidas", args.mal_dirigidas),
         ("--salida", args.salida),
         ("--pdf", args.pdf),
         ("--fecha", args.fecha),
@@ -189,6 +190,8 @@ def _consolidar(args: argparse.Namespace) -> int:
         cmd.extend(["--curso", args.curso])
     if args.calificaciones:
         cmd.extend(["--calificaciones", args.calificaciones])
+    if args.mal_dirigidas:
+        cmd.extend(["--mal-dirigidas", args.mal_dirigidas])
     if args.listas_dir:
         listas = sorted(Path(args.listas_dir).glob("grupo_*.csv"))
         if not listas:
@@ -312,6 +315,18 @@ def main() -> int:
             "Variable con el token de lectura. Por defecto se deriva del repo "
             "(`...-lab2` → GITHUB_TOKEN_RESULTADOS_LAB2; el repo base → "
             "GITHUB_TOKEN_RESULTADOS)."
+        ),
+    )
+    parser.add_argument(
+        "--mal-dirigidas",
+        default=None,
+        metavar="JSON",
+        help=(
+            "Reglas de entregas mal dirigidas. En el acta individual excluye del "
+            "acta y de la cobertura las entregas archivadas en ese Worker pero de "
+            "otro grupo (por defecto, <fuente>/../../revision/mal_dirigidas.json). "
+            "Con --consolidar anota a los faltantes que enviaron con otro enlace "
+            "(por defecto, la convención de la semana). Archivo roto = código 3."
         ),
     )
     parser.add_argument("--consolidar", action="store_true",
