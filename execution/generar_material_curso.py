@@ -169,40 +169,9 @@ _ESCAPE = [
 ]
 
 # Se aplican DESPUÉS del escape: sus reemplazos son LaTeX legítimo y no deben
-# volver a escaparse.
-_UNICODE = [
-    ("—", "---"),
-    ("–", "--"),
-    ("“", "``"),
-    ("”", "''"),
-    ("‘", "`"),
-    ("’", "'"),
-    ("•", r"\textbullet{}"),
-    ("…", r"\ldots{}"),
-    ("→", r"$\rightarrow$"),
-    ("←", r"$\leftarrow$"),
-    ("·", r"$\cdot$"),
-    ("≥", r"$\geq$"),
-    ("≤", r"$\leq$"),
-    ("×", r"$\times$"),
-    ("±", r"$\pm$"),
-    ("°", r"$^{\circ}$"),
-    ("Ω", r"$\Omega$"),
-    ("μ", r"$\mu$"),
-    ("µ", r"$\mu$"),
-    ("τ", r"$\tau$"),
-    ("θ", r"$\theta$"),
-    ("φ", r"$\varphi$"),
-    ("ω", r"$\omega$"),
-    ("α", r"$\alpha$"),
-    ("β", r"$\beta$"),
-    ("π", r"$\pi$"),
-    ("λ", r"$\lambda$"),
-    ("Δ", r"$\Delta$"),
-    ("≈", r"$\approx$"),
-    ("≠", r"$\neq$"),
-    ("∞", r"$\infty$"),
-]
+# volver a escaparse. La definición vive en `latex_unicode.py` (una sola fuente,
+# compartida con `descargar_resultados._tex` para las actas).
+from latex_unicode import UNICODE as _UNICODE  # noqa: E402
 
 
 def _t(texto: Any) -> str:

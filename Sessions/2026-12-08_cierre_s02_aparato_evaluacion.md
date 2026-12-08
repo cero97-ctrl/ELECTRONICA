@@ -102,6 +102,27 @@ cierre_s02_aparato_evaluacion
   - Verificación e2e con datos reales a `.tmp/`: Legal → 2 entregas, 3
     excluidas, `a_revisar=0`, único faltante Alfonzo, PDF 0 `!`/0 overfull;
     Púrpura → 3 entregas, las 3 con †, caja de clave degenerada.
+- **F4 — listas y actas por rol.** Creado `alumnos_roles_s2.csv` (misma partición
+  2/3/3/3 que S03). `dividir_nomina_por_rol.py` → `SEMANA_02/listas/`
+  (`alumnos_<rol>.csv` + `grupo_<N>.csv`, 2/3/3/3=11). Generadas las 4 actas con
+  `flujo_acta_cuestionario.py` (repo `cero97-ctrl/cuestionarios-resultados@main`,
+  lista `grupo_N.csv`, convención de mal dirigidas): Rojo 2, Azul 0, Púrpura 3,
+  Legal 2 (+3 excluidas); `revisar=0` en las cuatro; 4 PDF de acta + 4 de
+  justificaciones, todos con 0 `!` y 0 `Overfull \hbox`.
+  - **Fallo real cazado y corregido (Púrpura):** el PDF de justificaciones
+    abortaba con `Unicode character ≥ (U+2265)`. El `≥` venía de la
+    justificación escrita por dos alumnos (no de la fuente), y `_tex` solo
+    escapaba ASCII especiales. Es la trampa 21 de `.agent/latex.md`.
+    - Se extrajo el mapa canónico a `execution/latex_unicode.py` (definición
+      ÚNICA; `generar_material_curso.py` ahora lo importa en vez de duplicarlo)
+      y `_tex` lo aplica DESPUÉS del escape (sus `$`/`\` no se re-escapan).
+      `test_generar_material_curso` = 124/124 intacto.
+    - Segundo fallo: un hash de 64 hex en una justificación de Legal producía
+      overfull de 79 pt (trampa 11). Nuevo `_tex_partible` (solo para texto
+      libre de justificaciones) inserta `\allowbreak{}` cada 28 caracteres
+      dentro de tokens sin espacios; la prosa normal no cambia. Marcador NUL
+      para no chocar con el escape.
+    - `test_descargar_resultados` = 182/182 (mapa Unicode + cortes de token).
 
 ## Pendientes
 - (Qué queda abierto; pendientes acordados de otras sesiones que NO se tocaron.)

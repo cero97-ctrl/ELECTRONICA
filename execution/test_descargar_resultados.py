@@ -489,6 +489,62 @@ def test_tex_y_latex() -> None:
     comprobar("conserva tildes", D._tex("José Ángel") == "José Ángel")
     comprobar("escapa llaves", D._tex("{x}") == r"\{x\}")
 
+    # Trampa 21 de .agent/latex.md: un alumno escribió "≥" en su justificación y
+    # el PDF de Púrpura (S02) no compilaba. El mapa es único (latex_unicode) y se
+    # aplica DESPUÉS del escape, así que sus `$`/`\` no se vuelven a escapar.
+    comprobar("≥ -> $\\geq$", D._tex("≥") == r"$\geq$", D._tex("≥"))
+    comprobar(
+        "símbolos en prosa",
+        D._tex("umbral 0,2 s ≥ 0,1 s") == r"umbral 0,2 s $\geq$ 0,1 s",
+        D._tex("umbral 0,2 s ≥ 0,1 s"),
+    )
+    comprobar(
+        "Ω, ·, μ componen",
+        D._tex("Ω·μ") == r"$\Omega$$\cdot$$\mu$",
+        D._tex("Ω·μ"),
+    )
+    comprobar(
+        "no re-escapa la macro insertada",
+        "textbackslash" not in D._tex("≥") and r"\$" not in D._tex("≥"),
+        D._tex("≥"),
+    )
+    comprobar(
+        "un $ del alumno sigue escapado junto al símbolo",
+        D._tex("$x ≥ 0") == r"\$x $\geq$ 0",
+        D._tex("$x ≥ 0"),
+    )
+    comprobar("em dash -> ---", D._tex("a — b") == "a --- b", D._tex("a — b"))
+
+    # Pitfall 11: un hash de 64 hex en una justificación no tiene puntos de
+    # corte y desborda la columna. `_tex_partible` corta SOLO tokens largos.
+    hash64 = "b5339f8f16e9127adfb83df2c239f33d94272df7363dca6ce974761f0cd7949b"
+    partido = D._tex_partible(hash64)
+    comprobar(
+        "hash largo recibe cortes",
+        r"\allowbreak{}" in partido,
+        partido,
+    )
+    comprobar(
+        "cada trozo <= LIMITE_TOKEN",
+        all(len(t) <= D.LIMITE_TOKEN for t in partido.split(r"\allowbreak{}")),
+    )
+    comprobar(
+        "texto corto queda igual que _tex",
+        D._tex_partible("El umbral es 0,2 s") == D._tex("El umbral es 0,2 s"),
+    )
+    comprobar(
+        "no corta palabras normales",
+        r"\allowbreak" not in D._tex_partible("criptografía cuántica robusta"),
+    )
+    comprobar(
+        "sigue escapando % junto al corte",
+        "100\\% " in D._tex_partible("100% " + hash64),
+    )
+    comprobar(
+        "corta también una ruta sin espacios",
+        r"\allowbreak{}" in D._tex_partible("semana_02/evidencia/salida_caja_criptografica.txt"),
+    )
+
     registros = [
         {
             "grupo": 1, "cedula": "V-12345678", "nombre": "Ana & Co",

@@ -67,6 +67,7 @@ import md_a_html  # noqa: E402  (capa 3: formato del cuestionario y su clave)
 import token_resultados  # noqa: E402  (capa 3: nombre del token por repo, compartido con el despliegue)
 import exclusiones_entregas  # noqa: E402  (capa 3: mal dirigidas, dato compartido)
 import barajar_cuestionario  # noqa: E402  (capa 3: _clave_degenerada, constancia todo-A)
+import latex_unicode  # noqa: E402  (capa 3: Unicode -> LaTeX, definición única)
 from execution.notas_definitivas import (  # noqa: E402
     COLUMNAS as COLUMNAS_DEFINITIVAS,
     cedulas_de_acta,
@@ -673,7 +674,42 @@ def _tex(texto: Any) -> str:
         ("^", r"\textasciicircum{}"),
     ):
         crudo = crudo.replace(a, b)
+    # Unicode que pdflatex no compone (≥, Ω, ·...) DESPUÉS del escape: los
+    # reemplazos ya son LaTeX legítimo y no deben volver a escaparse. La
+    # definición vive una sola vez en `latex_unicode.py`. Sin esto, una
+    # justificación escrita por el alumno con "≥" aborta el PDF (trampa 21 de
+    # `.agent/latex.md`), como ocurrió con la Púrpura de S02.
+    for crudo_unicode, latex in latex_unicode.UNICODE:
+        crudo = crudo.replace(crudo_unicode, latex)
     return crudo
+
+
+#: Longitud a partir de la cual un token sin espacios recibe puntos de corte.
+#: Un hash de 64 hex caracteres mide ~360 pt a 11 pt y no cabe en la columna:
+#: sin cortes, la justificación de un alumno produce un `Overfull \hbox` de
+#: ~79 pt que la convención del repo rechaza (trampa 11 de `.agent/latex.md`).
+LIMITE_TOKEN = 28
+
+
+def _tex_partible(texto: Any) -> str:
+    """Como `_tex`, pero permite cortar tokens sin espacios muy largos.
+
+    Los hashes, rutas y URLs que un alumno pega en una justificación no tienen
+    puntos de ruptura y LaTeX no puede partirlos: la línea se sale del margen.
+    Se insertan `\\allowbreak{}` cada `LIMITE_TOKEN` caracteres SOLO dentro de un
+    token que ya excede ese largo, así que la prosa normal no cambia. El marcador
+    es NUL, que ningún escape toca, y se sustituye por la macro al final: si se
+    insertara antes del escape, se convertiría en texto literal.
+    """
+    crudo = "" if texto is None else str(texto)
+    piezas: list[str] = []
+    for token in re.split(r"(\s+)", crudo):
+        if len(token) > LIMITE_TOKEN and not token.isspace():
+            token = "\x00".join(
+                token[i : i + LIMITE_TOKEN] for i in range(0, len(token), LIMITE_TOKEN)
+            )
+        piezas.append(token)
+    return _tex("".join(piezas)).replace("\x00", r"\allowbreak{}")
 
 
 def _icono_justificacion(registro: dict) -> str:
@@ -1109,7 +1145,7 @@ def latex_justificaciones(
         for numero in numeros:
             elegida = str(respuestas.get(str(numero), "") or "--")
             texto = str(justificaciones.get(str(numero), "") or "").strip()
-            contenido = _tex(texto) if texto else r"\textit{[sin justificación]}"
+            contenido = _tex_partible(texto) if texto else r"\textit{[sin justificación]}"
             cuerpo.append(
                 f"\\item[Pregunta {numero} --- elegiste {_tex(elegida)}.] {contenido}"
             )
