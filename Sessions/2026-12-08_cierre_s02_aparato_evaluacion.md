@@ -144,5 +144,34 @@ cierre_s02_aparato_evaluacion
     el `\tabcolsep` de los bordes con `@{}`: 0 overfull. Test nuevo en
     `test_comparar_justificaciones` (76 aserciones) que prohíbe volver a `llllrrr`.
 
+- **F6 — notas definitivas (EN CURSO, parcial; estado exacto abajo).**
+  - **Decisión nueva del usuario (2026-12-08):** las 7 entregas válidas
+    conservan la nota del acta tal cual (7, 8, 8, 8, 10, 10, 10); las 3 mal
+    dirigidas quedan **sin nota** en el libro Azul (confirmado tras mostrar el
+    solape medido: son 3 de los 4 «faltantes»); el único 0.0 explícito es
+    **V-31157199 (Derek Alfonzo)** por no entrega a ningún Worker.
+  - Capa de decisión: descriptor
+    `SEMANA_02/calificaciones_inasistencia_s02.yaml` (gitignored, fuente única
+    del 0.0 de Derek) + lotes `.tmp/s02_cierre/notas_{rojo,purpura,legal}_s02.csv`.
+  - Refuerzo de capa 2 en `flujo_registrar_nota_definitiva.py`: `_comando_acta`
+    extraída (función pura testeable) y ahora reenvía **`--mal-dirigidas` y
+    `--calificaciones`** al regenerar el acta (sin eso el acta regenerada no es
+    la revisada). Test `test_flujo_registrar_nota_definitiva.py` = 25/25;
+    `AGENTS.md` actualizado (25 aserciones + línea del flujo).
+  - Hecho y VERIFICADO: acta Legal regenerada con el descriptor (Derek entra
+    como `sin_entrega`, cobertura 3/3 cerrada, 0 `!`/0 overfull); libros y
+    `--regenerar` OK para Rojo (2), Púrpura (3), Legal (3) — todas las cédulas
+    con `Final` verificada en su acta; acta semanal regenerada:
+    7 entregas + 1 calificada con 0, 8 notas finales, promedio final 7,62,
+    las 3 mal dirigidas siguen anotadas como faltantes sin nota.
+  - **Pendiente de F6:** (1) re-verificar el PDF semanal tras la última pasada
+    (0 `!`/0 overfull, † y caja de clave degenerada en Púrpura intactos:
+    verificado en .tex, 4 daggers + 1 caja); (2) anotar F6 completo en esta
+    bitácora; (3) F7 cierre: `bitacoras.py check`, `estado_sesion.py check`,
+    commit selectivo (código: `flujo_registrar_nota_definitiva.py`, su test,
+    `AGENTS.md`, bitácora) y push — NUNCA `update_repo.sh`.
+
 ## Pendientes
-- (Qué queda abierto; pendientes acordados de otras sesiones que NO se tocaron.)
+- F6: cerrar la verificación de F6 y completar el registro aquí.
+- F7: cierre de sesión (checks + commit selectivo + push).
+- Pendientes acordados de otras sesiones que NO se tocaron.

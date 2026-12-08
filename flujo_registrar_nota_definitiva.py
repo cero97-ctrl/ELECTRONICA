@@ -176,6 +176,42 @@ def _emitir(datos: dict, args: argparse.Namespace) -> None:
         print(f"  aviso: {aviso}")
 
 
+def _comando_acta(args, ruta_acta: Path) -> list[str]:
+    """argv que regenera el acta desde la fuente (función pura, testeable).
+
+    Todo flag que cambia el CONTENIDO del acta tiene que reenviarse: si el acta
+    se generó con `--mal-dirigidas` y la regeneración lo omite, las entregas
+    mal dirigidas vuelven como entregas propias y el acta que se verifica deja
+    de ser la que el docente revisó. Lo mismo con `--calificaciones`: los ceros
+    por inasistencia desaparecerían y su nota se leería como perdida.
+    (`--token-env` no va: es credencial, no contenido.)
+    """
+    cmd = [
+        PYTHON,
+        str(ACTA),
+        "--fuente",
+        args.fuente,
+        "--salida",
+        str(ruta_acta),
+        "--json",
+        "--no-alert",
+    ]
+    for flag, valor in (
+        ("--respuestas", args.respuestas),
+        ("--repo", args.repo),
+        ("--rama", args.rama),
+        ("--cuestionario", args.cuestionario),
+        ("--lista", args.lista),
+        ("--calificaciones", args.calificaciones),
+        ("--mal-dirigidas", args.mal_dirigidas),
+    ):
+        if valor:
+            cmd.extend([flag, valor])
+    if args.sin_pdf:
+        cmd.append("--sin-pdf")
+    return cmd
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Registra la nota definitiva de un alumno y verifica el acta."
@@ -200,6 +236,16 @@ def main() -> int:
     parser.add_argument("--cuestionario", default=None, help="Id del cuestionario.")
     parser.add_argument("--lista", default=None, help="Nómina para reportar faltantes.")
     parser.add_argument("--calificaciones", default=None, help="Descriptor de inasistencias.")
+    parser.add_argument(
+        "--mal-dirigidas",
+        default=None,
+        metavar="JSON",
+        help=(
+            "Reglas de entregas mal dirigidas, las mismas con que se generó el acta. "
+            "Sin esto la regeneración devuelve al acta entregas de otro grupo y el "
+            "acta verificada no es la que se revisó."
+        ),
+    )
     parser.add_argument("--sin-pdf", action="store_true", help="No regenerar el PDF del acta.")
     parser.add_argument("--json", action="store_true", help="Salida JSON.")
     parser.add_argument("--no-alert", action="store_true", help="No emitir alerta.")
@@ -245,28 +291,7 @@ def main() -> int:
         else:
             cuestionario = nombre[len(prefijo) : -len(sufijo)]
             ruta_acta = ruta_libro.with_name(f"acta_{cuestionario}.csv")
-            cmd_acta = [
-                PYTHON,
-                str(ACTA),
-                "--fuente",
-                args.fuente,
-                "--salida",
-                str(ruta_acta),
-                "--json",
-                "--no-alert",
-            ]
-            for flag, valor in (
-                ("--respuestas", args.respuestas),
-                ("--repo", args.repo),
-                ("--rama", args.rama),
-                ("--cuestionario", args.cuestionario),
-                ("--lista", args.lista),
-                ("--calificaciones", args.calificaciones),
-            ):
-                if valor:
-                    cmd_acta.extend([flag, valor])
-            if args.sin_pdf:
-                cmd_acta.append("--sin-pdf")
+            cmd_acta = _comando_acta(args, ruta_acta)
             acta_datos = _correr(cmd_acta, timeout=900)
             datos["acta_regenerada"] = acta_datos.get("acta_csv")
             if acta_datos.get("status") != "ok":

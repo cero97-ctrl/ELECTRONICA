@@ -141,6 +141,61 @@ def test_libro_corrupto(tmp: Path, F) -> None:
     )
 
 
+def test_comando_acta(tmp: Path, F) -> None:
+    print("\n-- argv que regenera el acta")
+    from types import SimpleNamespace
+
+    ruta = tmp / "acta_rol_legal_cuestionario_s2.csv"
+    completo = SimpleNamespace(
+        fuente="fuente.md",
+        respuestas="respuestas.md",
+        repo="cero97-ctrl/cuestionarios-resultados",
+        rama="main",
+        cuestionario="rol_legal_cuestionario_s2",
+        lista="grupo_4.csv",
+        calificaciones="inasistencias.yaml",
+        mal_dirigidas="mal_dirigidas.json",
+        sin_pdf=False,
+    )
+    cmd = F._comando_acta(completo, ruta)
+    for flag, valor in (
+        ("--fuente", "fuente.md"),
+        ("--respuestas", "respuestas.md"),
+        ("--repo", "cero97-ctrl/cuestionarios-resultados"),
+        ("--rama", "main"),
+        ("--cuestionario", "rol_legal_cuestionario_s2"),
+        ("--lista", "grupo_4.csv"),
+        ("--calificaciones", "inasistencias.yaml"),
+        ("--mal-dirigidas", "mal_dirigidas.json"),
+    ):
+        comprobar(
+            f"reenvía {flag}",
+            flag in cmd and cmd[cmd.index(flag) + 1] == valor,
+            str(cmd),
+        )
+    comprobar("la salida apunta al acta que se verifica", str(ruta) in cmd, str(cmd))
+    comprobar("no reenvía credenciales", "--token-env" not in cmd, str(cmd))
+
+    minimo = SimpleNamespace(
+        fuente="fuente.md",
+        respuestas=None,
+        repo=None,
+        rama="main",
+        cuestionario=None,
+        lista=None,
+        calificaciones=None,
+        mal_dirigidas=None,
+        sin_pdf=True,
+    )
+    cmd_min = F._comando_acta(minimo, ruta)
+    comprobar(
+        "sin valor no inventa el flag",
+        "--mal-dirigidas" not in cmd_min and "--calificaciones" not in cmd_min,
+        str(cmd_min),
+    )
+    comprobar("sin pdf lo dice", "--sin-pdf" in cmd_min, str(cmd_min))
+
+
 def test_contrato(tmp: Path, F) -> None:
     print("\n-- Contrato de la verificación")
     comprobar(
@@ -178,6 +233,7 @@ def main() -> int:
         test_libro_previo(tmp, F)
         test_valor_distinto(tmp, F)
         test_libro_corrupto(tmp, F)
+        test_comando_acta(tmp, F)
         test_contrato(tmp, F)
     print(f"\n{PRUEBAS - len(FALLOS)}/{PRUEBAS} aserciones OK")
     if FALLOS:
