@@ -170,6 +170,9 @@ cierre_s02_aparato_evaluacion
     semanal: 7 entregas + 1 calificada con 0 = 8 notas finales, promedio final
     7,62; las 3 mal dirigidas siguen anotadas como faltantes SIN nota (la
     decisión del usuario las deja fuera del libro Azul).
+- **Revisión del usuario (2026-12-08, tras el push):** revisó los PDFs
+  resultantes del ajuste (actas por rol, semanal, comparación cruzada) y
+  confirmó «todo cuadra». Tema cerrado sin observaciones pendientes.
 - **F7 — cierre.** `bitacoras.py check` = ok; `estado_sesion.py check` = ok.
   Commit selectivo de los 4 archivos del tema (código + test + AGENTS.md +
   bitácora); los artefactos generados (`resultados/**`, fuentes web,
