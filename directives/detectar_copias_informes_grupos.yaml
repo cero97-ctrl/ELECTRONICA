@@ -17,7 +17,9 @@ required_inputs:
   - nombre: entregas
     descripcion: >-
       Los JSON archivados por los Workers `_s2`, leídos con las mismas reglas
-      que `comparar_justificaciones.py` (incluidas las entregas mal dirigidas).
+      que `tabla_justificaciones.py` (el módulo congelado que era
+      `comparar_justificaciones.py` antes de `54bd9a2`), incluidas las entregas
+      mal dirigidas.
 
 corpus:
   semana: SEMANA_02
@@ -65,7 +67,7 @@ steps:
     accion: "python3 flujo_detectar_copias_informes_grupos.py --json"
     que_hace: >-
       La capa 2 baja `semana_02/**` de los cuatro SHA (caché en `.tmp/`), lee las
-      entregas con `comparar_justificaciones.py` y llama a la capa 3.
+      entregas con `tabla_justificaciones.py` (módulo congelado) y llama a la capa 3.
   - paso: 3
     accion: "execution/detectar_copias_informes_grupos.py (funciones puras)"
     que_hace: >-

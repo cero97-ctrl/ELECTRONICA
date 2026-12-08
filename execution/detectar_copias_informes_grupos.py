@@ -9,8 +9,9 @@ No pregunta si la respuesta es correcta y NO decide autoría: emite señales
 docente en blanco.
 
 Reutiliza, sin duplicarlas:
-  - `comparar_justificaciones`: descubrimiento de fuentes, clave, entregas,
-    exclusión de mal dirigidas, armado de filas y escape de celdas.
+  - `tabla_justificaciones` (módulo congelado, era `comparar_justificaciones`
+    antes de `54bd9a2`): descubrimiento de fuentes, clave, entregas, exclusión
+    de mal dirigidas, armado de filas y escape de celdas.
   - `evaluar_informes_grupos`: envoltura `gh` autenticada y límite de tamaño.
 
 El núcleo (normalizar → shinglas → spans → clasificar) es puro y lo prueba
@@ -37,7 +38,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(RAIZ / "execution"))
 
-import comparar_justificaciones as C  # noqa: E402  (filas y barrera de privacidad)
+import tabla_justificaciones as C  # noqa: E402  (filas y barrera de privacidad; módulo congelado, ver su docstring)
 import evaluar_informes_grupos as E  # noqa: E402  (gh y límite de archivo)
 
 EXIT_OK = 0
