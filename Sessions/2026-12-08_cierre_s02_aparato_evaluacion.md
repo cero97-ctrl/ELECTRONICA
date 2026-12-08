@@ -144,7 +144,7 @@ cierre_s02_aparato_evaluacion
     el `\tabcolsep` de los bordes con `@{}`: 0 overfull. Test nuevo en
     `test_comparar_justificaciones` (76 aserciones) que prohíbe volver a `llllrrr`.
 
-- **F6 — notas definitivas (EN CURSO, parcial; estado exacto abajo).**
+- **F6 — notas definitivas (COMPLETADO).**
   - **Decisión nueva del usuario (2026-12-08):** las 7 entregas válidas
     conservan la nota del acta tal cual (7, 8, 8, 8, 10, 10, 10); las 3 mal
     dirigidas quedan **sin nota** en el libro Azul (confirmado tras mostrar el
@@ -164,14 +164,19 @@ cierre_s02_aparato_evaluacion
     con `Final` verificada en su acta; acta semanal regenerada:
     7 entregas + 1 calificada con 0, 8 notas finales, promedio final 7,62,
     las 3 mal dirigidas siguen anotadas como faltantes sin nota.
-  - **Pendiente de F6:** (1) re-verificar el PDF semanal tras la última pasada
-    (0 `!`/0 overfull, † y caja de clave degenerada en Púrpura intactos:
-    verificado en .tex, 4 daggers + 1 caja); (2) anotar F6 completo en esta
-    bitácora; (3) F7 cierre: `bitacoras.py check`, `estado_sesion.py check`,
-    commit selectivo (código: `flujo_registrar_nota_definitiva.py`, su test,
-    `AGENTS.md`, bitácora) y push — NUNCA `update_repo.sh`.
+  - Verificación final del PDF semanal `acta_semana_02.pdf`: **0 `!` y
+    0 overfull**; el 0.00 de Derek aparece en el acta; los 4 daggers y la caja
+    «Clave degenerada (aviso)» de Púrpura siguen intactos. Cobertura del
+    semanal: 7 entregas + 1 calificada con 0 = 8 notas finales, promedio final
+    7,62; las 3 mal dirigidas siguen anotadas como faltantes SIN nota (la
+    decisión del usuario las deja fuera del libro Azul).
+- **F7 — cierre.** `bitacoras.py check` = ok; `estado_sesion.py check` = ok.
+  Commit selectivo de los 4 archivos del tema (código + test + AGENTS.md +
+  bitácora); los artefactos generados (`resultados/**`, fuentes web,
+  descriptor de inasistencias) viven en rutas gitignored y no viajan. Push
+  con `git push` a secas (nunca `update_repo.sh`: los dos untracked
+  intencionales de Lab I siguen en el árbol).
 
 ## Pendientes
-- F6: cerrar la verificación de F6 y completar el registro aquí.
-- F7: cierre de sesión (checks + commit selectivo + push).
-- Pendientes acordados de otras sesiones que NO se tocaron.
+- (Nada abierto de este tema. F7 cierre hecho; los pendientes acordados de
+  otras sesiones que NO se tocaron siguen pendientes.)
