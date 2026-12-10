@@ -185,18 +185,51 @@ código sólo la interpreta y valida su forma.
   617387238», 0 tracebacks en el journal). **A partir de ahora añadir una clave
   a las directivas NO requiere reinicio**: el siguiente comando la ve.
 
+### F10 · Pruebas de Telegram en vivo (ciclo completo, con F9 ejercitado)
+El usuario ejecutó el ciclo desde su celular; verificación del lado servidor:
+- **09:45** `/ocultar lab2_s02` → journal `update 617387238 -> ocultar code=0`;
+  GitHub `PRIVATE`; API Pages 404 (sitio deshabilitado); alumno 404.
+  **Matiz de caché medido**: el índice siguió en 200 con `x-cache: HIT,
+  age: 273, cache-control: max-age=600` — copia del CDN de Pages, no el sitio
+  vivo. A los ~6 min caducó sola (`404, x-cache: MISS, age: 0`, el origen
+  responde directo). Regla para el futuro: tras conmutar visibilidad, el
+  origen manda de inmediato pero la URL puede seguir dando 200 hasta 10 min; juzgar
+  por `gh repo view` + API Pages, no por el HTTP.
+- **09:58** `/publicar lab2_s02` → `preparar code=0` (dry-run + barrera).
+  **09:59** `/confirmar lab2_s02 <token>` → `confirmar code=0` a las 10:00:15
+  (32 s con push y conmutación); GitHub `PUBLIC`; índice y alumno 200.
+  `pushedAt` sin cambio es lo esperado: el HTML no cambió desde la mañana y el
+  comando sólo conmuta visibilidad.
+- **Contenido servido** (medido sobre el HTML que responde la URL, no el
+  local): las 6 marcas de fuga ausentes; título presente; select con
+  exactamente Grupo 1/2/3; `entrega_url` del Worker `cuestionarios-worker-lab2-s2`.
+- **F9 en vivo**: los tres comandos resolvieron `lab2_s02` desde la directiva
+  YAML, sin reinicio. El CLI de la capa 3 (`execution/telegram_publicar.py
+  --chat-id … --texto …`) también quedó probado por la ruta directa.
+- **Cierre** (petición del usuario, ~10:07): `/ocultar lab2_s02` por el CLI
+  oficial → `code=0, visibilidad private, pages_visible false`; GitHub
+  `PRIVATE`; HTTP aún 200 en caché (age 132/214 s) con verificación
+  post-caducidad programada en background. Estado final: **404**.
+
 ## Pendientes
 - ~~**Reiniciar `telegram_gateway.service`**~~ **HECHO dos veces**: 09:11
   (para `lab2_s02` con el código de F2) y 09:30 (PID 56515, para el código en
   caliente de F9). Desde F9 el reinicio ya **no** hace falta para añadir claves:
   bastan las directivas. `/estado` **no** aplica a cuestionarios (solo a repos
   con interruptor): para un curso el estado se lee con la URL (200/404).
-- **Pruebas de Telegram pendientes** (tras reiniciar): `/publicar lab2_s02` →
-  token de 900 s → `/confirmar lab2_s02 <token>` → `/ocultar lab2_s02` →
-  re-publicar. `/ocultar` de un curso pasa por `flujo_publicar_cuestionario.py
-  --visibilidad private` **sin** `--push` (solo visibilidad, no sube contenido);
-  el token es HMAC con `TELEGRAM_PUBLISH_SECRET`/token del bot, así que sobrevive
-  al reinicio.
+- ~~**Pruebas de Telegram pendientes**~~ **HECHAS (F10)**: ciclo completo
+  `/ocultar` → `/publicar` → `/confirmar` verificado en journal, GitHub y HTTP
+  (incluida la caché del CDN: el origen manda de inmediato, la URL puede
+  seguir dando 200 hasta ~10 min). `/ocultar` de un curso pasa por
+  `flujo_publicar_cuestionario.py --visibilidad private` **sin** `--push`.
+- ~~**Tras la prueba de hoy: /ocultar**~~ **HECHO**: cierre por el CLI oficial
+  (`code=0`, PRIVATE, `pages_visible false`); verificación post-caché en
+  background. Estado final de la URL: 404.
+- **Datos de higiene para el estudio del usuario** (aplazado por decisión suya,
+  ligado al pendiente del token del bot): el journal también registra el texto
+  completo de los comandos, incluido el **token de `/confirmar` en claro**
+  (medido: `update 617387240`); radio menor (caduca a 900 s y ese nonce ya se
+  consumió), pero es la misma familia de fuga.
 - **Token del bot en claro en el journal — DECISIÓN del usuario (2026-12-10):
   dejarlo así por ahora; lo va a estudiar él mismo.** No implementar nada sin
   que lo pida. Hallazgo y mediciones (para no re-investigar):
