@@ -129,8 +129,23 @@ HTML secuencial y publicación en un repo de Pages por semana).
 ## Pendientes
 - **Reiniciar `telegram_gateway.service`** (`sudo ./manage_bot.sh`) para que
   `/publicar lab2_s02` y `/ocultar lab2_s02` estén activos: el servicio corre desde
-  el repo y no recarga `CURSOS` solo. Sin reinicio el bot rechaza `lab2_s02` con
-  código 2 (el cuestionario ya está publicado, así que no bloquea la prueba).
+  el repo y no recarga `CURSOS` solo. Medido: el proceso arrancó a las 05:56 y
+  `execution/telegram_publicar.py` se modificó a las 07:44, así que el código
+  cargado en memoria es el de `HEAD~1`; ejecutarlo contra el `lab2_s02` actual
+  devuelve código 2 «destino 'lab2_s02' no permitido; disponibles: s02, s03,
+  electronica». Con el código nuevo el mismo comando parsea ok y el chat está en
+  la lista blanca. `/estado` **no** aplica a cuestionarios (solo a repos con
+  interruptor): para un curso el estado se lee con la URL (200/404).
+- **Pruebas de Telegram pendientes** (tras reiniciar): `/publicar lab2_s02` →
+  token de 900 s → `/confirmar lab2_s02 <token>` → `/ocultar lab2_s02` →
+  re-publicar. `/ocultar` de un curso pasa por `flujo_publicar_cuestionario.py
+  --visibilidad private` **sin** `--push` (solo visibilidad, no sube contenido);
+  el token es HMAC con `TELEGRAM_PUBLISH_SECRET`/token del bot, así que sobrevive
+  al reinicio.
+- **Comprobación programada**: automation `aut_25fdfaa1a001Tx9QqqzR4Riter` a las
+  09:01 VET del 2026-12-10 verifica el cierre de la ventana (`/salud` →
+  `abierta:false, motivo 'ya terminó'` y `verificar_ventana_examen.py` → código 2,
+  que es el resultado correcto) y reporta si hay entregas reales.
 - Tras la prueba de hoy: `/ocultar lab2_s02` (o `flujo_publicar_cuestionario.py
   --visibilidad private`) para devolver la URL a 404.
 - **Ventana real del examen**: la de hoy (08:00–09:00) es de prueba. Las fechas son
