@@ -217,6 +217,29 @@ def test_main_pasa_el_entorno(mod) -> None:
     )
 
 
+def test_auto_ocultar_usa_vocabulario_caliente(mod) -> None:
+    """Regresión real (2026-12-10): el flujo consumía `telegram_publicar.REPOS`.
+
+    La constante desapareció cuando la directiva pasó a ser la fuente única del
+    vocabulario (v3.5.0 de telegram_publicar_cuestionario.yaml) y el flujo
+    crasheaba con `AttributeError` en cualquier corrida con `--check` o
+    `--auto-ocultar` (el default). El grep de consumidores solo cubría imports
+    y `T.REPOS`, no el acceso por atributo `telegram_publicar.REPOS`.
+    """
+    print("auto-ocultar contra el vocabulario en caliente")
+    texto = SCRIPT.read_text(encoding="utf-8")
+    comprobar(
+        "el flujo no usa la constante eliminada telegram_publicar.REPOS",
+        "telegram_publicar.REPOS" not in texto,
+        "referenciarla lanza AttributeError: REPOS ya no existe desde v3.5.0",
+    )
+    comprobar(
+        "el flujo lee el vocabulario de repos en caliente",
+        'cargar_vocabulario()["repos"]' in texto,
+        "el repo del interruptor debe declararse en directives/visibilidad_repo_telegram.yaml",
+    )
+
+
 def main() -> int:
     mod = _cargar()
     test_precedencia(mod)
@@ -224,6 +247,7 @@ def main() -> int:
     test_nomina(mod)
     test_fallbacks(mod)
     test_main_pasa_el_entorno(mod)
+    test_auto_ocultar_usa_vocabulario_caliente(mod)
     print(f"\n{PRUEBAS - len(FALLOS)}/{PRUEBAS} aserciones OK")
     if FALLOS:
         print("FALLOS: " + ", ".join(FALLOS))

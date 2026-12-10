@@ -49,6 +49,22 @@
         "ORIGENES": "https://cero97-ctrl.github.io,http://localhost:8788"
       }
     },
+    // Laboratorio I, SEMANA 05. Mismo criterio que `lab2_s2`: ID propio porque
+    // el Worker rechaza la segunda entrega de una cédula al MISMO
+    // `CUESTIONARIO_ID` (reutilizar `lab1` bloquearía a quien ya rindió el
+    // cuestionario de noviembre). El ID es el slug de la fuente
+    // (`practica_5_cuestionario`); el flujo de despliegue lo deriva así y se
+    // niega a desplegar si el entorno declara otro. El repo de resultados se
+    // comparte porque `rutaResultado()` prefija el cuestionario a la ruta.
+    "lab1_s5": {
+      "name": "cuestionarios-worker-lab1-s5",
+      "vars": {
+        "REPO_RESULTADOS": "cero97-ctrl/cuestionarios-resultados-lab1",
+        "CUESTIONARIO_ID": "practica_5_cuestionario",
+        "GRUPOS": "2",
+        "ORIGENES": "https://cero97-ctrl.github.io,http://localhost:8788"
+      }
+    },
     "lab2": {
       "name": "cuestionarios-worker-lab2",
       "vars": {

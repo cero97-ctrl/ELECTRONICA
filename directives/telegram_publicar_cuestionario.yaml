@@ -115,6 +115,10 @@ allowed_courses:
     web_dir: cursos/LABORATORIO_II_FISICA/evaluaciones/web/SEMANA_02
     repo: cero97-ctrl/cuestionarios-lab2-s02
     label: Lab II de Física SEMANA_02 (3 roles)
+  lab1_s05:
+    web_dir: cursos/LABORATORIO_I_FISICA/evaluaciones/web/SEMANA_05
+    repo: cero97-ctrl/cuestionarios-lab1-s05
+    label: Lab I de Física SEMANA_05 (2 grupos)
 
 steps:
   - step: 1

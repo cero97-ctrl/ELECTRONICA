@@ -58,7 +58,7 @@ sys.path.insert(0, str(EJECUCION))
 import descargar_resultados  # noqa: E402  (capa 3: lector único del JSONC del Worker)
 import md_a_html  # noqa: E402  (capa 3: parser y validación de la fuente)
 import run_state  # noqa: E402  (capa 3: vista por corrida)
-import telegram_publicar  # noqa: E402  (capa 2: registro único de repos del interruptor)
+import telegram_publicar  # noqa: E402  (capa 3: vocabulario de repos en caliente; la directiva es la fuente)
 import token_resultados  # noqa: E402  (capa 3: nombre del token, compartido con el acta)
 import ventana_visibilidad  # noqa: E402  (capa 3: ocultación automática del repo)
 
@@ -513,7 +513,13 @@ def main() -> int:
             3,
             "error",
         )
-    registro = telegram_publicar.REPOS.get(args.auto_ocultar)
+    # Desde v3.5.0 de la directiva de Telegram el vocabulario no vive en el
+    # código: se lee en caliente (caché por mtime) para que un repo añadido a
+    # `directives/visibilidad_repo_telegram.yaml` sea utilizable aquí sin
+    # reiniciar nada. El registro `REPOS` que este módulo consumía ya no
+    # existe (ver test_auto_ocultar_usa_vocabulario_caliente).
+    repos_interruptor = telegram_publicar.cargar_vocabulario()["repos"]
+    registro = repos_interruptor.get(args.auto_ocultar)
     if args.sin_auto_ocultar:
         auto["motivo"] = "desactivada con --sin-auto-ocultar"
     elif registro is None:
@@ -522,9 +528,9 @@ def main() -> int:
                 "status": "error",
                 "code": 3,
                 "message": (
-                    f"--auto-ocultar {args.auto_ocultar!r} no está en REPOS "
-                    f"({', '.join(telegram_publicar.REPOS)}): el repo del "
-                    "interruptor se declara en execution/telegram_publicar.py"
+                    f"--auto-ocultar {args.auto_ocultar!r} no está en el vocabulario "
+                    f"de repositorios ({', '.join(repos_interruptor)}): el repo del "
+                    "interruptor se declara en directives/visibilidad_repo_telegram.yaml"
                 ),
                 **resumen,
             },
