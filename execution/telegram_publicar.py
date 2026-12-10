@@ -75,6 +75,14 @@ CURSOS: dict[str, dict[str, str]] = {
         "repo": "cero97-ctrl/cuestionarios-ciberseguridad-s03",
         "etiqueta": "Ciberseguridad SEMANA_03 (4 roles)",
     },
+    # Laboratorio II: un repo de Pages por semana, igual que ciberseguridad. El
+    # sufijo `_s02` distingue la clave del bot del `lab2` del Worker, que es otro
+    # vocabulario (entorno de wrangler) y no debe confundirse con éste.
+    "lab2_s02": {
+        "web_dir": "cursos/LABORATORIO_II_FISICA/evaluaciones/web/SEMANA_02",
+        "repo": "cero97-ctrl/cuestionarios-lab2-s02",
+        "etiqueta": "Lab II de Física SEMANA_02 (3 roles)",
+    },
 }
 
 # Repositorios cuyo interruptor de visibilidad se puede accionar desde Telegram.

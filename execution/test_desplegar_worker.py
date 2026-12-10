@@ -83,6 +83,100 @@ def test_precedencia(mod) -> None:
     )
 
 
+def test_token_por_repo(mod) -> None:
+    """Un entorno nuevo sobre un repo viejo no inventa un token inexistente."""
+    print("token derivado del repo de resultados")
+    mod._entorno = lambda: {
+        "GITHUB_TOKEN_RESULTADOS": "generico",
+        "GITHUB_TOKEN_RESULTADOS_LAB2": "especifico",
+    }
+    comprobar(
+        "entorno nuevo sobre el repo lab2 usa el token del repo",
+        mod._token_resultados(
+            "lab2_s2", "cero97-ctrl/cuestionarios-resultados-lab2"
+        )
+        == "especifico",
+    )
+    comprobar(
+        "un repo de la familia base usa el generico",
+        mod._token_resultados("azul", "cero97-ctrl/cuestionarios-resultados")
+        == "generico",
+    )
+    comprobar(
+        "un repo ajeno a la familia no inventa sufijo",
+        mod._token_resultados("lab2_s2", "cero97-ctrl/otro-repo") == "generico",
+    )
+
+    mod._entorno = lambda: {
+        "GITHUB_TOKEN_RESULTADOS": "generico",
+        "GITHUB_TOKEN_RESULTADOS_LAB2": "especifico",
+        "GITHUB_TOKEN_RESULTADOS_LAB2_S2": "propio-del-entorno",
+    }
+    comprobar(
+        "una variable propia del entorno manda sobre la del repo",
+        mod._token_resultados(
+            "lab2_s2", "cero97-ctrl/cuestionarios-resultados-lab2"
+        )
+        == "propio-del-entorno",
+    )
+
+    mod._entorno = lambda: {"GITHUB_TOKEN_RESULTADOS": "generico"}
+    comprobar(
+        "sin token del repo cae al generico",
+        mod._token_resultados(
+            "lab2_s2", "cero97-ctrl/cuestionarios-resultados-lab2"
+        )
+        == "generico",
+    )
+
+
+def test_nomina(mod) -> None:
+    """El export de la universidad separa la cédula del nombre con un espacio."""
+    import tempfile
+    from pathlib import Path
+
+    print("lectura de la nomina")
+    casos = {
+        "tsv": "24535276\tGARCIA GARCIA, LUIS\nV-1234567\tPEREZ\n",
+        "csv": "24535276,GARCIA GARCIA, LUIS\n1234567,PEREZ\n",
+        "una por linea": "24535276\nV-1234567\n",
+        # Lo que produce el sistema de la universidad para Lab II.
+        "espacio": "24535276 GARCIA GARCIA, LUIS RAFAEL\n33717614 MALAVER ROSALES, MARÍA\n",
+        "mixta con encabezado": "CEDULA NOMBRE\n24535276 GARCIA GARCIA, LUIS\n",
+    }
+    esperado = {
+        "tsv": "V-24535276 V-1234567",
+        "csv": "V-24535276 V-1234567",
+        "una por linea": "V-24535276 V-1234567",
+        "espacio": "V-24535276 V-33717614",
+        "mixta con encabezado": "V-24535276",
+    }
+    with tempfile.TemporaryDirectory(dir=mod.RAIZ / ".tmp") as temporal:
+        for nombre, contenido in casos.items():
+            ruta = Path(temporal) / f"{nombre.replace(' ', '_')}.txt"
+            ruta.write_text(contenido, encoding="utf-8")
+            try:
+                cedulas, n = mod._leer_nomina(ruta)
+            except ValueError as exc:
+                comprobar(f"nomina {nombre}", False, str(exc))
+                continue
+            comprobar(f"nomina {nombre}", cedulas == esperado[nombre], cedulas)
+            comprobar(
+                f"nomina {nombre} cuenta",
+                n == len(esperado[nombre].split()),
+                str(n),
+            )
+
+        vacia = Path(temporal) / "vacia.txt"
+        vacia.write_text("NOMBRE APELLIDO\nsin cedula\n", encoding="utf-8")
+        try:
+            mod._leer_nomina(vacia)
+        except ValueError as exc:
+            comprobar("nomina sin cedulas falla", "cédulas legibles" in str(exc), str(exc))
+        else:
+            comprobar("nomina sin cedulas falla", False, "no lanzó")
+
+
 def test_fallbacks(mod) -> None:
     print("ausencias y valores vacios")
     mod._entorno = lambda: {"GITHUB_TOKEN_RESULTADOS": "generico"}
@@ -109,9 +203,9 @@ def test_main_pasa_el_entorno(mod) -> None:
     print("integracion con main()")
     texto = SCRIPT.read_text(encoding="utf-8")
     comprobar(
-        "main() resuelve el token con args.env",
-        "_token_resultados(args.env)" in texto,
-        "sin args.env la precedencia por entorno nunca se aplicaria",
+        "main() resuelve el token con args.env y el repo del entorno",
+        '_token_resultados(args.env, vars_worker.get("REPO_RESULTADOS"))' in texto,
+        "sin args.env la precedencia por entorno nunca se aplicaria; sin repo, un entorno nuevo sobre un repo viejo cae al generico",
     )
     comprobar(
         "el flujo no resuelve el token sin entorno",
@@ -126,6 +220,8 @@ def test_main_pasa_el_entorno(mod) -> None:
 def main() -> int:
     mod = _cargar()
     test_precedencia(mod)
+    test_token_por_repo(mod)
+    test_nomina(mod)
     test_fallbacks(mod)
     test_main_pasa_el_entorno(mod)
     print(f"\n{PRUEBAS - len(FALLOS)}/{PRUEBAS} aserciones OK")

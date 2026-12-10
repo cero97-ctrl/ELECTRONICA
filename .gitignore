@@ -80,6 +80,13 @@ cursos/*/evaluaciones/web/**
 # regla, el `git add -A` de `update_repo.sh` la publicaría.
 cursos/*/evaluaciones/alumnos_*.csv
 
+# Nómina del Worker (`nomina_*.csv`: cédula por línea o cédula + apellidos y
+# nombres, sin cabecera) cuando se copia a la RAÍZ del curso en lugar de
+# dejarla en `evaluaciones/web/SEMANA_NN/fuentes/`, que ya está ignorada. Mismo
+# dato personal y mismo repo PÚBLICO que la regla anterior; sin esta regla, un
+# `git add -A` la publicaría.
+cursos/*/nomina_*.csv
+
 # Listado oficial de inscritos que imprime el sistema de la universidad
 # (cédula, apellidos, nombres y correos). Mismo motivo que la nómina: dato
 # personal en un repo PÚBLICO. Es la fuente con la que se reconstruye

@@ -51,3 +51,16 @@ def sufijo_de_repo(repo: str | None) -> str | None:
         sufijo = nombre[len(prefijo):].strip()
         return sufijo or None
     return None
+
+
+def variable_para_repo(repo: str | None) -> str:
+    """Nombre de la variable que corresponde al repo de resultados.
+
+    El token está scoped al repo, no al nombre del entorno de wrangler. Cuando
+    un curso estrena un entorno nuevo (`lab2_s2`) pero sigue archivando en el
+    mismo repo (`...-resultados-lab2`), preguntar por el entorno inventa un
+    nombre que nadie declaró (`GITHUB_TOKEN_RESULTADOS_LAB2_S2`) y el
+    despliegue cae al genérico: wrangler lo acepta, `/salud` responde `ok` y el
+    401 aparece en la primera entrega.
+    """
+    return variable(sufijo_de_repo(repo))

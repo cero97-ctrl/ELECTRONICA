@@ -1,10 +1,11 @@
 name: Publicar cuestionario desde Telegram (modo directo)
 description: >-
   SOP para que el usuario dé desde Telegram la orden de publicar u ocultar los
-  cuestionarios SEMANA_02 y SEMANA_03 de Ciberseguridad sin depender de que
+  cuestionarios de Ciberseguridad (SEMANA_02/03) y de Laboratorio II (SEMANA_02)
+  sin depender de que
   OpenCode esté abierto, con comando fijo. Publicar exige doble confirmación;
   ocultar es un interruptor de emergencia de un solo paso que no sube contenido.
-version: 3.3.0
+version: 3.4.0
 
 goal: >-
   Que el servicio `telegram_gateway.service` valide un comando fijo y ejecute
@@ -29,6 +30,9 @@ history: >-
   v3.3.0 (2026-11-29) añade `s03` al vocabulario cerrado, con su propio repo de
   Pages. El curso ya entra en el mensaje HMAC `chat|curso|nonce`, así que un token
   de `s02` nunca confirma `s03`.
+  v3.4.0 (2026-12-10) añade `lab2_s02` (Laboratorio II de Física, 3 roles), con su
+  propio repo de Pages. El web_dir vive bajo `cursos/LABORATORIO_II_FISICA/`, que
+  el publicador no puede deducir del nombre del curso: el mapa es la fuente única.
 
 security:
   chat_ids: [8671067338]   # procede de telegram_gateway.yaml (fuente única)
@@ -63,21 +67,21 @@ execution_mode:
 
 commands:
   - name: "/publicar <curso>"
-    cursos: [s02, s03]
+    cursos: [s02, s03, lab2_s02]
     effect: >-
       El bot valida el comando, calcula el token y ejecuta el DRY-RUN del
       publicador. Responde a Telegram con los archivos `*_alumno.html` y el
       token de confirmación. No hace push ni cambia visibilidad.
     delegate: execution/telegram_publicar.py -> despachar() -> ejecutar_orden()
   - name: "/confirmar <curso> <token>"
-    cursos: [s02, s03]
+    cursos: [s02, s03, lab2_s02]
     effect: >-
       El bot valida el token contra la ventana de 900 s y ejecuta push +
       visibilidad `public`. Responde con repo, visibilidad y URL. El token está
       ligado al curso: uno de `s02` no sirve para `s03`.
     delegate: execution/telegram_publicar.py -> despachar() -> ejecutar_orden()
   - name: "/ocultar <curso>"
-    cursos: [s02, s03]
+    cursos: [s02, s03, lab2_s02]
     effect: >-
       El bot valida el chat y el vocabulario y ejecuta el publicador con
       `--visibilidad private` SIN `--push`: la URL pasa a 404, el contenido
@@ -96,12 +100,16 @@ allowed_courses:
     web_dir: cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_03
     repo: cero97-ctrl/cuestionarios-ciberseguridad-s03
     label: Ciberseguridad SEMANA_03 (4 roles)
+  lab2_s02:
+    web_dir: cursos/LABORATORIO_II_FISICA/evaluaciones/web/SEMANA_02
+    repo: cero97-ctrl/cuestionarios-lab2-s02
+    label: Lab II de Física SEMANA_02 (3 roles)
 
 steps:
   - step: 1
     action: >-
       El usuario escribe `/publicar <curso>`, `/confirmar <curso> <token>` o
-      `/ocultar <curso>`, con curso en `s02` o `s03`. El gateway verifica el chat_id contra
+      `/ocultar <curso>`, con curso en `s02`, `s03` o `lab2_s02`. El gateway verifica el chat_id contra
       `directives/telegram_gateway.yaml`.
     layer: orchestration (flujo_telegram.py)
   - step: 2
@@ -145,7 +153,7 @@ edge_cases:
     protocol: rechazar con código 2 y pedir un nuevo `/publicar <curso>`.
   - id: curso_desconocido_o_ruta_inyectada
     protocol: >-
-      el vocabulario es cerrado (sólo `s02` y `s03`); nunca se acepta una ruta
+      el vocabulario es cerrado (`s02`, `s03`, `lab2_s02`); nunca se acepta una ruta
       ni un nombre de repo desde Telegram. Cualquier argumento extra se rechaza.
   - id: publicador_lento_o_caido
     protocol: >-

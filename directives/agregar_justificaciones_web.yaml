@@ -35,10 +35,14 @@ contract:
     instrucción no altera la huella de la página (que solo cubre enunciado y
     opciones), pero sí hay que regenerar el HTML y volver a publicarlo.
   front_matter: |
-    `justificacion_items: [1, 2, ..., 10]` y `grupos: 4`. El primero lo consume
+    `justificacion_items: [1, 2, ..., 10]` y `grupos: N`. El primero lo consume
     `md_a_html._items_justificacion` y lo sube el flujo del Worker como secreto
     `ITEMS_JUSTIFICACION`; el segundo convierte el campo de grupo en un select
-    1..4, coherente con `GRUPOS=4` del Worker.
+    1..N y debe ser el MISMO que `GRUPOS` del Worker: éste rechaza cualquier
+    `grupo` fuera de `1..GRUPOS`, así que ofrecer «Grupo 4» a un curso de tres
+    produce entregas que mueren en el servidor. Sin `--grupos`, se conserva el
+    valor que ya declara la fuente (lo escribe el divisor); si no declara
+    ninguno, se usa 4, que es el histórico de ciberseguridad.
   idempotencia: |
     Si la instrucción ya está presente se conserva; `--forzar` la reemplaza.
     La fuente y su solucionario se escriben de forma atómica solo después de
@@ -57,11 +61,16 @@ steps:
 
 expected_outputs:
   - "Diez `**Justificación:**` por fuente, con su reflejo en `_respuestas.md`."
-  - "`justificacion_items: [1..10]` y `grupos: 4` en las cuatro fuentes."
+  - "`justificacion_items: [1..10]` y `grupos: N` (N = grupos reales del curso)."
   - 'Un `<div class="justificacion">` por pregunta en los cuatro `*_alumno.html`.'
   - "Códigos: 0 ok · 1 E/S · 3 fuente inválida · 4 sin fuentes."
 
 edge_cases:
+  - caso: "El curso no tiene cuatro grupos"
+    respuesta: >-
+      pasar `--grupos N` (o dejar que el divisor haya escrito `grupos: N` en el
+      front matter). El Worker rechaza `grupo` fuera de `1..GRUPOS`, así que un
+      select de 4 opciones en un curso de 3 pierde esas entregas.
   - caso: "La fuente y el solucionario difieren en las preguntas"
     respuesta: El script falla con código 3 antes de escribir cualquiera de los dos.
   - caso: 'Una pregunta no tiene opciones `- X.`'

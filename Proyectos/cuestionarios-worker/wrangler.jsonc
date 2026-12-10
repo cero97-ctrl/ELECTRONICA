@@ -58,6 +58,23 @@
         "ORIGENES": "https://cero97-ctrl.github.io,http://localhost:8788"
       }
     },
+    // Laboratorio II, SEMANA 02. Entorno propio con un `CUESTIONARIO_ID` nuevo
+    // por la misma razón que los de ciberseguridad: el Worker rechaza la segunda
+    // entrega de una cédula al MISMO `CUESTIONARIO_ID`, así que reutilizar `lab2`
+    // bloquearía a quien ya rindió la semana 01. El ID es el slug del nombre de la
+    // fuente (`practica_2_cuestionario`): el flujo de despliegue lo deriva así y
+    // se niega a desplegar si el entorno declara otro. El repo de resultados sí se comparte porque
+    // `rutaResultado()` prefija el cuestionario a la ruta
+    // (`resultados/<cuestionario>/grupo_NN/<cedula>.json`).
+    "lab2_s2": {
+      "name": "cuestionarios-worker-lab2-s2",
+      "vars": {
+        "REPO_RESULTADOS": "cero97-ctrl/cuestionarios-resultados-lab2",
+        "CUESTIONARIO_ID": "practica_2_cuestionario",
+        "GRUPOS": "3",
+        "ORIGENES": "https://cero97-ctrl.github.io,http://localhost:8788"
+      }
+    },
     // SEMANA 02: cuatro Workers nuevos, con ID con sufijo _s2 para no compartir
     // clave ni carpeta de resultados con SEMANA_01. El repo de resultados puede
     // ser el mismo porque rutaResultado() prefija el `cuestionario` a la ruta.

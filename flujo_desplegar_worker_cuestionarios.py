@@ -124,40 +124,62 @@ def _entorno() -> dict[str, str]:
     return entorno
 
 
-def _token_resultados(env: str | None = None) -> str | None:
-    """Token del repo de resultados; `GITHUB_TOKEN_RESULTADOS_<ENV>` manda.
+def _token_resultados(env: str | None = None, repo: str | None = None) -> str | None:
+    """Token del repo de resultados; `GITHUB_TOKEN_RESULTADOS_<ENTORNO>` manda.
 
     Cada curso archiva en su propio repo y su PAT puede estar scoped a él, así que
     un token por entorno evita que redesplegar un curso pise el del otro. El
     nombre genérico sigue siendo el fallback (los roles de ciberseguridad no
     declaran uno propio). La derivación del nombre vive en
     `execution/token_resultados.py`, compartida con el lector del acta.
+
+    `repo` es el `REPO_RESULTADOS` que declara el entorno de wrangler. Se mira
+    en medio de la cadena porque un entorno nuevo sobre un repo viejo
+    (`lab2_s2` → `...-resultados-lab2`) no tiene variable propia y, sin este
+    paso, el despliegue caería al token genérico: verde al desplegar, 401 en la
+    primera entrega.
     """
     valores = _entorno()
+    candidatos = []
     if env:
-        valor = valores.get(token_resultados.variable(env), "").strip()
+        candidatos.append(token_resultados.variable(env))
+    if repo:
+        candidatos.append(token_resultados.variable_para_repo(repo))
+    candidatos.append(token_resultados.variable(None))
+    for nombre in dict.fromkeys(candidatos):
+        valor = valores.get(nombre, "").strip()
         if valor:
             return valor
-    valor = valores.get(token_resultados.variable(None), "").strip()
-    return valor or None
+    return None
 
 
 def _leer_nomina(ruta: Path) -> tuple[str, int]:
     """Devuelve `("V-12345678 V-...", n)` desde la primera columna de la nómina.
 
-    Acepta TSV (lo que exporta el sistema de la universidad), CSV o una cédula
-    por línea. Se normaliza igual que `normalizarCedula` del Worker para que el
-    conjunto comparado sea el mismo: prefijo por defecto `V`, sin puntos ni
-    espacios. Las líneas sin cédula legible se ignoran (encabezados).
+    Acepta TSV (lo que exporta el sistema de la universidad), CSV, una cédula
+    por línea y también el export real de este curso
+    (`24535276 GARCIA GARCIA, LUIS RAFAEL`), donde la cédula va seguida de un
+    espacio y no de una coma: en ese caso se toma el primer campo separado por
+    espacio en blanco. Sin ese caso, la nómina del laboratorio no se puede leer y
+    el despliegue se detiene sin haber tocado Cloudflare.
+
+    Se normaliza igual que `normalizarCedula` del Worker para que el conjunto
+    comparado sea el mismo: prefijo por defecto `V`, sin puntos ni espacios. Las
+    líneas sin cédula legible se ignoran (encabezados).
     """
     texto = ruta.read_text(encoding="utf-8")
     cedulas: list[str] = []
+    patron = re.compile(r"([VEJ])?-?(\d{5,9})")
     for linea in texto.splitlines():
         if not linea.strip():
             continue
         campo = re.split(r"[\t,;]", linea)[0].strip()
         limpio = re.sub(r"[.\s]", "", campo).upper()
-        match = re.fullmatch(r"([VEJ])?-?(\d{5,9})", limpio)
+        match = patron.fullmatch(limpio)
+        if not match:
+            # Export con la cédula separada por espacio del nombre.
+            primero = linea.split()[0]
+            match = patron.fullmatch(re.sub(r"\.", "", primero).upper())
         if not match:
             continue
         cedulas.append((match.group(1) or "V") + "-" + match.group(2))
@@ -649,7 +671,7 @@ def main() -> int:
 
     presentes = _secretos(wrangler, worker_dir, args.env)
     if not presentes["GITHUB_TOKEN"]:
-        token = _token_resultados(args.env)
+        token = _token_resultados(args.env, vars_worker.get("REPO_RESULTADOS"))
         if token:
             alta = _ejecutar(
                 [wrangler, "secret", "put", "GITHUB_TOKEN"]

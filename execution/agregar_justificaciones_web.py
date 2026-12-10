@@ -66,6 +66,29 @@ def numeros_de(cuerpo: str) -> list[int]:
     return items
 
 
+def grupos_de(cabecera: list[str], explicito: int | None) -> int:
+    """Número de grupos del front matter: el explícito manda, si no el declarado.
+
+    `grupos` decide cuántas opciones ofrece el formulario y el Worker rechaza
+    cualquier `grupo` fuera de `1..GRUPOS`; fijarlo en 4 por defecto ofrecía
+    «Grupo 4» a un curso de 3 y la entrega moría en el servidor. El valor que ya
+    trae el front matter (lo escribe el divisor) es el que se conserva; sólo se
+    cae a 4 cuando la fuente no declara ninguno, que es el histórico de S03.
+    """
+    if explicito is not None:
+        return explicito
+    for linea in cabecera:
+        if linea.startswith("grupos:"):
+            crudo = linea.split(":", 1)[1].strip()
+            try:
+                return int(crudo)
+            except ValueError as exc:
+                raise JustificacionError(
+                    f"`grupos:` del front matter no es un número: {crudo!r}"
+                ) from exc
+    return 4
+
+
 def actualizar_front(cabecera: list[str], items: list[int], grupos: int) -> list[str]:
     lineas = [linea for linea in cabecera if not CLAVE_FRONT.match(linea)]
     while lineas and not lineas[-1].strip():
@@ -123,7 +146,9 @@ def insertar(
     return "".join(salida)
 
 
-def armar(fuente: Path, instruccion: str, forzar: bool) -> tuple[str, str, list[int]]:
+def armar(
+    fuente: Path, instruccion: str, forzar: bool, grupos: int | None = None
+) -> tuple[str, str, list[int]]:
     try:
         texto = fuente.read_text(encoding="utf-8")
     except OSError as exc:
@@ -140,8 +165,9 @@ def armar(fuente: Path, instruccion: str, forzar: bool) -> tuple[str, str, list[
     if numeros_de(cuerpo_resp) != items:
         raise JustificacionError("la fuente y el solucionario tienen preguntas distintas")
 
-    nueva_cabecera = "\n".join(actualizar_front(cabecera, items, 4))
-    nueva_resp_cabecera = "\n".join(actualizar_front(cab_resp, items, 4))
+    valor_grupos = grupos_de(cabecera, grupos)
+    nueva_cabecera = "\n".join(actualizar_front(cabecera, items, valor_grupos))
+    nueva_resp_cabecera = "\n".join(actualizar_front(cab_resp, items, valor_grupos))
     limpia = f"---\n{nueva_cabecera}\n---\n" + insertar(cuerpo, items, instruccion, forzar)
     solucionario = (
         f"---\n{nueva_resp_cabecera}\n---\n"
@@ -178,9 +204,11 @@ def _escribir_atomico(ruta: Path, contenido: str) -> None:
         raise
 
 
-def procesar(fuente: Path, instruccion: str, forzar: bool, check: bool) -> dict:
+def procesar(
+    fuente: Path, instruccion: str, forzar: bool, check: bool, grupos: int | None = None
+) -> dict:
     fuente = fuente.resolve()
-    limpia, solucionario, items = armar(fuente, instruccion, forzar)
+    limpia, solucionario, items = armar(fuente, instruccion, forzar, grupos)
     _validar_en_temporal(limpia, solucionario)
     if not check:
         _escribir_atomico(fuente, limpia)
@@ -200,13 +228,26 @@ def main() -> int:
     parser.add_argument("--fuente", action="append", required=True, help="Markdown a convertir (repetible).")
     parser.add_argument("--instruccion", default=INSTRUCCION, help="Texto de la instrucción.")
     parser.add_argument("--forzar", action="store_true", help="Reemplaza instrucciones previas.")
+    parser.add_argument(
+        "--grupos",
+        type=int,
+        default=None,
+        help=(
+            "Grupos del front matter (1..20). Sin el flag se conserva el que ya "
+            "declare la fuente; si no declara ninguno, 4 (histórico)."
+        ),
+    )
     parser.add_argument("--check", action="store_true", help="Valida sin escribir.")
     parser.add_argument("--json", action="store_true", help="Salida JSON.")
     args = parser.parse_args()
 
+    if args.grupos is not None and not (1 <= args.grupos <= 20):
+        print("error: --grupos debe estar entre 1 y 20", file=sys.stderr)
+        return 3
+
     try:
         informes = [
-            procesar(Path(ruta), args.instruccion, args.forzar, args.check)
+            procesar(Path(ruta), args.instruccion, args.forzar, args.check, args.grupos)
             for ruta in args.fuente
         ]
     except JustificacionError as exc:

@@ -7,6 +7,7 @@ resultado con el parser compartido por el HTML y el Worker.
 
 Uso:
     python3 flujo_agregar_justificaciones_web.py [--semana SEMANA_02] [--check]
+    python3 flujo_agregar_justificaciones_web.py --fuente X.md --grupos 3
 
 Códigos: 0 ok · 1 E/S · 3 fuente inválida · 4 sin fuentes.
 """
@@ -48,6 +49,15 @@ def main() -> int:
     parser.add_argument("--fuente", action="append", default=[], help="Fuente concreta (repetible).")
     parser.add_argument("--instruccion", default=None, help="Texto de la instrucción.")
     parser.add_argument("--forzar", action="store_true", help="Reemplaza instrucciones previas.")
+    parser.add_argument(
+        "--grupos",
+        type=int,
+        default=None,
+        help=(
+            "Grupos del front matter (1..20). Sin el flag se conserva el que ya "
+            "declare la fuente; si no declara ninguno, 4."
+        ),
+    )
     parser.add_argument("--check", action="store_true", help="Valida sin escribir.")
     parser.add_argument("--json", action="store_true", help="Salida JSON.")
     parser.add_argument("--no-alert", action="store_true", help="Sin alerta audible.")
@@ -77,6 +87,8 @@ def main() -> int:
         cmd += ["--instruccion", args.instruccion]
     if args.forzar:
         cmd.append("--forzar")
+    if args.grupos is not None:
+        cmd += ["--grupos", str(args.grupos)]
     if args.check:
         cmd.append("--check")
     cmd.append("--json")

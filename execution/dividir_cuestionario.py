@@ -53,6 +53,20 @@ sys.path.insert(0, str(EJECUCION))
 import md_a_html  # noqa: E402  (capa 3: el parser es la única definición del formato)
 
 TITULO = re.compile(r"(?m)^#\s+(.+?)\s*$")
+BLOQUE = re.compile(r"(?m)^##\s+(?:Pregunta|Question)\s+(\d+)\s*$", re.IGNORECASE)
+MARCA_VIETA = re.compile(r"(?m)^\s*[-*]\s+([A-Fa-f])\s*([✓✗])")
+OPCION = re.compile(r"(?m)^\s*[-*]\s+[A-Fa-f]\s*(?:[.)]|\s)")
+
+# Señales de que el enunciado pregunta por la opción INCORRECTA. Sólo se exigen
+# cuando la clave es la única marcada ✗: ahí la explicación afirma que la
+# respuesta «es falsa», y sin negación en el enunciado el alumno leería lo
+# contrario. Las cuatro preguntas invertidas de S02 usan `**no**`.
+NEGACION = re.compile(
+    r"(?i)(\*\*\s*no\s*\*\*"
+    r"|\bno\s+(?:es|son|debe|deben|corresponde|corresponden|expresa|expresan|"
+    r"cumple|cumplen|pertenece|pertenecen)\b"
+    r"|\bincorrect[ao]s?\b|\bfals[ao]s?\b|\berr[óo]ne[ao]s?\b)"
+)
 
 ANCHO_COMPLETO = {"\uff1b": "; "}
 
@@ -191,6 +205,79 @@ def _cuerpo_alumno(titulo: str, preguntas: list[dict]) -> str:
     return "\n".join(partes).rstrip("\n") + "\n"
 
 
+def verificar_explicaciones(cuerpo: str, clave: dict[int, str]) -> list[str]:
+    """Las marcas ✓/✗ de la explicación tienen que señalar exactamente la clave.
+
+    El parser sólo conserva una letra por pregunta, así que una explicación con
+    tres opciones marcadas ✓ y clave A entra sin ruido: la pregunta se califica
+    como si B y C fuesen falsas aunque la propia explicación diga lo contrario.
+    En S02 de Laboratorio II eso pasaba en 4 de 10 preguntas (y en tres
+    cuestionarios de Ciberseguridad S02 ya publicados).
+
+    La regla es la mínima que no rompe fuentes sin explicación: **si hay marcas,
+    la clave debe ser el único miembro de uno de los dos conjuntos**, el de las
+    ✓ (pregunta en positivo: «¿cuál es correcta?») o el de las ✗ (pregunta
+    negada: «¿cuál NO es correcta?»). Medido sobre los nueve cuestionarios
+    existentes: todos los sanos cumplen y los tres rotos de S02 caen.
+
+    Cuando la clave es la única ✗ se exige además una negación explícita en el
+    enunciado. Sin ese requisito, una pregunta en positivo con sólo la opción D
+    marcada ✗ y clave D pasaría como buena, y es el mismo error visto al revés.
+    """
+    problemas: list[str] = []
+    partes = BLOQUE.split(cuerpo)
+    for indice in range(1, len(partes), 2):
+        numero = int(partes[indice])
+        bloque = partes[indice + 1]
+        marcas: dict[str, str] = {}
+        for letra, marca in MARCA_VIETA.findall(bloque):
+            letra = letra.upper()
+            if letra in marcas and marcas[letra] != marca:
+                problemas.append(
+                    f"pregunta {numero}: la opción {letra} está marcada ✓ y ✗ a la vez"
+                )
+            marcas[letra] = marca
+        if not marcas:
+            continue
+        correctas = {letra for letra, marca in marcas.items() if marca == "✓"}
+        incorrectas = {letra for letra, marca in marcas.items() if marca == "✗"}
+        respuesta = clave.get(numero)
+        if respuesta is None:
+            continue
+        if respuesta in correctas:
+            if correctas != {respuesta}:
+                problemas.append(
+                    f"pregunta {numero}: la explicación marca {sorted(correctas)} como "
+                    f"correctas pero `**Answer:**` dice {respuesta}; el formato admite "
+                    "una sola respuesta (reformular el enunciado o corregir las marcas)"
+                )
+        elif respuesta in incorrectas:
+            if incorrectas != {respuesta}:
+                problemas.append(
+                    f"pregunta {numero}: la explicación marca {sorted(incorrectas)} como "
+                    f"incorrectas pero `**Answer:**` dice {respuesta}; la clave debe ser "
+                    "la única opción marcada"
+                )
+            elif not NEGACION.search(_enunciado(bloque)):
+                problemas.append(
+                    f"pregunta {numero}: la explicación marca la clave ({respuesta}) como "
+                    "✗, pero el enunciado no pregunta por la opción incorrecta; o la "
+                    "clave está mal o el enunciado perdió la negación"
+                )
+        else:
+            problemas.append(
+                f"pregunta {numero}: la opción {respuesta} de la clave no aparece marcada "
+                "en la explicación, así que las marcas no la señalan"
+            )
+    return problemas
+
+
+def _enunciado(bloque: str) -> str:
+    """Texto del bloque anterior a la primera opción (donde vive la negación)."""
+    primera = OPCION.search(bloque)
+    return bloque[: primera.start()] if primera else bloque
+
+
 def dividir(canonico: str, curso: str, grupos: int, titulo_documento: str | None = None) -> dict:
     """Devuelve `{fuente, respuestas, clave, titulo, n_preguntas}` sin tocar disco."""
     canonico, normalizaciones = _normalizar(canonico)
@@ -214,6 +301,9 @@ def dividir(canonico: str, curso: str, grupos: int, titulo_documento: str | None
         raise ValueError("; ".join(problemas))
 
     clave = {p["numero"]: p["respuesta"] for p in preguntas}
+    problemas = verificar_explicaciones(cuerpo, clave)
+    if problemas:
+        raise ValueError("; ".join(problemas))
     justificar = [p["numero"] for p in preguntas if p.get("justificacion")]
     evidencia = _evidencia_canonica(meta, justificar)
     fuente = (

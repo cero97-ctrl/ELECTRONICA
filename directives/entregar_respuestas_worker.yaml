@@ -58,13 +58,24 @@ required_inputs:
       y leer con `--repo ...-lab2` usan la misma variable sin pasar
       `--token-env`. Si los dos nombres divergen, el despliegue sale en verde y
       el 404 aparece en la primera entrega o al sacar el acta.
+
+      **Un entorno nuevo sobre un repo viejo no inventa variable** (2026-12-10).
+      La precedencia es `GITHUB_TOKEN_RESULTADOS_<ENTORNO>` →
+      `GITHUB_TOKEN_RESULTADOS_<SUFIJO_DEL_REPO>` → `GITHUB_TOKEN_RESULTADOS`.
+      Es lo que hace correcto `--env lab2_s2` archivando en
+      `...-resultados-lab2` sin declarar `GITHUB_TOKEN_RESULTADOS_LAB2_S2`: el
+      token está scoped al repo, no al nombre del entorno de wrangler. El paso
+      intermedio se toma del `REPO_RESULTADOS` que declara el entorno, así que
+      no hay un nombre que mantener a mano en `.env` por cada semana.
   - name: --nomina <alumnos.csv>
     description: |
       Nómina con la cédula en la primera columna (TSV del sistema de la
-      universidad, CSV o una cédula por línea). El flujo la normaliza igual que
-      el Worker (`V-12345678`) y la sube como **secreto** `CEDULAS`: va como
-      secreto, no como `vars`, porque `wrangler.jsonc` se commitea en un repo
-      público y la lista de alumnos no debe viajar en él.
+      universidad, CSV, una cédula por línea o el export real
+      `24535276 GARCIA GARCIA, LUIS RAFAEL`, con la cédula separada por un
+      espacio). El flujo la normaliza igual que el Worker (`V-12345678`) y la
+      sube como **secreto** `CEDULAS`: va como secreto, no como `vars`, porque
+      `wrangler.jsonc` se commitea en un repo público y la lista de alumnos no
+      debe viajar en él.
   - name: --inicio / --fin
     description: |
       Ventana del examen en ISO 8601 UTC (`2026-11-16T14:40:00Z` /

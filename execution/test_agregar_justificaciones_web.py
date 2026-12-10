@@ -106,6 +106,19 @@ def main() -> None:
     comprobar("sin clave grupos duplicada", sum(1 for l in cab if l.startswith("grupos:")) == 1)
     comprobar("grupos correcto", "grupos: 4" in cab, str(cab))
 
+    # `grupos` decide cuántas opciones ofrece el formulario y el Worker rechaza
+    # un `grupo` fuera de 1..GRUPOS: fijarlo a 4 ofrecía «Grupo 4» a un curso de
+    # 3 y la entrega moría en el servidor.
+    comprobar("conserva el grupos declarado", A.grupos_de(["grupos: 3"], None) == 3)
+    comprobar("--grupos manda sobre el declarado", A.grupos_de(["grupos: 3"], 5) == 5)
+    comprobar("sin grupos declarados cae a 4", A.grupos_de(["titulo: x"], None) == 4)
+    try:
+        A.grupos_de(["grupos: tres"], None)
+    except A.JustificacionError:
+        comprobar("grupos no numérico se rechaza", True)
+    else:
+        comprobar("grupos no numérico se rechaza", False)
+
     with tempfile.TemporaryDirectory(dir=RAIZ / ".tmp") as temporal:
         tmp = Path(temporal)
         f = tmp / "ROL_ROJO_CUESTIONARIO_S2.md"
@@ -118,6 +131,19 @@ def main() -> None:
         A._validar_en_temporal(limpia, solucionario)
         comprobar("items recuperados", recuperados == [1, 2], str(recuperados))
         comprobar("respuestas espejo", solucionario.count("**Justificación:**") == 2)
+
+    # Con `grupos: 3` en la fuente, los dos archivos salen con 3 (no con 4).
+    with tempfile.TemporaryDirectory(dir=RAIZ / ".tmp") as temporal:
+        tmp = Path(temporal)
+        f = tmp / "lab_ii.md"
+        r = tmp / "lab_ii_respuestas.md"
+        f.write_text(FUENTE.replace('titulo: "Prueba"', 'titulo: "Prueba"\ngrupos: 3'), encoding="utf-8")
+        r.write_text(RESP, encoding="utf-8")
+        limpia3, sol3, _ = A.armar(f, A.INSTRUCCION, False)
+        comprobar("fuente conserva grupos 3", "grupos: 3" in limpia3, limpia3[:400])
+        comprobar("solucionario conserva grupos 3", "grupos: 3" in sol3, sol3[:400])
+        comprobar("no aparece grupos 4", "grupos: 4" not in limpia3 and "grupos: 4" not in sol3)
+        comprobar("--grupos 4 se aplica", "grupos: 4" in A.armar(f, A.INSTRUCCION, False, 4)[0])
 
     # El divisor canónico deja `## Question N` en la fuente limpia; el
     # insertador debe aceptarlo y normalizarlo a `## Pregunta N`.

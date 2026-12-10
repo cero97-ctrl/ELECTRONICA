@@ -405,9 +405,98 @@ def test_cli() -> None:
         comprobar("--grupos fuera de rango sale 3", proc.returncode == 3, str(proc.returncode))
 
 
+def test_explicaciones_coherentes() -> None:
+    """Una explicación con tres ✓ y clave A calificaba en silencio."""
+    multiple = CANONICO.replace(
+        "- A ✓ bien.\n- B ✗ mal.",
+        "- A ✓ bien.\n- B ✓ también bien.\n- C ✓ y esta también.",
+    )
+    try:
+        dividir_mod.dividir(multiple, "LABORATORIO_II_FISICA", 3)
+    except ValueError as exc:
+        comprobar(
+            "varias ✓ con clave única se rechazan",
+            "marca ['A', 'B', 'C']" in str(exc) and "dice A" in str(exc),
+            str(exc),
+        )
+    else:
+        comprobar("varias ✓ con clave única se rechazan", False, "no lanzó")
+
+    clave_mala = CANONICO.replace("**Answer:** A. Primera opción.", "**Answer:** B. Segunda opción\n  con continuación.")
+    try:
+        dividir_mod.dividir(clave_mala, "LABORATORIO_II_FISICA", 3)
+    except ValueError as exc:
+        comprobar(
+            "clave distinta de la ✓ se rechaza",
+            "la clave (B) como" in str(exc) and "perdió la negación" in str(exc),
+            str(exc),
+        )
+    else:
+        comprobar("clave distinta de la ✓ se rechaza", False, "no lanzó")
+
+    contradictoria = CANONICO.replace("- A ✓ bien.\n- B ✗ mal.", "- A ✓ bien.\n- A ✗ mal.")
+    try:
+        dividir_mod.dividir(contradictoria, "LABORATORIO_II_FISICA", 3)
+    except ValueError as exc:
+        comprobar("✓ y ✗ en la misma letra se rechaza", "✓ y ✗" in str(exc), str(exc))
+    else:
+        comprobar("✓ y ✗ en la misma letra se rechaza", False, "no lanzó")
+
+    sin_marcas = CANONICO.replace("\n- A ✓ bien.\n- B ✗ mal.\n", "\n")
+    r = dividir_mod.dividir(sin_marcas, "LABORATORIO_II_FISICA", 3)
+    comprobar("sin marcas ✓ no se exige nada", r["clave"] == {1: "A", 2: "C"}, str(r["clave"]))
+
+    # Pregunta negada: la respuesta es la ÚNICA ✗ y el enunciado lo dice.
+    negada = CANONICO.replace(
+        "¿Cuál es la correcta?",
+        "¿Cuál de las siguientes afirmaciones **no** es correcta?",
+    ).replace("**Answer:** A. Primera opción.", "**Answer:** B. Segunda opción\n  con continuación.")
+    try:
+        r = dividir_mod.dividir(negada, "LABORATORIO_II_FISICA", 3)
+    except ValueError as exc:
+        comprobar("la única ✗ con enunciado negado se acepta", False, str(exc))
+    else:
+        comprobar("la única ✗ con enunciado negado se acepta", r["clave"][1] == "B", str(r["clave"]))
+
+    # El mismo marcado SIN negación en el enunciado es el error espejo.
+    positivo = CANONICO.replace(
+        "**Answer:** A. Primera opción.", "**Answer:** B. Segunda opción\n  con continuación."
+    )
+    try:
+        dividir_mod.dividir(positivo, "LABORATORIO_II_FISICA", 3)
+    except ValueError as exc:
+        comprobar("la única ✗ sin negación se rechaza", "perdió la negación" in str(exc), str(exc))
+    else:
+        comprobar("la única ✗ sin negación se rechaza", False, "no lanzó")
+
+    # Dos ✗ tampoco: la clave debe ser el único miembro del conjunto.
+    dos_equis = CANONICO.replace(
+        "- A ✓ bien.\n- B ✗ mal.",
+        "- A ✗ mal.\n- B ✗ también mal.",
+    ).replace("¿Cuál es la correcta?", "¿Cuál **no** es la correcta?")
+    try:
+        dividir_mod.dividir(dos_equis, "LABORATORIO_II_FISICA", 3)
+    except ValueError as exc:
+        comprobar("dos ✗ se rechazan", "la clave debe ser la única" in str(exc), str(exc))
+    else:
+        comprobar("dos ✗ se rechazan", False, "no lanzó")
+
+    # La clave que no está marcada en ninguna parte tampoco cuela.
+    sin_marca_clave = CANONICO.replace(
+        "- A ✓ bien.\n- B ✗ mal.", "- A ✓ bien."
+    ).replace("**Answer:** A. Primera opción.", "**Answer:** B. Segunda opción\n  con continuación.")
+    try:
+        dividir_mod.dividir(sin_marca_clave, "LABORATORIO_II_FISICA", 3)
+    except ValueError as exc:
+        comprobar("clave sin marca se rechaza", "no aparece marcada" in str(exc), str(exc))
+    else:
+        comprobar("clave sin marca se rechaza", False, "no lanzó")
+
+
 def main() -> int:
     print("test_dividir_cuestionario")
     test_division_basica()
+    test_explicaciones_coherentes()
     test_justificaciones()
     test_ida_y_vuelta()
     test_canonicos_invalidos()
