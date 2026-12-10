@@ -126,16 +126,71 @@ HTML secuencial y publicación en un repo de Pages por semana).
   `md_a_html` 320 · `publicar_cuestionario` 68 · `flujo_acta` 21 · `npm test` del
   Worker verde.
 
+### F9 · Vocabulario y config en caliente (petición del usuario tras la explicación)
+El usuario pidió la «versión configurable en caliente» como trabajo aparte (no
+parche de esta sesión). Motivación medida: el gateway es un proceso de vida
+larga, `import` ejecuta `execution/telegram_publicar.py` una sola vez y las
+constantes `CURSOS`/`REPOS` quedaban congeladas en memoria (además del regex
+compilado `_CURSOS_REGEX`), así que añadir `lab2_s02` exigió `kill -TERM` al
+servicio. Peor: el docstring de `chat_id_operador` prometía que la lista blanca
+se resolvía «en el momento del aviso» y era falso —`config` se carga una vez en
+`flujo_telegram.py::main` antes del `while True`—.
+
+Cambio de contrato: **la directiva es la fuente única del vocabulario**; el
+código sólo la interpreta y valida su forma.
+- `execution/telegram_publicar.py`: fuera `CURSOS`/`REPOS`/`CURSOS_ADMITIDOS`/
+  `REPOS_ADMITIDOS`/`DESTINOS_ADMITIDOS`/`_CURSOS_REGEX`. Entra
+  `cargar_vocabulario()` con caché por `(ruta, mtime_ns, tamaño)`: relee
+  `directives/telegram_publicar_cuestionario.yaml` (`allowed_courses`) y
+  `directives/visibilidad_repo_telegram.yaml` (`repositorios`) en cada orden;
+  un `stat()` barato si no cambió. Validadores puros `validar_cursos`,
+  `validar_repositorios` y `vocabulario_de` (clave `[a-z0-9_]+`, repo
+  `owner/nombre`, `web_dir` relativo sin `..`, colisión clave↔repo imposible).
+  **Fallo cerrado con red**: YAML ilegible a mitad de ejecución → se conserva la
+  última versión buena, `error` explica el motivo y `preparar()` lo adjunta como
+  `Orden.aviso`, que `resumen_telegram()` imprime con `⚠️` (el comando funciona
+  pero el operador sabe que puede no ver una clave recién añadida). Sin ninguna
+  versión buena → código 5. El puente legado `reenviar_a_sesion` compila su
+  regex desde el vocabulario cargado (ya no hay regex congelado).
+- `flujo_telegram.py`: `load_config()` con la misma caché por mtime y
+  `config_error()`; el bucle relee la config **cada ciclo** (lista blanca, mapa
+  MCP, `poll_timeout` y ventana de confirmación en caliente) y registra el error
+  en el journal una sola vez por cambio. La primera lectura del arranque sigue
+  siendo fatal (sin config no hay gateway). `chat_id_operador()` ya cumple su
+  docstring. `/help` arma su texto del vocabulario vigente. `_ocultar_repo`
+  resuelve el registro en el momento del aviso.
+- `flujo_visibilidad_repo.py::comprobar_configuracion` (`--check`): ya no
+  coteja YAML↔código (no hay copia que diverja); verifica que `repositorios`
+  pase `validar_repositorios` —la misma validación que aplicará el gateway— y
+  que `gh` esté en PATH.
+- Directivas: `telegram_publicar_cuestionario.yaml` **v3.5.0** (comentario de
+  fuente única + contrato de campos sobre `allowed_courses`),
+  `visibilidad_repo_telegram.yaml` **v1.4.0** (entrada de history y comentario
+  de fuente única sobre `repositorios`), `telegram_gateway.yaml` **v1.4.0**
+  (nota EN CALIENTE sobre `allowed_chat_ids`).
+- Tests: `test_telegram_publicar.py` **77/77** (los dos cruces YAML↔código
+  sustituidos por «la directiva real produce el vocabulario» + 5 nuevos:
+  relectura al cambiar, YAML roto conserva la última buena y avisa (también en
+  el `resumen_telegram`), código 5 sin versión buena, validadores de forma, y
+  `load_config` del gateway en caliente con sus tres estados).
+  `test_flujo_visibilidad_repo.py` **33 aserciones** (el test de divergencia
+  inyectando `T.REPOS` pasa a detectar una clave en mayúsculas que
+  `validar_directiva` sola NO caza pero el parser sí). `test_ventana_visibilidad`
+  64/299 sin cambios. Smoke con directivas reales: `cargar_vocabulario()` da
+  `s02/s03/lab2_s02 + electronica` sin error, segunda lectura devuelve el mismo
+  objeto (caché), `/publicar lab2_s02` parsea con aviso vacío y
+  `flujo_visibilidad_repo.py --check` → `{"status":"ok","code":0}`.
+- Servicio reiniciado para cargar el código nuevo: `kill -TERM 48868` → systemd
+  relevó a PID **56515** a las 09:30:01 («Reanudando desde update_id
+  617387238», 0 tracebacks en el journal). **A partir de ahora añadir una clave
+  a las directivas NO requiere reinicio**: el siguiente comando la ve.
+
 ## Pendientes
-- **Reiniciar `telegram_gateway.service`** (`sudo ./manage_bot.sh`) para que
-  `/publicar lab2_s02` y `/ocultar lab2_s02` estén activos: el servicio corre desde
-  el repo y no recarga `CURSOS` solo. Medido: el proceso arrancó a las 05:56 y
-  `execution/telegram_publicar.py` se modificó a las 07:44, así que el código
-  cargado en memoria es el de `HEAD~1`; ejecutarlo contra el `lab2_s02` actual
-  devuelve código 2 «destino 'lab2_s02' no permitido; disponibles: s02, s03,
-  electronica». Con el código nuevo el mismo comando parsea ok y el chat está en
-  la lista blanca. `/estado` **no** aplica a cuestionarios (solo a repos con
-  interruptor): para un curso el estado se lee con la URL (200/404).
+- ~~**Reiniciar `telegram_gateway.service`**~~ **HECHO dos veces**: 09:11
+  (para `lab2_s02` con el código de F2) y 09:30 (PID 56515, para el código en
+  caliente de F9). Desde F9 el reinicio ya **no** hace falta para añadir claves:
+  bastan las directivas. `/estado` **no** aplica a cuestionarios (solo a repos
+  con interruptor): para un curso el estado se lee con la URL (200/404).
 - **Pruebas de Telegram pendientes** (tras reiniciar): `/publicar lab2_s02` →
   token de 900 s → `/confirmar lab2_s02 <token>` → `/ocultar lab2_s02` →
   re-publicar. `/ocultar` de un curso pasa por `flujo_publicar_cuestionario.py

@@ -241,20 +241,21 @@ def accion_ocultar(repo: str) -> dict:
 
 
 def comprobar_configuracion(directiva: dict) -> dict:
-    """`--check`: la capa 1 y la capa 2 no pueden divergir."""
-    from telegram_publicar import REPOS
+    """`--check`: la directiva debe ser interpretable por el parser de la capa 3.
+
+    Desde v3.5.0 el vocabulario NO tiene copia en el código: la directiva es la
+    única fuente y `telegram_publicar` la lee en cada orden. Por eso ya no hay
+    divergencia YAML↔código que comprobar; lo que se verifica es que lo declarado
+    en `repositorios` pase la validación que el gateway aplicará de verdad
+    (`validar_repositorios`), y que `gh` esté disponible.
+    """
+    from telegram_publicar import VocabularioError, validar_repositorios
 
     problemas = validar_directiva(directiva)
-    declarados = {
-        str(datos.get("repo", "")).strip().lower()
-        for datos in (directiva.get("repositorios") or {}).values()
-    }
-    telegram = {str(datos.get("repo", "")).strip().lower() for datos in REPOS.values()}
-    if declarados != telegram:
-        problemas.append(
-            f"divergencia con telegram_publicar.REPOS: YAML {sorted(declarados)} "
-            f"vs código {sorted(telegram)}"
-        )
+    try:
+        validar_repositorios(directiva.get("repositorios"))
+    except VocabularioError as exc:
+        problemas.append(f"repositorios no interpretables por la capa 3: {exc}")
     import shutil
 
     if shutil.which("gh") is None:

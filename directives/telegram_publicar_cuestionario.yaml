@@ -5,7 +5,7 @@ description: >-
   sin depender de que
   OpenCode esté abierto, con comando fijo. Publicar exige doble confirmación;
   ocultar es un interruptor de emergencia de un solo paso que no sube contenido.
-version: 3.4.0
+version: 3.5.0
 
 goal: >-
   Que el servicio `telegram_gateway.service` valide un comando fijo y ejecute
@@ -91,6 +91,17 @@ commands:
       emergencia.
     delegate: execution/telegram_publicar.py -> despachar() -> ejecutar_orden()
 
+# FUENTE ÚNICA del vocabulario de cursos (desde v3.5.0): `execution/
+# telegram_publicar.py` NO tiene copia en Python; lee esta sección en cada
+# orden con caché por (mtime, tamaño). Añadir un curso aquí habilita la clave
+# en el siguiente mensaje SIN reiniciar el gateway. Si esta directiva se vuelve
+# ilegible, la capa 3 conserva la última versión buena y avisa al operador en
+# la respuesta (`⚠️`), porque quedarse mudo antes de un examen es peor que
+# operar con el vocabulario anterior. Campos por curso: `web_dir` (relativo,
+# sin `..`), `repo` (owner/nombre) y `label` (texto del mensaje a Telegram).
+# Los repositorios del interruptor de visibilidad se declaran en
+# `directives/visibilidad_repo_telegram.yaml` (`repositorios`), con el mismo
+# contrato; una clave no puede existir en las dos listas.
 allowed_courses:
   s02:
     web_dir: cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_02

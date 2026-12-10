@@ -35,7 +35,15 @@ compatibilidad/opción, pero el gateway ya no las usa y sólo aceptan cursos: el
 interruptor del repo no es accesible por el puente legado.
 
 Códigos de salida (CLI): 0 ok · 2 comando/token inválido · 3 chat no autorizado ·
-4 fallo del publicador.
+4 fallo del publicador · 5 directiva de vocabulario inservible.
+
+Desde 2026-12-10 el vocabulario NO es una constante de este módulo: se lee de
+`directives/telegram_publicar_cuestionario.yaml` (`allowed_courses`) y de
+`directives/visibilidad_repo_telegram.yaml` (`repositorios`) en cada orden, con
+caché por (mtime, tamaño). Antes, añadir un curso exigía reiniciar el servicio
+porque el `import` congela el diccionario en memoria; ahora editar la directiva
+basta y el siguiente comando ya ve la clave. Si el YAML está roto se conserva la
+última versión buena y el aviso viaja en la respuesta (ver `cargar_vocabulario`).
 """
 
 from __future__ import annotations
@@ -50,9 +58,11 @@ import shutil
 import subprocess
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
+
+import yaml
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -63,46 +73,153 @@ PYTHON = sys.executable
 FLUJO_PUBLICAR = RAIZ / "flujo_publicar_cuestionario.py"
 FLUJO_VISIBILIDAD = RAIZ / "flujo_visibilidad_repo.py"
 
-# Vocabulario cerrado. No se aceptan rutas ni nombres de repo desde Telegram.
-CURSOS: dict[str, dict[str, str]] = {
-    "s02": {
-        "web_dir": "cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_02",
-        "repo": "cero97-ctrl/cuestionarios-ciberseguridad-s02",
-        "etiqueta": "Ciberseguridad SEMANA_02 (4 roles)",
-    },
-    "s03": {
-        "web_dir": "cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_03",
-        "repo": "cero97-ctrl/cuestionarios-ciberseguridad-s03",
-        "etiqueta": "Ciberseguridad SEMANA_03 (4 roles)",
-    },
-    # Laboratorio II: un repo de Pages por semana, igual que ciberseguridad. El
-    # sufijo `_s02` distingue la clave del bot del `lab2` del Worker, que es otro
-    # vocabulario (entorno de wrangler) y no debe confundirse con éste.
-    "lab2_s02": {
-        "web_dir": "cursos/LABORATORIO_II_FISICA/evaluaciones/web/SEMANA_02",
-        "repo": "cero97-ctrl/cuestionarios-lab2-s02",
-        "etiqueta": "Lab II de Física SEMANA_02 (3 roles)",
-    },
-}
+# ---------------------------------------------------------------------------
+# Vocabulario: la DIRECTIVA es el dato, este módulo sólo lo interpreta.
+#
+# Hasta v3.4.0 el vocabulario eran las constantes `CURSOS`/`REPOS` y la
+# directiva un espejo que un test comparaba. Como el gateway es un proceso de
+# vida larga, añadir un curso obligaba a reiniciar el servicio: el `import`
+# ocurre una vez y el diccionario queda congelado en memoria (y el regex de
+# `reenviar_a_sesion` compilado con las claves viejas). Desde v3.5.0 el mapa se
+# lee de las directivas con caché por (mtime, tamaño). No hay una segunda copia
+# del vocabulario en Python: si algo no está en el YAML, no existe.
+# ---------------------------------------------------------------------------
 
-# Repositorios cuyo interruptor de visibilidad se puede accionar desde Telegram.
-# Sólo el principal, por decisión del usuario (2026-12-02). Añadir uno aquí
-# exige añadirlo también en directives/visibilidad_repo_telegram.yaml: la capa 1
-# es el dato y la capa 2 lo valida; el test de vocabulario cruzado detecta la
-# divergencia. Nunca se acepta un owner/repo escrito en el mensaje.
-REPOS: dict[str, dict[str, str]] = {
-    "electronica": {
-        "repo": "cero97-ctrl/ELECTRONICA",
-        "etiqueta": "Repositorio ELECTRONICA (workspace)",
-    },
-}
+DIRECTIVA_CUESTIONARIOS = RAIZ / "directives" / "telegram_publicar_cuestionario.yaml"
+DIRECTIVA_REPOS = RAIZ / "directives" / "visibilidad_repo_telegram.yaml"
 
-# Una sola definición del vocabulario para mensajes y para el puente legado:
-# añadir un curso aquí lo habilita en los tres sitios a la vez.
-CURSOS_ADMITIDOS = ", ".join(CURSOS)
-REPOS_ADMITIDOS = ", ".join(REPOS)
-DESTINOS_ADMITIDOS = ", ".join([*CURSOS, *REPOS])
-_CURSOS_REGEX = "(?:" + "|".join(re.escape(curso) for curso in CURSOS) + ")"
+_CLAVE_VALIDA = re.compile(r"[a-z0-9_]+")
+_REPO_VALIDO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+
+_VACIO: dict = {"cursos": {}, "repos": {}, "error": ""}
+_CACHE: dict = {"huella": None, "vocabulario": _VACIO}
+
+
+class VocabularioError(ValueError):
+    """La directiva no se puede interpretar; la orden debe rechazarse."""
+
+
+def _validar_destino(
+    clave, datos, *, etiquetas: tuple[str, ...], exige_web_dir: bool
+) -> dict:
+    """Normaliza y valida un destino del vocabulario (curso o repo)."""
+    if not isinstance(clave, str) or not _CLAVE_VALIDA.fullmatch(clave):
+        raise VocabularioError(
+            f"clave {clave!r} inválida: sólo minúsculas, dígitos y guion bajo"
+        )
+    if not isinstance(datos, dict):
+        raise VocabularioError(
+            f"{clave}: se esperaba un mapa, llegó {type(datos).__name__}"
+        )
+    repo = str(datos.get("repo") or "").strip()
+    if not _REPO_VALIDO.fullmatch(repo):
+        raise VocabularioError(f"{clave}: `repo` debe ser owner/nombre, llegó {repo!r}")
+    etiqueta = ""
+    for campo in etiquetas:
+        etiqueta = str(datos.get(campo) or "").strip()
+        if etiqueta:
+            break
+    destino = {"repo": repo, "etiqueta": etiqueta or clave}
+    if exige_web_dir:
+        web_dir = str(datos.get("web_dir") or "").strip()
+        if not web_dir:
+            raise VocabularioError(f"{clave}: falta `web_dir`")
+        ruta = Path(web_dir)
+        if ruta.is_absolute() or ".." in ruta.parts:
+            raise VocabularioError(
+                f"{clave}: `web_dir` debe ser relativo y sin `..`, llegó {web_dir!r}"
+            )
+        destino["web_dir"] = web_dir
+    return destino
+
+
+def validar_cursos(cursos_raw) -> dict:
+    """Valida la sección `allowed_courses` de la directiva de cuestionarios."""
+    if not isinstance(cursos_raw, dict) or not cursos_raw:
+        raise VocabularioError(
+            "la directiva de cuestionarios no declara `allowed_courses` o está vacía"
+        )
+    return {
+        clave: _validar_destino(
+            clave, datos, etiquetas=("label", "etiqueta"), exige_web_dir=True
+        )
+        for clave, datos in cursos_raw.items()
+    }
+
+
+def validar_repositorios(repos_raw) -> dict:
+    """Valida la sección `repositorios` de la directiva de visibilidad."""
+    if not isinstance(repos_raw, dict) or not repos_raw:
+        raise VocabularioError(
+            "la directiva de visibilidad no declara `repositorios` o está vacía"
+        )
+    return {
+        clave: _validar_destino(
+            clave, datos, etiquetas=("etiqueta", "label"), exige_web_dir=False
+        )
+        for clave, datos in repos_raw.items()
+    }
+
+
+def vocabulario_de(datos_cuestionarios, datos_repos) -> dict:
+    """Construye `{cursos, repos, error}` desde dos directivas ya parseadas.
+
+    Función pura (sin E/S ni caché): es la que fijan las pruebas. Los cursos
+    declaran `web_dir`, `repo` y una etiqueta (`label` en la directiva); los
+    repositorios `repo` y `etiqueta`.
+    """
+    cursos = validar_cursos((datos_cuestionarios or {}).get("allowed_courses"))
+    repos = validar_repositorios((datos_repos or {}).get("repositorios"))
+    repetidas = sorted(set(cursos) & set(repos))
+    if repetidas:
+        raise VocabularioError(
+            f"la misma clave está en cursos y repositorios: {repetidas} "
+            "(un mensaje no podría decidir a cuál se refiere)"
+        )
+    return {"cursos": cursos, "repos": repos, "error": ""}
+
+
+def _huella(rutas: tuple) -> tuple:
+    """(ruta, mtime_ns, tamaño) de cada directiva: la clave de la caché."""
+    huella = []
+    for ruta in rutas:
+        estado = Path(ruta).stat()
+        huella.append((str(ruta), estado.st_mtime_ns, estado.st_size))
+    return tuple(huella)
+
+
+def cargar_vocabulario(*, rutas=None, forzar: bool = False) -> dict:
+    """Lee el vocabulario de las directivas: `{cursos, repos, error}`.
+
+    Relee cuando cambia la (mtime, tamaño) de algún fichero, así que editar el
+    YAML surte efecto en la siguiente orden sin reiniciar el servicio. Nunca
+    lanza: si el fichero no se puede interpretar devuelve la **última versión
+    buena** con `error` explicando el fallo, porque quedarse mudo antes de un
+    examen es peor que operar con el vocabulario anterior. Sin ninguna versión
+    buena no hay destinos y `preparar()` rechaza con código 5.
+
+    `rutas` y `forzar` existen para las pruebas: permiten apuntar a un
+    directorio temporal sin tocar la caché del proceso real.
+    """
+    rutas = tuple(rutas or (DIRECTIVA_CUESTIONARIOS, DIRECTIVA_REPOS))
+    try:
+        huella = _huella(rutas)
+    except OSError as exc:
+        return {**_CACHE["vocabulario"], "error": f"no se pudo leer la directiva: {exc}"}
+    if not forzar and huella == _CACHE["huella"]:
+        return dict(_CACHE["vocabulario"])
+    try:
+        datos = [
+            yaml.safe_load(Path(ruta).read_text(encoding="utf-8")) for ruta in rutas
+        ]
+        vocabulario = vocabulario_de(datos[0], datos[1])
+    except (OSError, yaml.YAMLError, VocabularioError) as exc:
+        return {
+            **_CACHE["vocabulario"],
+            "error": f"directiva inválida, uso la última buena: {exc}",
+        }
+    _CACHE.update(huella=huella, vocabulario=vocabulario)
+    return dict(vocabulario)
 
 
 @dataclass(frozen=True)
@@ -124,6 +241,9 @@ class Orden:
     #: Chat que pidió la ventana. El recordatorio vuelve a él; guardarlo evita
     #: que el aviso dependa de la lista blanca del momento (que puede cambiar).
     chat_id: int = 0
+    #: Aviso para el operador cuando la orden se resolvió con la última versión
+    #: buena de la directiva porque la actual no se pudo leer. Vacío = todo bien.
+    aviso: str = ""
 
 
 def _chat_autorizado(chat_id: int, config: dict) -> bool:
@@ -175,13 +295,15 @@ def _preparar_repo(
     config: dict,
     secreto: str,
     ahora: float,
+    repos: dict[str, dict[str, str]],
 ) -> Orden:
     """Órdenes del interruptor de visibilidad del repositorio.
 
     `/ocultar` y `/estado` son de un paso (el primero no sube contenido y el
     segundo no cambia nada). `/publicar` emite token; `/confirmar` lo exige.
     """
-    datos = REPOS[clave]
+    datos = repos[clave]
+    repos_admitidos = ", ".join(repos)
     base = {
         "curso": clave,
         "web_dir": "",
@@ -236,21 +358,32 @@ def _preparar_repo(
     return Orden(accion="confirmar", token=partes[2], **base)
 
 
-def preparar(
-    chat_id: int, texto: str, config: dict, secreto: str, ahora: float | None = None
+def _preparar(
+    chat_id: int,
+    texto: str,
+    config: dict,
+    secreto: str,
+    ahora: float,
+    vocabulario: dict,
 ) -> Orden:
-    """Parsea un comando fijo y devuelve una orden validada o un error.
-
-    Formatos aceptados (sin argumentos extra, sin texto libre):
-        /publicar <clave>              /confirmar <clave> <token>
-        /ocultar <clave>               /estado <clave>
-
-    `<clave>` es un curso (`s02`, `s03`) o un repositorio con interruptor
-    (`electronica`). `/estado` sólo aplica a repositorios.
-    """
-    ahora = time.time() if ahora is None else ahora
+    """Cuerpo del parser: recibe el vocabulario ya cargado (sin E/S)."""
     if not _chat_autorizado(chat_id, config):
         return Orden("", "", "", "", "", codigo=3, motivo="chat no autorizado")
+
+    cursos = vocabulario.get("cursos") or {}
+    repos = vocabulario.get("repos") or {}
+    if not cursos or not repos:
+        # Sin una sola versión buena de la directiva no se acepta nada: un
+        # vocabulario vacío convertiría cualquier clave en "no permitida" sin
+        # decir por qué.
+        return Orden(
+            "", "", "", "", "",
+            codigo=5,
+            motivo=vocabulario.get("error")
+            or "la directiva no declara destinos (allowed_courses / repositorios)",
+        )
+    destinos_admitidos = ", ".join([*cursos, *repos])
+    repos_admitidos = ", ".join(repos)
 
     partes = (texto or "").strip().split()
     if len(partes) < 2 or partes[0] not in ("/publicar", "/confirmar", "/ocultar", "/estado"):
@@ -258,28 +391,30 @@ def preparar(
             "", "", "", "", "",
             codigo=2,
             motivo=(
-                f"comando no reconocido; usa /publicar {DESTINOS_ADMITIDOS}, "
-                f"/confirmar <clave> <token>, /ocultar {DESTINOS_ADMITIDOS} "
-                f"o /estado {REPOS_ADMITIDOS}"
+                f"comando no reconocido; usa /publicar {destinos_admitidos}, "
+                f"/confirmar <clave> <token>, /ocultar {destinos_admitidos} "
+                f"o /estado {repos_admitidos}"
             ),
         )
     comando, clave = partes[0], partes[1]
-    if clave in REPOS:
-        return _preparar_repo(comando, clave, partes, chat_id, config, secreto, ahora)
+    if clave in repos:
+        return _preparar_repo(
+            comando, clave, partes, chat_id, config, secreto, ahora, repos
+        )
 
-    datos = CURSOS.get(clave)
+    datos = cursos.get(clave)
     if datos is None:
         return Orden(
             "", "", "", "", "",
             codigo=2,
-            motivo=f"destino {clave!r} no permitido; disponibles: {DESTINOS_ADMITIDOS}",
+            motivo=f"destino {clave!r} no permitido; disponibles: {destinos_admitidos}",
         )
     if comando == "/estado":
         return Orden(
             "", "", "", "", "",
             codigo=2,
             motivo=(
-                f"uso: /estado {REPOS_ADMITIDOS} "
+                f"uso: /estado {repos_admitidos} "
                 f"(los cuestionarios se revisan con /publicar {clave})"
             ),
         )
@@ -314,7 +449,7 @@ def preparar(
                 "", "", "", "", "",
                 codigo=2,
                 motivo=(
-                    f"la ventana con recordatorio sólo aplica a {REPOS_ADMITIDOS}; "
+                    f"la ventana con recordatorio sólo aplica a {repos_admitidos}; "
                     f"/ocultar {clave} es de un solo paso (sin minutos)"
                 ),
             )
@@ -344,6 +479,39 @@ def preparar(
     return Orden(
         "confirmar", clave, datos["web_dir"], datos["repo"], datos["etiqueta"], token=partes[2]
     )
+
+
+def preparar(
+    chat_id: int,
+    texto: str,
+    config: dict,
+    secreto: str,
+    ahora: float | None = None,
+    *,
+    vocabulario: dict | None = None,
+) -> Orden:
+    """Parsea un comando fijo y devuelve una orden validada o un error.
+
+    Formatos aceptados (sin argumentos extra, sin texto libre):
+        /publicar <clave>              /confirmar <clave> <token>
+        /ocultar <clave>               /estado <clave>
+
+    `<clave>` es un curso (`s02`, `s03`, `lab2_s02`) o un repositorio con
+    interruptor (`electronica`); cuáles existen lo declara la directiva, no este
+    módulo. `/estado` sólo aplica a repositorios.
+
+    El vocabulario se resuelve aquí (con caché por mtime), de modo que un curso
+    añadido al YAML funciona en el siguiente mensaje sin reiniciar el servicio.
+    `vocabulario` permite inyectarlo en las pruebas sin tocar disco.
+    """
+    ahora = time.time() if ahora is None else ahora
+    voc = vocabulario if vocabulario is not None else cargar_vocabulario()
+    orden = _preparar(chat_id, texto, config, secreto, ahora, voc)
+    if orden.codigo == 5 or not voc.get("error"):
+        return orden
+    # Se resolvió con la última versión buena: el operador debe saberlo, porque
+    # el comando funciona pero puede no ver una clave recién añadida.
+    return replace(orden, aviso=str(voc["error"]))
 
 
 def comando_publicar(orden: Orden) -> list[str]:
@@ -464,19 +632,24 @@ def despachar(
     ahora: float | None = None,
     *,
     ejecutar=None,
+    vocabulario: dict | None = None,
 ) -> tuple[Orden, dict]:
     """Valida y ejecuta una orden en un solo punto (modo directo del gateway).
 
     Es la única función que debe llamar el orquestador de Telegram: concentra
     el parser y el efecto externo para que el gateway siga siendo delgado.
-    `ejecutar` permite inyectar un executor falso en las pruebas (sin red).
+    `ejecutar` permite inyectar un executor falso en las pruebas (sin red) y
+    `vocabulario` un mapa fijo (sin leer la directiva).
     """
-    orden = preparar(chat_id, texto, config, secreto, ahora=ahora)
+    orden = preparar(
+        chat_id, texto, config, secreto, ahora=ahora, vocabulario=vocabulario
+    )
     if orden.codigo:
         return orden, {
             "status": "error",
             "code": orden.codigo,
             "message": orden.motivo,
+            "aviso": orden.aviso,
         }
     return orden, (ejecutar or ejecutar_orden)(orden)
 
@@ -515,18 +688,30 @@ def reenviar_a_sesion(
     """
     if not re.fullmatch(r"ses_[A-Za-z0-9]+", session_id):
         return {"status": "error", "code": 2, "message": "session_id inválido"}
+    # El vocabulario se lee de la directiva (no de una constante): si se añade un
+    # curso, el puente legado lo admite sin reiniciar el gateway.
+    vocabulario = cargar_vocabulario()
+    cursos = vocabulario.get("cursos") or {}
+    if not cursos:
+        return {
+            "status": "error",
+            "code": 5,
+            "message": vocabulario.get("error") or "la directiva no declara cursos",
+        }
+    cursos_admitidos = ", ".join(cursos)
+    patron = "(?:" + "|".join(re.escape(curso) for curso in cursos) + ")"
     # Barrera: sólo se reenvían los dos comandos canónicos, nunca texto libre.
     if not (
-        re.fullmatch(rf"/publicar {_CURSOS_REGEX}", texto)
-        or re.fullmatch(rf"/confirmar {_CURSOS_REGEX} [0-9a-f]{{16}}", texto)
-        or re.fullmatch(rf"/ocultar {_CURSOS_REGEX}", texto)
+        re.fullmatch(rf"/publicar {patron}", texto)
+        or re.fullmatch(rf"/confirmar {patron} [0-9a-f]{{16}}", texto)
+        or re.fullmatch(rf"/ocultar {patron}", texto)
     ):
         return {
             "status": "error",
             "code": 2,
             "message": (
-                f"solo se reenvían /publicar {CURSOS_ADMITIDOS}, "
-                f"/confirmar <curso> <token> o /ocultar {CURSOS_ADMITIDOS}"
+                f"solo se reenvían /publicar {cursos_admitidos}, "
+                f"/confirmar <curso> <token> o /ocultar {cursos_admitidos}"
             ),
         }
     payload = {
@@ -699,7 +884,19 @@ def _resumen_repo(orden: Orden, resultado: dict) -> str:
 
 
 def resumen_telegram(orden: Orden, resultado: dict) -> str:
-    """Texto corto para Telegram; nunca incluye la clave ni rutas privadas."""
+    """Texto corto para Telegram; nunca incluye la clave ni rutas privadas.
+
+    Si la orden se resolvió con la última versión buena de la directiva (la
+    actual estaba rota), el aviso viaja al final: el comando funciona, pero el
+    operador debe saber que puede no ver una clave recién añadida.
+    """
+    texto = _resumen(orden, resultado)
+    if orden.aviso:
+        texto = f"{texto}\n⚠️ {orden.aviso}"
+    return texto
+
+
+def _resumen(orden: Orden, resultado: dict) -> str:
     if orden.codigo:
         return f"❌ {orden.motivo}"
     if orden.objeto == "repo":

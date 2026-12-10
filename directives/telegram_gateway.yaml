@@ -1,6 +1,6 @@
 name: Telegram Gateway Orchestrator
 description: SOP and configuration for the Telegram Long Polling Bot acting as an MCP Gateway
-version: 1.3.0
+version: 1.4.0
 
 configuration:
   telegram:
@@ -12,6 +12,12 @@ configuration:
   security:
     # Celular nuevo (reemplaza al ID antiguo 1315284048, dispositivo ya retirado).
     # Obtenido vía modo descubrimiento el 2026-08-22.
+    # EN CALIENTE desde v1.4.0: el bucle relee esta directiva en cada ciclo
+    # (caché por mtime/tamaño), así que añadir o quitar un chat surte efecto
+    # sin reiniciar el servicio. Si el YAML se vuelve ilegible se conserva la
+    # última versión buena y el motivo se registra en el journal (una vez por
+    # cambio); la primera lectura del arranque sí es fatal: sin config no hay
+    # gateway.
     allowed_chat_ids: [8671067338]
     
   mcp_servers:

@@ -210,17 +210,21 @@ def test_curso_desconocido_y_ruta_inyectada_se_rechazan():
         assert "no permitido" in orden.motivo
 
 
-def test_directiva_y_codigo_comparten_vocabulario():
-    """La capa 1 y la capa 3 no pueden divergir en cursos, rutas ni repos."""
-    import yaml
+def test_directiva_produce_el_vocabulario_real():
+    """La directiva ES el vocabulario: el parser debe aceptarla tal cual está.
 
-    ruta = T.RAIZ / "directives" / "telegram_publicar_cuestionario.yaml"
-    directiva = yaml.safe_load(ruta.read_text(encoding="utf-8"))
-    permitidos = directiva["allowed_courses"]
-    assert set(permitidos) == set(T.CURSOS)
-    for curso, datos in permitidos.items():
-        assert T.CURSOS[curso]["web_dir"] == datos["web_dir"]
-        assert T.CURSOS[curso]["repo"] == datos["repo"]
+    Antes este test cruzaba YAML↔`T.CURSOS` (una copia en Python que un test
+    verificaba). Desde v3.5.0 no hay copia: se verifica que las directivas
+    reales producen el mapa que el gateway usará.
+    """
+    voc = T.cargar_vocabulario(forzar=True)
+    assert voc["error"] == "", voc["error"]
+    assert set(voc["cursos"]) == {"s02", "s03", "lab2_s02"}
+    assert voc["cursos"]["lab2_s02"]["repo"] == "cero97-ctrl/cuestionarios-lab2-s02"
+    assert voc["cursos"]["lab2_s02"]["web_dir"].endswith("SEMANA_02")
+    assert voc["cursos"]["s02"]["etiqueta"]
+    assert set(voc["repos"]) == {"electronica"}
+    assert voc["repos"]["electronica"]["repo"] == "cero97-ctrl/ELECTRONICA"
 
 
 def test_resumen_no_filtra_rutas_privadas_ni_clave():
@@ -799,18 +803,14 @@ def test_los_mensajes_de_repo_no_llevan_marcas_de_markdown():
         assert "`" not in texto, texto
 
 
-def test_directiva_y_codigo_declaran_los_mismos_repos():
-    """La capa 1 es el dato; `REPOS` es el código. Divergir es un fallo mudo."""
-    import yaml
+def test_vocabulario_real_declara_los_repos():
+    """Decisión del usuario (2026-12-02): un solo repositorio con interruptor.
 
-    ruta = Path(__file__).resolve().parent.parent / "directives" / "visibilidad_repo_telegram.yaml"
-    datos = yaml.safe_load(ruta.read_text(encoding="utf-8")) or {}
-    declarados = {
-        str(item.get("repo", "")).strip().lower()
-        for item in (datos.get("repositorios") or {}).values()
-    }
-    en_codigo = {str(item["repo"]).strip().lower() for item in T.REPOS.values()}
-    assert declarados == en_codigo
+    Ya no se compara contra una constante: la directiva es la fuente y se
+    verifica que el parser la acepta y produce ese repo.
+    """
+    voc = T.cargar_vocabulario()
+    declarados = {str(item["repo"]).strip().lower() for item in voc["repos"].values()}
     assert declarados == {"cero97-ctrl/electronica"}
 
 
@@ -1264,6 +1264,183 @@ def test_gateway_programadas_con_estado_ilegible_no_revienta():
         )
         assert resumen["ocultados"] == 0
         assert resumen["problema"], "el estado ilegible debe declararse, no callarse"
+
+
+# --- v3.5.0: vocabulario y config en caliente (la directiva es la fuente) ----
+
+
+def _voc_demo():
+    """Cursos/repos mínimos para pruebas herméticas de las directivas temp."""
+    return {
+        "demo": {"web_dir": "cursos/D/evaluaciones/web/SEMANA_01", "repo": "org/demo", "label": "Demo"},
+        "demo_s2": {"web_dir": "cursos/D/evaluaciones/web/SEMANA_02", "repo": "org/demo2", "label": "Demo S2"},
+    }
+
+
+def _escribir_directivas(tmp, cursos_raw, repos_raw):
+    """Escribe un par de directivas temporales y devuelve sus rutas."""
+    import yaml
+
+    ruta_c = Path(tmp) / "cuestionario.yaml"
+    ruta_r = Path(tmp) / "repos.yaml"
+    ruta_c.write_text(yaml.safe_dump({"allowed_courses": cursos_raw}), encoding="utf-8")
+    ruta_r.write_text(yaml.safe_dump({"repositorios": repos_raw}), encoding="utf-8")
+    return (ruta_c, ruta_r)
+
+
+def test_vocabulario_se_relee_al_cambiar_la_directiva():
+    """Añadir un curso al YAML surte efecto sin reiniciar: la caché es por mtime."""
+    with tempfile.TemporaryDirectory() as tmp:
+        original = dict(T._CACHE)
+        try:
+            rutas = _escribir_directivas(
+                tmp,
+                {"demo": _voc_demo()["demo"]},
+                {"mirepo": {"repo": "org/mirepo", "etiqueta": "Mi repo"}},
+            )
+            voc = T.cargar_vocabulario(rutas=rutas)
+            assert voc["error"] == ""
+            assert set(voc["cursos"]) == {"demo"}
+            # Segunda semana añadida al YAML: la huella (mtime/tamaño) cambió.
+            rutas = _escribir_directivas(
+                tmp, _voc_demo(), {"mirepo": {"repo": "org/mirepo", "etiqueta": "Mi repo"}}
+            )
+            voc2 = T.cargar_vocabulario(rutas=rutas)
+            assert set(voc2["cursos"]) == {"demo", "demo_s2"}
+            orden = T.preparar(8671067338, "/publicar demo_s2", CONFIG, SECRETO, AHORA, vocabulario=voc2)
+            assert orden.codigo == 0
+            assert orden.repo == "org/demo2"
+            assert orden.etiqueta == "Demo S2"
+        finally:
+            T._CACHE.clear()
+            T._CACHE.update(original)
+
+
+def test_directiva_rota_conserva_la_ultima_buena_y_avisa():
+    """Un YAML guardado a medias no deja mudo al bot: última buena + aviso."""
+    with tempfile.TemporaryDirectory() as tmp:
+        original = dict(T._CACHE)
+        try:
+            rutas = _escribir_directivas(
+                tmp,
+                {"demo": _voc_demo()["demo"]},
+                {"mirepo": {"repo": "org/mirepo", "etiqueta": "Mi repo"}},
+            )
+            T.cargar_vocabulario(rutas=rutas)
+            # YAML roto (guardado a mitad):
+            Path(rutas[0]).write_text("allowed_courses: [rotisimo", encoding="utf-8")
+            voc = T.cargar_vocabulario(rutas=rutas)
+            assert set(voc["cursos"]) == {"demo"}, "la última versión buena sigue viva"
+            assert voc["error"], "el motivo se declara, no se calla"
+            orden = T.preparar(8671067338, "/publicar demo", CONFIG, SECRETO, AHORA, vocabulario=voc)
+            assert orden.codigo == 0
+            assert orden.aviso, "el operador debe saber que se usó la última buena"
+            assert orden.aviso in T.resumen_telegram(orden, {"code": 0, "archivos": []})
+            # Reparado (contenido distinto → otra huella): el aviso desaparece.
+            arreglado = {"demo": dict(_voc_demo()["demo"], label="Demo (arreglado)")}
+            rutas = _escribir_directivas(
+                tmp, arreglado, {"mirepo": {"repo": "org/mirepo", "etiqueta": "Mi repo"}}
+            )
+            voc2 = T.cargar_vocabulario(rutas=rutas)
+            assert voc2["error"] == ""
+            orden2 = T.preparar(8671067338, "/publicar demo", CONFIG, SECRETO, AHORA, vocabulario=voc2)
+            assert orden2.aviso == ""
+        finally:
+            T._CACHE.clear()
+            T._CACHE.update(original)
+
+
+def test_sin_version_buena_el_parser_rechaza_con_codigo_5():
+    """Sin ninguna versión buena del vocabulario no se acepta nada (falla cerrado)."""
+    original = dict(T._CACHE)
+    T._CACHE.clear()
+    T._CACHE.update({"huella": None, "vocabulario": T._VACIO})
+    try:
+        voc = T.cargar_vocabulario(rutas=("/no/existe.yaml", "/no/existe_tampoco.yaml"))
+        assert voc["error"]
+        assert not voc["cursos"] and not voc["repos"]
+        orden = T.preparar(8671067338, "/publicar s02", CONFIG, SECRETO, AHORA, vocabulario=voc)
+        assert orden.codigo == 5
+        assert "no se pudo leer" in orden.motivo
+    finally:
+        T._CACHE.clear()
+        T._CACHE.update(original)
+
+
+def test_validadores_rechazan_formas_invalidas():
+    """La forma se valida en cada carga: clave, repo, web_dir y colisiones."""
+
+    def falla(fn, *args):
+        try:
+            fn(*args)
+        except T.VocabularioError:
+            return True
+        return False
+
+    assert falla(T.validar_cursos, None)  # sin allowed_courses
+    assert falla(T.validar_cursos, {})  # vacío
+    assert falla(T.validar_cursos, {"Demo": {"web_dir": "d", "repo": "o/d"}})  # clave mayúscula
+    assert falla(T.validar_cursos, {"demo": {"repo": "o/d"}})  # sin web_dir
+    assert falla(T.validar_cursos, {"demo": {"web_dir": "/etc", "repo": "o/d"}})  # absoluto
+    assert falla(T.validar_cursos, {"demo": {"web_dir": "../x", "repo": "o/d"}})  # con ..
+    assert falla(T.validar_cursos, {"demo": {"web_dir": "d", "repo": "sin-barra"}})
+    assert falla(T.validar_repositorios, None)
+    # Una forma correcta sí pasa y normaliza la etiqueta ausente a la clave.
+    assert T.validar_repositorios({"electronica": {"repo": "o/e"}})["electronica"]["etiqueta"] == "electronica"
+    # Colisión de claves entre las dos listas: un mensaje no sabría a cuál refersirse.
+    try:
+        T.vocabulario_de(
+            {"allowed_courses": {"x": {"web_dir": "d", "repo": "o/x"}}},
+            {"repositorios": {"x": {"repo": "o/x", "etiqueta": "x"}}},
+        )
+        colision = False
+    except T.VocabularioError:
+        colision = True
+    assert colision
+
+
+def test_config_gateway_se_relee_sin_reinicio():
+    """`allowed_chat_ids` en caliente: cambiar el YAML no exige reiniciar."""
+    G = _importar_gateway()
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "gateway.yaml"
+        original = dict(G._CACHE_CONFIG)
+        try:
+            ruta.write_text(
+                "configuration:\n  security:\n    allowed_chat_ids: [111]\n", encoding="utf-8"
+            )
+            cfg = G.load_config(str(ruta))
+            assert G.chat_id_operador(cfg) == 111
+            assert G.config_error() == ""
+            # Otro celular: la lista cambia y se relee (tamaño distinto → huella).
+            ruta.write_text(
+                "configuration:\n  security:\n    allowed_chat_ids: [22222]\n", encoding="utf-8"
+            )
+            cfg2 = G.load_config(str(ruta))
+            assert G.chat_id_operador(cfg2) == 22222
+            # YAML roto a mitad: conserva la última buena y explica el motivo.
+            ruta.write_text("configuration: [roto", encoding="utf-8")
+            cfg3 = G.load_config(str(ruta))
+            assert G.chat_id_operador(cfg3) == 22222
+            assert G.config_error()
+            # Recuperado: el error se limpia.
+            ruta.write_text(
+                "configuration:\n  security:\n    allowed_chat_ids: [333]\n", encoding="utf-8"
+            )
+            cfg4 = G.load_config(str(ruta))
+            assert G.chat_id_operador(cfg4) == 333
+            assert G.config_error() == ""
+            # Sin versión buena la primera lectura sigue fallando ruidosamente.
+            G._CACHE_CONFIG.clear()
+            G._CACHE_CONFIG.update({"huella": None, "config": None, "error": ""})
+            try:
+                G.load_config(str(Path(tmp) / "no_existe.yaml"))
+                assert False, "debe lanzar sin versión buena"
+            except OSError:
+                pass
+        finally:
+            G._CACHE_CONFIG.clear()
+            G._CACHE_CONFIG.update(original)
 
 
 def main() -> int:

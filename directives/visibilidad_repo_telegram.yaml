@@ -5,7 +5,7 @@ description: >-
   OpenCode abierta. Ocultar es un interruptor de un solo paso (y se programa
   solo al desplegar el Worker del cuestionario); publicar exige dry-run con
   barrera determinista y token de confirmación.
-version: 1.3.0
+version: 1.4.0
 
 goal: >-
   Que el servicio `telegram_gateway.service` reciba un comando fijo
@@ -16,12 +16,24 @@ goal: >-
   CIERRE no dependa de que el docente escriba nada a la hora exacta: el
   despliegue del Worker (`--inicio`/`--fin`) arma la ocultación automática y el
   bucle de polling la ejecuta. Ninguna decisión se toma en el chat ni en un
-  prompt: el vocabulario y el token viven en `execution/telegram_publicar.py`,
-  el veredicto en `execution/visibilidad_repo.py`, la ventana y el cierre
+  prompt: el vocabulario vive en esta directiva (`repositorios`) y en
+  `directives/telegram_publicar_cuestionario.yaml` (`allowed_courses`), el
+  token en `execution/telegram_publicar.py`, el veredicto en
+  `execution/visibilidad_repo.py`, la ventana y el cierre
   automático en `execution/ventana_visibilidad.py` y la mecánica de GitHub en
   `execution/publicar_github.py`.
 
 history: >-
+  v1.4.0 (2026-12-10) vocabulario en caliente: `repositorios` (y
+  `allowed_courses`) pasan a ser la FUENTE ÚNICA del vocabulario de Telegram;
+  `execution/telegram_publicar.py` deja de tener las constantes `CURSOS`/`REPOS`
+  y lee las directivas en cada orden con caché por (mtime, tamaño). Añadir una
+  clave ya no exige reiniciar el gateway; una directiva ilegible en plena
+  ejecución conserva la última versión buena y avisa al operador. Motivo real:
+  el gateway es un proceso de vida larga y el `import` congelaba el diccionario
+  en memoria (además del regex compilado), así que `lab2_s02` requirió un
+  `kill -TERM` al servicio. `--check` deja de cotejar YAML↔código (ya no hay
+  copia) y verifica que la directiva sea interpretable por el parser.
   v1.3.0 (2026-12-07) guardián del reloj: el cierre automático consulta
   `execution/reloj_sistema.py::reloj_fiable` (NTPSynchronized vía timedatectl)
   antes de disparar. Con un reloj no confirmado APLAZA el cierre hasta
@@ -58,10 +70,13 @@ history: >-
   mismo token HMAC. No duplica la máquina de órdenes ni la llamada REST.
 
 
-# Registro de repositorios con interruptor. Es la copia en DATO de
-# `REPOS` en `execution/telegram_publicar.py`; `--check` y el test de
-# vocabulario cruzado fallan si divergen. Añadir uno aquí no lo habilita en
-# Telegram hasta añadirlo también allí.
+# Registro de repositorios con interruptor. DESDE v1.4.0 ESTA SECCIÓN ES LA
+# FUENTE ÚNICA del vocabulario (antes era «la copia en DATO de `REPOS` en
+# `execution/telegram_publicar.py`» y divergir era un fallo mudo que
+# `--check` cazaba). La capa 3 la lee en cada orden con caché por (mtime,
+# tamaño): añadir una clave aquí la habilita en Telegram en el siguiente
+# mensaje, sin reiniciar el servicio. `--check` verifica que pase la misma
+# validación que aplicará el parser (`validar_repositorios`).
 repositorios:
   electronica:
     repo: cero97-ctrl/ELECTRONICA

@@ -7,9 +7,8 @@ from dotenv import load_dotenv
 from execution.telegram_api import get_updates, send_message, leer_offset, guardar_offset
 from execution.mcp_client import call_mcp_tool
 from execution.telegram_publicar import (
-    CURSOS,
-    REPOS,
     Orden,
+    cargar_vocabulario,
     despachar,
     ejecutar_orden,
     resumen_telegram,
@@ -38,7 +37,10 @@ def _ocultar_repo(programada):
     si el manual se rompe, esto se rompe igual y se nota en los dos sitios.
     """
     clave = str(programada.get("clave") or "electronica")
-    registro = REPOS.get(clave, {})
+    # El vocabulario se lee de la directiva en el momento del aviso (caché por
+    # mtime): si `electronica` se renombrara o le cambiaran la etiqueta o el
+    # repo, el cierre automático usa la versión vigente sin reiniciar el servicio.
+    registro = cargar_vocabulario()["repos"].get(clave, {})
     orden = Orden(
         accion="ocultar",
         curso=clave,
@@ -145,18 +147,62 @@ def avisar_ventanas_vencidas(ahora=None, enviar=None, ruta=None, consultar=None)
     return enviadas
 
 
-def load_config():
-    directive_path = os.path.join("directives", "telegram_gateway.yaml")
-    with open(directive_path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+_CACHE_CONFIG: dict = {"huella": None, "config": None, "error": ""}
+
+
+def load_config(ruta: str | None = None, *, forzar: bool = False) -> dict:
+    """Lee la directiva del gateway; la relee si cambió (mtime, tamaño).
+
+    Desde v1.4.0 (2026-12-10) la configuración NO queda congelada al arrancar:
+    la lista blanca (`allowed_chat_ids`), el mapa MCP y la ventana de
+    confirmación se releen en cada ciclo del bucle, y un `stat()` barato basta
+    cuando el YAML no cambió. `chat_id_operador()` lo prometía desde su
+    docstring («si la lista blanca cambia (otro celular), el cierre automático
+    tiene que avisar al nuevo»), pero `main()` la llamaba una sola vez.
+
+    Si el YAML se vuelve ilegible a mitad de ejecución se conserva la última
+    versión buena y `config_error()` explica el motivo (el bucle lo registra
+    una vez por cambio). La primera lectura sigue lanzando: sin versión buena
+    no hay con qué operar. `forzar` y `ruta` existen para las pruebas.
+    """
+    directive_path = ruta or os.path.join("directives", "telegram_gateway.yaml")
+    try:
+        estado = os.stat(directive_path)
+        huella = (directive_path, estado.st_mtime_ns, estado.st_size)
+    except OSError as exc:
+        if _CACHE_CONFIG["config"] is None:
+            raise
+        _CACHE_CONFIG["error"] = f"no se pudo leer la directiva: {exc}"
+        return _CACHE_CONFIG["config"]
+    if not forzar and huella == _CACHE_CONFIG["huella"]:
+        return _CACHE_CONFIG["config"]
+    try:
+        with open(directive_path, "r", encoding="utf-8") as f:
+            datos = yaml.safe_load(f)
+        if not isinstance(datos, dict) or "configuration" not in datos:
+            raise ValueError("la directiva no declara la sección `configuration`")
+    except (OSError, yaml.YAMLError, ValueError) as exc:
+        if _CACHE_CONFIG["config"] is None:
+            raise
+        _CACHE_CONFIG["error"] = f"directiva inválida, uso la última buena: {exc}"
+        return _CACHE_CONFIG["config"]
+    _CACHE_CONFIG.update(huella=huella, config=datos, error="")
+    return datos
+
+
+def config_error() -> str:
+    """Motivo por el que la config en memoria no es la del disco; "" si está sana."""
+    return _CACHE_CONFIG["error"]
 
 
 def chat_id_operador(config):
     """Chat al que se mandan los avisos automáticos: el primero de la lista blanca.
 
     Se resuelve en el momento del aviso y no se guarda: si la lista blanca
-    cambia (otro celular), el cierre automático tiene que avisar al nuevo. `0`
-    si la lista está vacía: el aviso se pierde, pero nada revienta.
+    cambia (otro celular), el cierre automático tiene que avisar al nuevo.
+    Desde v1.4.0 el bucle relee la directiva en cada ciclo, así que esto ya es
+    cierto y no sólo una promesa en el docstring. `0` si la lista está vacía:
+    el aviso se pierde, pero nada revienta.
     """
     ids = (
         (config.get("configuration", {}).get("security", {}) or {}).get(
@@ -190,10 +236,11 @@ def process_message(message, config, idempotencia=""):
     # 2. Command Parsing (Simple mapping)
     text = text.strip()
     if text == "/start" or text == "/help":
-        # El vocabulario se toma de los registros de la capa 3: añadir un curso
-        # o un repo allí lo muestra aquí sin tocar este texto.
-        cursos = "|".join(CURSOS)
-        repos = "|".join(REPOS)
+        # El vocabulario se lee de la directiva en cada /help (caché por mtime):
+        # añadir un curso o un repo al YAML lo muestra aquí sin reiniciar nada.
+        vocabulario = cargar_vocabulario()
+        cursos = "|".join(vocabulario["cursos"]) or "(sin cursos)"
+        repos = "|".join(vocabulario["repos"]) or "(sin repos)"
         help_text = (
             "🤖 *Telegram Gateway MCP*\n\n"
             "Comandos disponibles:\n"
@@ -272,16 +319,31 @@ def process_message(message, config, idempotencia=""):
 def main():
     print("Iniciando Telegram Gateway Orquestador...")
     config = load_config()
-    timeout = config["configuration"]["telegram"]["poll_timeout"]
-    
+    error_config_visto = config_error()
+    if error_config_visto:
+        print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] config: {error_config_visto}")
+
     # Persistimos el offset: un reinicio no debe reprocesar un /confirmar viejo.
     offset = leer_offset()
     if offset is not None:
         print(f"Reanudando desde update_id {offset}")
-    
-    print(f"Escuchando mensajes (Long Polling timeout: {timeout}s)...")
+
+    print(f"Escuchando mensajes (Long Polling timeout: {config['configuration']['telegram']['poll_timeout']}s)...")
     try:
         while True:
+            # Config en caliente: la directiva del gateway se relee en cada
+            # ciclo (un `stat()` si no cambió), así que allowed_chat_ids, el
+            # mapa MCP y la ventana de confirmación surten efecto sin reiniciar
+            # el servicio. poll_timeout se toma del config vigente también.
+            config = load_config()
+            error_config = config_error()
+            if error_config != error_config_visto:
+                print(
+                    f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] "
+                    f"config: {error_config or 'recargada, directa sana'}"
+                )
+                error_config_visto = error_config
+            timeout = config["configuration"]["telegram"]["poll_timeout"]
             updates = get_updates(offset=offset, timeout=timeout)
             if updates and "result" in updates:
                 for update in updates["result"]:
