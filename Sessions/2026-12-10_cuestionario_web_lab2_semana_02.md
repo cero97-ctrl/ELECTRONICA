@@ -197,6 +197,31 @@ código sólo la interpreta y valida su forma.
   --visibilidad private` **sin** `--push` (solo visibilidad, no sube contenido);
   el token es HMAC con `TELEGRAM_PUBLISH_SECRET`/token del bot, así que sobrevive
   al reinicio.
+- **Token del bot en claro en el journal — DECISIÓN del usuario (2026-12-10):
+  dejarlo así por ahora; lo va a estudiar él mismo.** No implementar nada sin
+  que lo pida. Hallazgo y mediciones (para no re-investigar):
+  - Fuente: `execution/telegram_api.py:55,76` imprimen `str()` de la excepción
+    de `requests`, que incluye la URL completa `…/bot<TOKEN>/getUpdates`.
+  - Alcance medido: **2 078 líneas** con el patrón en el journal de este
+    servicio (y 2 078 en el journal global: no hay otra fuente), desde
+    2026-12-04; las ráfagas de 3 líneas/segundo son bucles de reintento en
+    cortes de red.
+  - Persistencia: `/var/log/journal` existe (`Storage=auto`) → sobrevive
+    reinicios. Legible sin root por el grupo `adm` (cero está en él); `.env`
+    en cambio está en 600, así que el journal es la superficie más ancha.
+  - Doble uso: `TELEGRAM_PUBLISH_SECRET` NO está definido → la clave HMAC de
+    los `/confirmar` es el propio token del bot; rotarlo invalida tokens en
+    vuelo (caducan a 900 s, impacto real nulo ahora).
+  - Hermano de la misma familia: `.groq_api_key` en **664** (legible por
+    cualquier usuario local); es legacy (solo rama `groq` con VPN), pero sigue
+    siendo un secreto.
+  - Remedio propuesto y aplazado (el usuario decidirá tras estudiar):
+    (1) redacción en la fuente —función pura `redactar()` en `telegram_api.py`
+    + test sin red; cubre a todos los llamantes—; (2) rotar el token en BotFather
+    (`/revoke`, acción del usuario) + definir `TELEGRAM_PUBLISH_SECRET` +
+    `chmod 600 .groq_api_key`; (3) limpiar el journal NO recomendada como
+    primera opción: journald no borra líneas selectas y vaciarlo todo requiere
+    sudo del usuario; si se rota (2), las 2 078 líneas pasan a valer nada.
 - **Comprobación programada**: automation `aut_25fdfaa1a001Tx9QqqzR4Riter` a las
   09:01 VET del 2026-12-10 verifica el cierre de la ventana (`/salud` →
   `abierta:false, motivo 'ya terminó'` y `verificar_ventana_examen.py` → código 2,
