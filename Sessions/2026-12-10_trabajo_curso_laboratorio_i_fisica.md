@@ -130,14 +130,28 @@ Telegram), con el material guardado bajo `cursos/LABORATORIO_I_FISICA/evaluacion
   gateway): `/publicar lab1_s05` → `code=0`, payload alumno con sha256
   idéntico al publicado, etiqueta correcta. Con el vocabulario en caliente
   (F9 de la sesión mañana) el servicio vigente lo ve **sin reinicio**.
+- **Ciclo Telegram probado en vivo (usuario, 13:24–13:29 VET)** — con el
+  gateway arrancado a las 11:36 tras reinicio de máquina (offset persistido
+  `617387241`, DNS no listo en los 2 primeros ciclos, sin errores desde):
+  - `/publicar lab1_s05` → `preparar code=0` en 1 s; `/confirmar … <token>`
+    → `confirmar code=0` en 48 s; GitHub PUBLIC; sha256 del alumno servido ==
+    `b887195b…` == payload publicado (integridad ponta a punta); barrera sobre
+    el cuerpo servido limpia; índice enlaza solo al alumno.
+  - **El error tipográfico quedó como validación del vocabulario cerrado**:
+    `/ocultar lab_s05` (sin el `1`) → `rechazada code=2` sin ejecutar nada;
+    `/ocultar lab1_s05` correcto → `code=0` en 3 s, GitHub PRIVATE.
+  - HTTP: mismas URLs en 200 por caché CDN tras ambos flips (mismo patrón que
+    Lab II: origen manda, copias vivas hasta `max-age=600`); sonda en
+    background hasta el 404 de ambas.
 
 ## Pendientes
 - **Día del examen**: comunicar la hora de inicio → relanzar despliegue con
   `--inicio/--fin` (X+60 min) y `--auto-ocultar electronica` → publicar por
   Telegram (`/publicar lab1_s05` + `/confirmar`). La ventana de prueba vence
   18:00Z (14:00 VET); para reajustarla sin redesplegar: `wrangler secret put`.
-- Prueba del ciclo Telegram por parte del usuario cuando quiera (la página
-  está privada/404; un `/confirmar` la pondría pública hasta ocultarla de nuevo).
+- ~~Prueba del ciclo Telegram~~ **HECHA (13:24–13:29 VET)**: publicar,
+  confirmar, ocultar (y el rechazo `code=2` del typo como validación extra).
+  Repo vuelve a PRIVATE/404; sonda de convergencia de caché corriendo.
 - Candidato a feature (futuro, no ahora): `/confirmar` fijando la ventana del
   Worker automáticamente.
 - De la sesión anterior (no bloquea): estudio del usuario sobre secretos en el
