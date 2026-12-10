@@ -208,8 +208,11 @@ El usuario ejecutó el ciclo desde su celular; verificación del lado servidor:
   --chat-id … --texto …`) también quedó probado por la ruta directa.
 - **Cierre** (petición del usuario, ~10:07): `/ocultar lab2_s02` por el CLI
   oficial → `code=0, visibilidad private, pages_visible false`; GitHub
-  `PRIVATE`; HTTP aún 200 en caché (age 132/214 s) con verificación
-  post-caducidad programada en background. Estado final: **404**.
+  `PRIVATE`. La URL del alumno tardó más que el índice en converger: el CDN
+  revalidó la entrada en caché (`age` 577→586→597, `hits: 1`) y expiró sola —
+  sonda cada 60 s: intento 1 `200 age 597`, intento 2 **`404 MISS age 0`**
+  (~15 min tras el ocultar). Índice 404 de origen desde el primer MISS.
+  Estado final verificado: **ambas URLs 404 en el origen**.
 
 ## Pendientes
 - ~~**Reiniciar `telegram_gateway.service`**~~ **HECHO dos veces**: 09:11
