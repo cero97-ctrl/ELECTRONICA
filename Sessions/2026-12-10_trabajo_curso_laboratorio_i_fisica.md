@@ -142,7 +142,8 @@ Telegram), con el material guardado bajo `cursos/LABORATORIO_I_FISICA/evaluacion
     `/ocultar lab1_s05` correcto → `code=0` en 3 s, GitHub PRIVATE.
   - HTTP: mismas URLs en 200 por caché CDN tras ambos flips (mismo patrón que
     Lab II: origen manda, copias vivas hasta `max-age=600`); sonda en
-    background hasta el 404 de ambas.
+    background: **convergió a 404 en el intento 9 (~8 min)** — índice
+    primero, alumno después. Ciclo completo del curso cerrado.
 
 ## Pendientes
 - **Día del examen**: comunicar la hora de inicio → relanzar despliegue con
