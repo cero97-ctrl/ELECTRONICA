@@ -450,6 +450,43 @@ def test_cobertura() -> None:
         )
         comprobar("YAML: sin problemas", problemas_yaml == [])
 
+        # Export real del sistema universitario SIN cabecera (formato de las
+        # nóminas de Lab I/II; mismo criterio que `_leer_nomina` del
+        # despliegue, aprendido el 2026-12-10). Antes el DictReader tomaba el
+        # primer estudiante como cabecera y la nómina se rechazaba entera:
+        # el descriptor de inasistencias fallaba con «no figura como faltante».
+        ruta_export = Path(tmp) / "nomina_export.csv"
+        ruta_export.write_text(
+            "09270123 ORTIZ ANDARCIA, RAMON D.\n"
+            "33570600 ZAMORA DIAZ, MARIA VALENTINA\n",
+            encoding="utf-8",
+        )
+        filas_export, problemas_export = D.leer_lista(ruta_export)
+        comprobar(
+            "export sin cabecera: cédulas con cero a la izquierda",
+            [f["cedula"] for f in filas_export] == ["V-09270123", "V-33570600"],
+            str(filas_export),
+        )
+        comprobar(
+            "export sin cabecera: sin problemas",
+            problemas_export == [],
+            str(problemas_export),
+        )
+        comprobar(
+            "export sin cabecera: grupo None (no trae columna)",
+            all(f["grupo"] is None for f in filas_export),
+        )
+        ruta_basura = Path(tmp) / "sin_cedula.csv"
+        ruta_basura.write_text(
+            "hola como estas\n09270123 ORTIZ\n", encoding="utf-8"
+        )
+        filas_basura, problemas_basura = D.leer_lista(ruta_basura)
+        comprobar(
+            "export sin cabecera: línea sin cédula se avisa y las demás pasan",
+            len(filas_basura) == 1 and len(problemas_basura) == 1,
+            str((filas_basura, problemas_basura)),
+        )
+
 
 def test_resumen() -> None:
     print("\n-- Resumen")

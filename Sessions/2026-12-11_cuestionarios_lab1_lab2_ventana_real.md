@@ -58,6 +58,31 @@ Ventana REAL de los cuestionarios de Laboratorio I (SEMANA_05) y Laboratorio II
   empieza», inscritas 2 y 3`. Sonda `verificar_ventana_examen.py` de ambos →
   veredicto «ventana CERRADA» (correcto antes de la apertura), despliegues
   coinciden (sin código 4) y nómina aplicada (2/2, 3/3).
+- **Actas generadas (09:2x VET), decisión del usuario: faltantes con 0**:
+  - Descriptores de inasistencia (fuente única del 0, gitignored bajo
+    `resultados/**`, precedente de noviembre):
+    `LABORATORIO_I_FISICA/.../calificaciones_inasistencia.yaml` (ORTIZ
+    V-09270123 y ZAMORA V-33570600) y
+    `LABORATORIO_II_FISICA/.../calificaciones_inasistencia_s02.yaml` (GARCIA
+    V-24535276 y SUAREZ V-33093899). `grupo: 1` por no traer la nómina
+    columna de grupo (precedente noviembre); nombres de la nómina oficial.
+  - **Fix de capa 3 en el camino**: `leer_lista` (actas) sólo entendía CSV con
+    cabecera y la nómina real es el export sin cabecera `cédula APELLIDOS,
+    NOMBRE` — el DictReader se comía al primer estudiante como cabecera y el
+    descriptor fallaba con «no figura como faltante». Ahora detecta la ausencia
+    de cabecera y parsea línea a línea con el mismo criterio que
+    `_leer_nomina` del despliegue (aprendido el 10-dic). Tests:
+    `test_descargar_resultados.py` **186/186** (+4: cédulas con cero a la
+    izquierda, grupo None, línea sin cédula avisada).
+  - Actas: `acta_practica_5_cuestionario.{csv,pdf}` (Lab I: 2 filas
+    `sin_entrega` nota 0.00) y `acta_practica_2_cuestionario.{csv,pdf}` (Lab
+    II: MALAVER 9/10 nota 9.00 `ok`, enviado 12:47:39Z dentro de ventana,
+    justificaciones ok, `duracion_s` 2382, **`pegas` 3**; GARCIA y SUAREZ
+    `sin_entrega` 0.00 con motivo+fecha+referencia en `avisos`). PDFs sanos
+    según `verificar_pdf.py` (1 y 2 páginas, 0 errores/overfull/solapes).
+  - De regalo del flujo: `justificaciones_<cid>.pdf` de ambos cursos (4 y 6
+    páginas, sanos) — material para que el docente decida la `nota_definitiva`
+    (relevante en Lab II por las 3 pegas de Malaver).
 
 ## Pendientes
 - ~~**07:50 VET**~~ **HECHO**: gateway ocultó `electronica` a las 07:50:25
@@ -78,10 +103,8 @@ Ventana REAL de los cuestionarios de Laboratorio I (SEMANA_05) y Laboratorio II
     no-inscritos-fallidos (403 fuera de ventana, etc.) no dejan rastro en el
     repo de resultados: si el docente esperaba entregas, la verificación es
     con los estudiantes.
-- **Tras el examen**: re-publicar `electronica`
+- **Tras el examen**: re-publicar `electronica` cuando el usuario lo pida
   (`/publicar electronica` + `/confirmar` — la reapertura nunca se
-  automatiza) y **actas de ambos cursos cuando el usuario lo pida** (hoy
-  serían mayormente «faltantes»: 0/2 y 1/3; si procede recuperación, el
-  flujo de fusión de actas ya existe).
+  automatiza). Las actas de hoy ya están generadas (ver Actividades).
 - Candidatos heredados (no bloquean): estudio de secretos en el journal;
   `/confirmar`-fija-ventana.

@@ -465,10 +465,36 @@ def leer_lista(ruta: Path) -> tuple[list[dict], list[str]]:
             return [], ["la lista YAML no es una lista de estudiantes"]
         crudas = [d for d in datos if isinstance(d, dict)]
     else:
-        lector = csv.DictReader(io.StringIO(texto))
-        if lector.fieldnames is None:
+        lineas = [linea for linea in texto.splitlines() if linea.strip()]
+        if not lineas:
             return [], ["el CSV de la lista está vacío"]
-        crudas = [dict(f) for f in lector]
+        claves_primera = {
+            k.strip().strip('"').lower()
+            for k in re.split(r"[,\t;]", lineas[0])
+            if k.strip()
+        }
+        if claves_primera & {"cedula", "cédula", "ci"}:
+            lector = csv.DictReader(io.StringIO(texto))
+            if lector.fieldnames is None:
+                return [], ["el CSV de la lista está vacío"]
+            crudas = [dict(f) for f in lector]
+        else:
+            # Export real del sistema universitario SIN cabecera
+            # (`24535276 GARCIA GARCIA, LUIS RAFAEL`): cédula separada por
+            # espacio del nombre. Primer token = cédula, resto = nombre;
+            # mismo criterio que `_leer_nomina` del flujo de despliegue.
+            # Sin esto el DictReader tomaba el PRIMER ESTUDIANTE como
+            # cabecera y toda la nómina se rechazaba (actas de Lab I/II,
+            # 2026-12-11).
+            crudas = []
+            for linea in lineas:
+                partes = linea.split(None, 1)
+                crudas.append(
+                    {
+                        "cedula": re.split(r"[\t,;]", partes[0])[0],
+                        "nombre": partes[1] if len(partes) > 1 else "",
+                    }
+                )
 
     filas: list[dict] = []
     problemas: list[str] = []
