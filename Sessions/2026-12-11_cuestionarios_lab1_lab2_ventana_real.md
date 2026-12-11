@@ -22,6 +22,12 @@ Ventana REAL de los cuestionarios de Laboratorio I (SEMANA_05) y Laboratorio II
 2. Preparativos ejecutados según el procedimiento documentado en la bitácora
    del 10-dic (despliegue con `--inicio/--fin` + `--auto-ocultar`; el flip de
    las páginas a las 08:00, no antes — decisión del 2026-11-20).
+3. **(05:1x) El flip a PUBLIC de las dos páginas lo hará el usuario desde
+   Telegram a las 08:00** (`/publicar lab1_s05` + `/confirmar`, y lo mismo con
+   `lab2_s02`) — mantiene la revisión humana del dry-run; no se usa
+   automatización.
+4. **(05:1x) La nómina está completa**: Lab I 2 estudiantes, Lab II 3; no
+   hay cambios que aplicar a los secretos `CEDULAS`.
 
 ## Actividades
 - **Preflight (05:00 VET)**: NTP ok · gateway activo (PID 859, NRestarts=0,
@@ -41,8 +47,8 @@ Ventana REAL de los cuestionarios de Laboratorio I (SEMANA_05) y Laboratorio II
 - **07:50 VET**: el gateway oculta `electronica` solo (programada guardada;
   el guardián del reloj volverá a consultar NTP en el momento).
 - **08:00 VET**: flip a PUBLIC de `cuestionarios-lab1-s05` y
-  `cuestionarios-lab2-s02` — mecánica por decidir con el usuario (Telegram
-  como ayer, o ejecución asistida).
+  `cuestionarios-lab2-s02` — **lo hará el usuario desde Telegram** (decisión
+  3). Al avisar el usuario, verificar journal + `gh` + HTTP de los dos repos.
 - **Tras el examen (>09:00 VET)**: re-publicar `electronica`
   (`/publicar electronica` + `/confirmar` — la reapertura nunca se
   automatiza) y actas de ambos cursos cuando el usuario lo pida.
