@@ -30,6 +30,22 @@ Ventana REAL de los cuestionarios de Laboratorio I (SEMANA_05) y Laboratorio II
    hay cambios que aplicar a los secretos `CEDULAS`.
 
 ## Actividades
+- **Examen EN VIVO verificado (08:04 VET)**:
+  - Auto-ocultación: el gateway ocultó `electronica` solo a las **07:50:25**
+    («1 ocultado(s), 0 fallo(s), reloj fiable»). GitHub: PRIVATE ✓.
+  - Flip por Telegram del usuario (journal 07:51–07:56): dos rechazos
+    `code=2` fall-closed correctos antes de los éxitos —
+    `/confirmar lab1_s05` con token **rancio** (07:51:58; no es bug:
+    `_verificar_token` barre los 901 nonces de la ventana y un token de hace
+    41 s habría casado — el pegado era de un mensaje anterior) y
+    `/publicar lab_s02` (typo, 07:55:11). Éxitos: `preparar`+`confirmar` de
+    `lab1_s05` (07:55:09) y de `lab2_s02` (07:56:51), ambos `code=0`.
+  - Estados: repos `cuestionarios-lab1-s05` y `cuestionarios-lab2-s02`
+    **PUBLIC**; `/salud` de ambos **`abierta:true`**, inscritas 2 y 3.
+  - HTTP: ambas páginas alumno **200 con MISS/age 0** (directo al origen, sin
+    caché rancia); barrera limpia (`const CLAVE`/`Explicación` ausentes,
+    worker presente); sha256 servido == local en los dos cursos
+    (`b887195b4334db37…`, `ff1d3cb97a7c50f9…`).
 - **Preflight (05:00 VET)**: NTP ok · gateway activo (PID 859, NRestarts=0,
   offset reanudado) · nóminas 2/3 coincidiendo con `/salud` · repos PRIVATE.
 - **Despliegue Lab I** (`env lab1_s5`): `status ok`, ventana
@@ -44,11 +60,10 @@ Ventana REAL de los cuestionarios de Laboratorio I (SEMANA_05) y Laboratorio II
   coinciden (sin código 4) y nómina aplicada (2/2, 3/3).
 
 ## Pendientes
-- **07:50 VET**: el gateway oculta `electronica` solo (programada guardada;
-  el guardián del reloj volverá a consultar NTP en el momento).
-- **08:00 VET**: flip a PUBLIC de `cuestionarios-lab1-s05` y
-  `cuestionarios-lab2-s02` — **lo hará el usuario desde Telegram** (decisión
-  3). Al avisar el usuario, verificar journal + `gh` + HTTP de los dos repos.
+- ~~**07:50 VET**~~ **HECHO**: gateway ocultó `electronica` a las 07:50:25
+  (verificado arriba).
+- ~~**08:00 VET**~~ **HECHO**: flip por Telegram del usuario y verificado
+  (PUBLIC ×2, ventanas abiertas, HTTP 200 íntegro).
 - **Tras el examen (>09:00 VET)**: re-publicar `electronica`
   (`/publicar electronica` + `/confirmar` — la reapertura nunca se
   automatiza) y actas de ambos cursos cuando el usuario lo pida.
