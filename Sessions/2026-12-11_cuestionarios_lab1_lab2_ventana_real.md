@@ -103,8 +103,14 @@ Ventana REAL de los cuestionarios de Laboratorio I (SEMANA_05) y Laboratorio II
     no-inscritos-fallidos (403 fuera de ventana, etc.) no dejan rastro en el
     repo de resultados: si el docente esperaba entregas, la verificación es
     con los estudiantes.
-- **Tras el examen**: re-publicar `electronica` cuando el usuario lo pida
-  (`/publicar electronica` + `/confirmar` — la reapertura nunca se
-  automatiza). Las actas de hoy ya están generadas (ver Actividades).
+- ~~**Tras el examen**: re-publicar `electronica`~~ **HECHO y verificado
+  (09:19 VET)**: el usuario cerró el ciclo por Telegram —
+  `/ocultar lab1_s05` (09:08, code=0), re-publicación con dos rechazos
+  fall-closed (`/confirmar` a secas y token rancio, ambos code=2),
+  `/confirmar lab1_s05` exitoso (09:13), `/ocultar lab1_s05` (09:16),
+  `/ocultar lab2_s02` (09:17, code=0), `/publicar` + `/confirmar
+  electronica` (09:18–09:19, code=0). Estado final medido: `ELECTRONICA`
+  **PUBLIC** (HTTP 200), `cuestionarios-lab1-s05` y `cuestionarios-lab2-s02`
+  **PRIVATE**. Día cerrado.
 - Candidatos heredados (no bloquean): estudio de secretos en el journal;
   `/confirmar`-fija-ventana.
