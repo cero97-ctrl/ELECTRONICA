@@ -64,9 +64,24 @@ Ventana REAL de los cuestionarios de Laboratorio I (SEMANA_05) y Laboratorio II
   (verificado arriba).
 - ~~**08:00 VET**~~ **HECHO**: flip por Telegram del usuario y verificado
   (PUBLIC ×2, ventanas abiertas, HTTP 200 íntegro).
-- **Tras el examen (>09:00 VET)**: re-publicar `electronica`
+- **Cierre de ventana verificado (09:03 VET)**: `/salud` de ambos → «ya
+  terminó». Entregas archivadas de hoy:
+  - Lab II (`practica_2_cuestionario`): **1 de 3** — `V-33717614` (MALAVER
+    ROSALES, MARÍA ANDREÍNA), grupo 01. Integridad comprobada sobre el JSON
+    real: respuestas `A A D A D A B D A D` vs clave `A A D A D A A D A D` →
+    falla solo P7, `nota: 9` coherente con 9/10; campos completos
+    (`aciertos`, `duracion_s`, `enviado_en`, `justificaciones`, `nombre`,
+    `pegas`, `total`). La cadena ventana→nómina→calificación→archivo queda
+    probada con dato real.
+  - Lab I (`practica_5_cuestionario`): **0 de 2** — el repo solo conserva la
+    entrega de noviembre (`lab_i_fisica_cuestionario/V-33570600`). Los
+    no-inscritos-fallidos (403 fuera de ventana, etc.) no dejan rastro en el
+    repo de resultados: si el docente esperaba entregas, la verificación es
+    con los estudiantes.
+- **Tras el examen**: re-publicar `electronica`
   (`/publicar electronica` + `/confirmar` — la reapertura nunca se
-  automatiza) y actas de ambos cursos cuando el usuario lo pida.
-- Candidatos heredados (no bloquean): estudio de secretos en el journal
-  (las líneas de error de red siguen escribiéndolo: 2 más anoche 21:24 y 2 a
-  las 04:44); `/confirmar`-fija-ventana.
+  automatiza) y **actas de ambos cursos cuando el usuario lo pida** (hoy
+  serían mayormente «faltantes»: 0/2 y 1/3; si procede recuperación, el
+  flujo de fusión de actas ya existe).
+- Candidatos heredados (no bloquean): estudio de secretos en el journal;
+  `/confirmar`-fija-ventana.
