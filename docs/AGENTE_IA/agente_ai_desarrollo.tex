@@ -1,0 +1,912 @@
+\documentclass[11pt,a4paper]{article}
+
+% ── Codificación, fuentes y lenguaje ───────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[default,scale=0.95]{sourcesanspro}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+
+% ── Geometría y espaciado ─────────────────────────────────────────────────────
+\usepackage[top=2.2cm, bottom=2.5cm, left=2.2cm, right=2.2cm, headheight=15pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.18}
+\usepackage{parskip}
+
+% ── Matemáticas y unidades ────────────────────────────────────────────────────
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{siunitx}
+
+% ── Circuitos ─────────────────────────────────────────────────────────────────
+\usepackage[european, straightvoltages]{circuitikz}
+
+% ── Tablas ────────────────────────────────────────────────────────────────────
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{colortbl}
+\usepackage{enumitem}
+
+% ── Colores, cajas e iconos ───────────────────────────────────────────────────
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+\usepackage{fontawesome5}
+\usepackage{graphicx}
+
+% ── Listados de código (dark-mode infográfico) ────────────────────────────────
+%   Estilo base: fondo oscuro con números de línea. Los bloques lstlisting se
+%   envuelven automáticamente en una caja tcolorbox redondeada.
+\usepackage{listings}
+
+% ── Secciones con barra de color (infografía) ────────────────────────────────
+\usepackage{titlesec}
+\titleformat{\section}
+  {\normalfont\LARGE\bfseries\color{azulNoche}}
+  {\colorbox{cyanNeon}{\color{fondoOscuro}\thesection}}{0.7em}{}
+  [\nobreak\vspace{2pt}\color{cyanNeon}\rule{\linewidth}{1.8pt}]
+\titlespacing*{\section}{0pt}{24pt}{10pt}
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsection}}{0.7em}{}
+  [\nobreak\vspace{1pt}\color{grisLinea}\rule{\linewidth}{0.6pt}]
+\titlespacing*{\subsection}{0pt}{14pt}{6pt}
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsubsection}}{0.7em}{}
+\titlespacing*{\subsubsection}{0pt}{10pt}{4pt}
+
+% ── Cabeceras y pies de página ────────────────────────────────────────────────
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[C]{%
+  \begin{minipage}{\linewidth}
+    \vspace{2pt}
+    \color{cyanNeon}\rule{\linewidth}{1.2pt}\\[2pt]
+    \centering\color{grisTexto}\footnotesize
+    Página \thepage\ de \pageref{LastPage}
+  \end{minipage}%
+}
+
+% ── Hiperenlaces ──────────────────────────────────────────────────────────────
+\usepackage[colorlinks=true, linkcolor=azulNoche, urlcolor=cyanNeon]{hyperref}
+\sloppy
+\emergencystretch 3em
+
+% ── Paleta de colores — tecnológico dark-mode ──────────────────────────────────
+\definecolor{fondoOscuro}{HTML}{0D1B2A}     % Dark navy — fondo banda título
+\definecolor{verdeTurquesa}{HTML}{004D40}    % Verde turquesa — bandas de marca
+\definecolor{azulNoche}{HTML}{1B3A6B}       % Midnight blue — secciones, marcos
+\definecolor{azulMedio}{HTML}{2A5298}       % Azul medio — variante de acento
+\definecolor{cyanNeon}{HTML}{00C8E0}        % Cyan eléctrico — acentos primarios
+\definecolor{verdeSignal}{HTML}{00B887}     % Verde señal — fortalezas, éxito
+\definecolor{naranjaVivo}{HTML}{FF7043}     % Naranja vivo — mejoras, advertencias
+\definecolor{rojoAlerta}{HTML}{E53935}      % Rojo alerta — errores
+\definecolor{grisPapel}{HTML}{F4F6FA}       % Fondo tarjetas claras
+\definecolor{grisLinea}{HTML}{C8D0E0}       % Bordes sutiles
+\definecolor{grisTexto}{HTML}{6B7A99}       % Texto secundario
+\definecolor{amarilloNota}{HTML}{FFB300}    % Notas / advertencias doradas
+
+% Colores específicos para bloques de código (dark-mode)
+\definecolor{codigoFondo}{HTML}{1E2D3D}      % Fondo del bloque de código
+\definecolor{codigoComentario}{HTML}{7A8FA6} % Comentarios
+\definecolor{codigoCadena}{HTML}{FF9D5C}     % Cadenas / strings
+\definecolor{codigoKeyword}{HTML}{00C8E0}    % Palabras clave
+\definecolor{codigoNumero}{HTML}{00E5A0}     % Números
+
+% ── Banda de título: portada infográfica ──────────────────────────────────────
+%   Diseño en 2 capas: banda de color (por defecto fondo oscuro) + franja de
+%   acento cyan abajo. Uso: \bandaTitulo[color]{título}{subtítulo}.
+%   El icono se puede cambiar con \renewcommand{\iconoBanda}{...} (FontAwesome).
+\newcommand{\iconoBanda}{microchip}
+\newcommand{\bandaTitulo}[3][fondoOscuro]{%
+  \begin{tcolorbox}[
+    enhanced,
+    colback=#1, colframe=#1,
+    boxrule=0pt, arc=8pt, outer arc=8pt,
+    width=\linewidth,
+    top=18pt, bottom=6pt, left=14pt, right=14pt,
+    borderline south={3.5pt}{0pt}{cyanNeon},
+  ]
+    \begin{minipage}[c]{0.07\linewidth}
+      \centering
+      \textcolor{cyanNeon}{\fontsize{30}{30}\selectfont\faIcon{\iconoBanda}}
+    \end{minipage}%
+    \hspace{8pt}%
+    \begin{minipage}[c]{0.88\linewidth}
+      {\fontsize{20}{24}\selectfont\bfseries\color{white}#2}\par\vspace{5pt}%
+      \textcolor{cyanNeon!80!white}{\small\faIcon{angle-right}~#3}%
+    \end{minipage}
+    \vspace{4pt}
+  \end{tcolorbox}%
+  \vspace{8pt}%
+}
+
+% ── Tarjetas de datos (infografía) ────────────────────────────────────────────
+\tcbset{
+  tarjetaDato/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=grisPapel, colframe=azulNoche,
+    boxrule=1pt,
+    fonttitle=\bfseries\small, coltitle=white,
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={
+      colback=azulNoche, colframe=azulNoche,
+      arc=4pt, boxrule=0pt,
+    },
+    drop fuzzy shadow=azulNoche!30!white,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  tarjetaIcono/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=white, colframe=grisLinea, boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    borderline west={3pt}{0pt}{cyanNeon},
+    drop fuzzy shadow=azulNoche!25!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaTitulo/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulNoche!10!grisPapel, colframe=azulNoche,
+    boxrule=1pt,
+    fonttitle=\bfseries, coltitle=white,
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={
+      colback=azulNoche, colframe=azulNoche,
+      arc=4pt, boxrule=0pt,
+    },
+    drop fuzzy shadow=azulNoche!25!white,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  cajaContenido/.style={
+    enhanced, breakable,
+    arc=5pt, outer arc=5pt,
+    colback=grisPapel, colframe=grisLinea,
+    boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaFortaleza/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=verdeSignal!8!white, colframe=verdeSignal,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{verdeSignal},
+    fonttitle=\bfseries\small, coltitle=verdeSignal!70!black,
+    drop fuzzy shadow=verdeSignal!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaMejora/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=naranjaVivo!8!white, colframe=naranjaVivo,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{naranjaVivo},
+    fonttitle=\bfseries\small, coltitle=naranjaVivo!80!black,
+    drop fuzzy shadow=naranjaVivo!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaRecomendacion/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=cyanNeon!6!white, colframe=cyanNeon!60!azulNoche,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    drop fuzzy shadow=azulNoche!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+}
+
+% ── Ícono + texto (encabezados de sección y elementos) ────────────────────────
+\newcommand{\iconotexto}[2]{\textcolor{cyanNeon}{\faIcon{#1}}~#2}
+
+% ── Listados de código: estilo dark + auto-envoltura ─────────────────────────
+\lstdefinestyle{estiloCodigo}{
+    backgroundcolor=\color{codigoFondo},
+    basicstyle=\ttfamily\small\color{white},
+    commentstyle=\color{codigoComentario}\itshape,
+    stringstyle=\color{codigoCadena},
+    keywordstyle=\color{codigoKeyword}\bfseries,
+    numberstyle=\tiny\color{codigoComentario},
+    numbers=left,
+    numbersep=10pt,
+    showstringspaces=false,
+    breaklines=true,
+    breakatwhitespace=false,
+    tabsize=4,
+    frame=none,
+    captionpos=b,
+    aboveskip=6pt,
+    belowskip=4pt,
+    xleftmargin=14pt,
+    framexleftmargin=14pt,
+    literate=
+      {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+      {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+      {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {ü}{{\"u}}1 {Ü}{{\"U}}1
+      {¿}{{?`}}1 {¡}{{!`}}1
+}
+\lstdefinestyle{estiloPython}{
+    style=estiloCodigo,
+    language=Python,
+}
+\lstset{style=estiloCodigo}
+\BeforeBeginEnvironment{lstlisting}{%
+  \begin{tcolorbox}[
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=codigoFondo, colframe=azulNoche,
+    boxrule=1pt,
+    drop fuzzy shadow=azulNoche!25!white,
+    top=2pt, bottom=2pt, left=0pt, right=0pt,
+  ]%
+}
+\AfterEndEnvironment{lstlisting}{\end{tcolorbox}}
+
+% ── Cajas de contenido temáticas ──────────────────────────────────────────────
+\newtcolorbox{cajaRecuerda}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulNoche!10!grisPapel,
+    colframe=azulNoche, boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{info-circle}~Recuerda},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=azulNoche, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!25!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaConcepto}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=verdeSignal!8!white,
+    colframe=verdeSignal, boxrule=1pt,
+    borderline west={4pt}{0pt}{verdeSignal},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{lightbulb}~Concepto clave},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=verdeSignal!80!black, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=verdeSignal!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaEjemplo}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=cyanNeon!5!white,
+    colframe=cyanNeon!70!azulNoche, boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small\color{fondoOscuro},
+    title={\faIcon{code}~Ejemplo},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=cyanNeon, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaEjercicio}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulMedio!7!white,
+    colframe=azulMedio, boxrule=1pt,
+    borderline west={4pt}{0pt}{azulMedio},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{pencil-alt}~Ejercicio},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=azulMedio, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaReto}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=naranjaVivo!6!white,
+    colframe=naranjaVivo, boxrule=1pt,
+    borderline west={4pt}{0pt}{naranjaVivo},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{fire}~Reto},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=naranjaVivo, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=naranjaVivo!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+% ── Indicadores de dificultad ─────────────────────────────────────────────────
+\newcommand{\facil}{\textcolor{verdeSignal}{\faIcon{circle}\,\textbf{Fácil}}}
+\newcommand{\intermedio}{\textcolor{naranjaVivo}{\faIcon{circle}\,\textbf{Intermedio}}}
+\newcommand{\dificil}{\textcolor{rojoAlerta}{\faIcon{circle}\,\textbf{Difícil}}}
+
+% ─────────────────────────────────────────────────────────────────────────────
+
+% ═════════════════════════════════════════════════════════════════════════════
+%  Documento: agente_ai_desarrollo.tex
+%  Tema: qué se necesita para desarrollar agentes de IA en ELECTRONICA.
+%  Estilo: preambulo infografico del workspace (ver docs/AGENTE_IA/).
+%  Reglas .agent/latex.md aplicadas: rutas con \path, sin Unicode crudo,
+%  sin \% mezclado con \, en math, icono de banda cuadrado, \hline precedido
+%  de \\, y verificacion del .log (0 lineas '!') antes de dar el PDF por bueno.
+% ═════════════════════════════════════════════════════════════════════════════
+
+\renewcommand{\iconoBanda}{microchip}
+
+\begin{document}
+
+\bandaTitulo[fondoOscuro]{¿Qué se necesita para desarrollar\\agentes de IA?}{Requisitos técnicos, operativos y de gobernanza en el espacio de trabajo ELECTRONICA}
+
+\begin{tcolorbox}[tarjetaDato, title={\faIcon{clipboard-list}~Resumen ejecutivo}]
+Desarrollar un agente de inteligencia artificial \textbf{no} empieza eligiendo un
+modelo, sino aceptando una separación: el modelo \emph{propone} y el programa
+\emph{dispone}. En este espacio de trabajo esa separación tiene nombre y forma:
+\textbf{tres capas} (directiva YAML que dice qué hacer, orquestador que decide
+cuándo y cuál, scripts de \path{execution/} que hacen el trabajo de forma
+repetible).
+
+Un agente funcional exige, como mínimo:
+\begin{itemize}[leftmargin=16pt, itemsep=2pt, topsep=2pt]
+  \item \textbf{Un modelo enrutado por reglas}, no por intuición del chat:
+        \path{execution/enrutador.py} decide el tier a partir de un descriptor
+        medido (\texttt{-{}-task}, \texttt{-{}-tokens}, \texttt{-{}-critico}).
+  \item \textbf{Herramientas con contrato}: CLI, salida JSON, códigos de salida
+        categorizados, validación de entradas y salidas y \emph{retry budget}
+        de tres intentos.
+  \item \textbf{Estado y memoria explícitos}: bitácoras de sesión append-only,
+        vistas de ejecución por \texttt{run\_id} y, sólo si hace falta, RAG.
+  \item \textbf{Verificación antes de publicar}: tests deterministas,
+        auditorías con veredicto de peor estado y comprobación del \texttt{.log}
+        de LaTeX (cero líneas \texttt{!}).
+  \item \textbf{Gobernanza}: secretos fuera de git, coste acotado y un guardrail
+        que alerta cuando una petición rompe el determinismo del proyecto.
+\end{itemize}
+Lo que \textbf{no} se necesita para empezar: GPU local, fine-tuning propio ni un
+framework multiagente. Esta máquina no entrena modelos y aun así opera agentes
+todos los días.
+\end{tcolorbox}
+
+\newpage
+\tableofcontents
+\newpage
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{La pregunta correcta: un agente no es un prompt}
+
+\iconotexto{eye}{Definición operativa} Un \textbf{agente} es un programa que, dado
+un objetivo, repite un ciclo de cuatro pasos hasta terminarlo o rendirse:
+\emph{decidir} qué hacer, \emph{invocar} una herramienta, \emph{verificar} el
+resultado y \emph{decidir} otra vez. La diferencia con un chatbot no es la
+calidad de la prosa: es que el agente \textbf{actúa fuera del modelo} y su acción
+deja consecuencias verificables (un archivo, un commit, un PDF, un mensaje).
+
+\begin{cajaConcepto}
+Un LLM es un generador de texto probabilístico. Todo lo que deba repetirse con
+el mismo resultado —elegir modelo, sumar una nota, validar una cédula, decidir si
+un PDF compila— \textbf{no puede vivir en el prompt}: vive en código determinista.
+El prompt sirve para lo que el código no puede hacer: interpretar lenguaje,
+resumir, clasificar, redactar.
+\end{cajaConcepto}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{2.6cm} X@{}}
+\toprule
+Pieza & Qué aporta y sin qué falla \\
+\midrule
+Modelo & Juicio sobre lenguaje y ambigüedad. Sin él no hay interpretación de la
+petición, sólo reglas rígidas. \\
+Herramientas & Acción real: leer archivos, compilar, consultar una API, escribir
+en disco. Sin ellas el agente sólo conversa. \\
+Bucle de control & Reintento, parada y escalada. Sin él, un fallo de la herramienta
+se convierte en una respuesta inventada. \\
+Estado & Qué se hizo, con qué entrada y con qué resultado. Sin él no hay
+reanudación, ni auditoría, ni aprendizaje. \\
+Verificación & Comprobar la salida contra un criterio externo. Sin ella el agente
+puede “terminar” con un artefacto roto. \\
+\bottomrule
+\end{tabularx}
+\caption{Las cinco piezas de un agente. La quinta es la que más se olvida.}
+\end{table}
+
+\subsection{Cuatro mitos que retrasan el primer agente}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries\raggedright\arraybackslash}p{4.9cm} X@{}}
+\toprule
+Mito & Realidad en este workspace \\
+\midrule
+“Hace falta una GPU para desarrollar agentes” &
+No. La GPU hace falta para \emph{entrenar}. El hardware local
+(Celeron N4020, 2 núcleos, 3,63 GB de RAM, sin GPU) alcanza para inferencia,
+prototipos y validación. El entrenamiento va a Google Colab con TensorFlow. \\
+“Hay que hacer fine-tuning del modelo” &
+Casi nunca. Un agente se mejora con mejores herramientas, validaciones y
+directivas, no reentrenando pesos. El cuello de botella es la capa 3. \\
+“Cuantos más agentes, mejor” &
+Un agente que no se puede verificar es deuda. Primero un flujo de tres capas
+que funcione; los subagentes se añaden después, y por delegación determinista. \\
+“Con contexto gigante no hacen falta herramientas” &
+El contexto no ejecuta nada. Un modelo con 1M de tokens sigue sin poder compilar
+LaTeX ni leer un repositorio si no le das una herramienta para hacerlo. \\
+\bottomrule
+\end{tabularx}
+\caption{Mitos frecuentes frente a la práctica real del proyecto.}
+\end{table}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{El cimiento: separar lo probabilístico de lo determinista}
+
+\iconotexto{layer-group}{La cuenta que justifica todo} Cinco pasos con 90\,\% de
+acierto cada uno dan $0{,}9^5 \approx 59$\,\% de éxito. La fiabilidad no se
+recupera pidiéndole al modelo que “sea cuidadoso”: se recupera sacando los pasos
+deterministas del modelo y dejándolos en scripts. Ésa es toda la arquitectura.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{2.5cm} p{3.5cm} X@{}}
+\toprule
+Capa & Artefacto & Pregunta que responde y qué pasa si falta \\
+\midrule
+1. Directiva & \path{directives/*.yaml} &
+\emph{¿Qué hay que hacer, en qué orden y con qué casos límite?} Si falta, cada
+sesión reinventa el flujo y el conocimiento no se acumula. \\
+2. Orquestación & \path{flujo_*.py}, \path{mcp_*_server.py} &
+\emph{¿Cuándo y cuál herramienta?} Valida entradas, encadena pasos y gestiona
+errores. Si falta, alguien decide en el chat y la decisión no es reproducible. \\
+3. Ejecución & \path{execution/*.py} &
+\emph{¿Cómo se hace, exactamente?} Una responsabilidad por script, salida
+verificable. Si falta, el flujo es una promesa, no un sistema. \\
+\bottomrule
+\end{tabularx}
+\caption{Las tres capas y la consecuencia concreta de omitir cada una.}
+\end{table}
+
+\subsection{Cómo nace un flujo nuevo}
+
+\begin{enumerate}[leftmargin=18pt, itemsep=2pt]
+  \item \textbf{Directiva}: se escribe el SOP en YAML con objetivo, entradas,
+        pasos, salidas esperadas y casos límite.
+  \item \textbf{Script}: se implementa la parte determinista en
+        \path{execution/}, con CLI, validación y códigos de salida.
+  \item \textbf{Orquestador}: \path{flujo_*.py} conecta intención y ejecución,
+        sin lógica de negocio propia.
+  \item \textbf{Validación}: se añade un test determinista y se ejecuta el flujo
+        con datos reales antes de darlo por bueno.
+\end{enumerate}
+
+\begin{cajaRecuerda}
+Un flujo sin capa 3 no es un flujo: es una intención. Y una decisión que sólo
+existe en el historial del chat se pierde en la siguiente sesión. Si el
+conocimiento no está en una directiva o en un script, no está en el sistema.
+\end{cajaRecuerda}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{El modelo: elegir por reglas, no por intuición}
+
+\iconotexto{route}{Descriptor primero} La elección de modelo es una
+\textbf{función pura del descriptor}. No se razona en el chat: se construye el
+descriptor, se mide y se ejecuta el enrutador.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}p{3.8cm} X@{}}
+\toprule
+Campo & Qué declara \\
+\midrule
+-{}-task & Tipo de tarea de un vocabulario cerrado (rutina, contexto masivo,
+destilación, auditoría, diseño, examen, netlist, \ldots). \\
+-{}-tokens & Tamaño de entrada \textbf{medido}, no estimado a ojo. \\
+-{}-archivos & Alternativa a \texttt{-{}-tokens}: el enrutador mide los archivos. \\
+-{}-critico & Marca de alto impacto: escala a \texttt{opus} aunque la tarea sea de
+rutina. \\
+-{}-vision & Hay imágenes o PDF escaneados. \\
+-{}-modelo-explicito & Override total: sólo cuando el usuario nombró un modelo. \\
+\bottomrule
+\end{tabularx}
+\caption{Descriptor que consume \texttt{execution/enrutador.py}.}
+\end{table}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule
+Tier & ID en OpenRouter & Uso típico \\
+\midrule
+\texttt{flash} & \texttt{google/gemini-2.5-flash} &
+Rutina: parsing, formateo, RAG, validación sintáctica, multimodal rápido. \\
+\texttt{deepseek} & \texttt{deepseek/deepseek-v4.1-flash} &
+Contexto masivo (más de 50k tokens), lectura multiarchivo, síntesis de logs. \\
+\texttt{glm} & \texttt{z-ai/glm-5.2} & Respaldo del tier medio. \\
+\texttt{opus} & \texttt{anthropic/claude-opus-5} &
+Diseño arquitectónico, cálculo formal, debugging profundo, exámenes, netlists. \\
+\bottomrule
+\end{tabularx}
+\caption{Tiers vigentes. La fuente única de IDs es \texttt{MODEL\_TIERS} en
+\texttt{execution/llm\_client.py}.}
+\end{table}
+
+\subsection{Reglas y fallback}
+
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item Modelo explícito del usuario: se respeta sin clasificar.
+  \item Más de 50\,000 tokens medidos: tier de contexto masivo, salvo tarea
+        crítica, que va a \texttt{opus}.
+  \item El tipo de tarea decide el tier; \texttt{-{}-critico} escala a
+        \texttt{opus}.
+  \item Fallback sólo por fallo de servicio, en cadena y con máximo tres
+        intentos: \texttt{flash} $\rightarrow$ \texttt{deepseek}
+        $\rightarrow$ \texttt{glm}; \texttt{deepseek} $\rightarrow$ \texttt{glm}
+        $\rightarrow$ \texttt{opus}; \texttt{opus} $\rightarrow$
+        \texttt{deepseek} $\rightarrow$ \texttt{glm}.
+  \item La escalada \textbf{no} se hace por calidad percibida: mismo descriptor,
+        mismo tier.
+\end{itemize}
+
+\begin{cajaRecuerda}
+El chat del orquestador es gratis: el motor del asistente rota entre modelos
+Free y nunca consume \texttt{OPENROUTER\_API\_KEY}. Los créditos se gastan
+\emph{sólo} cuando un script de \path{execution/} llama a
+\texttt{openrouter\_chat}. \path{execution/enrutador.py} no gasta nada: decide
+en local.
+\end{cajaRecuerda}
+
+\subsection{Las dos restricciones que rompen un agente en silencio}
+
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item \textbf{Geobloqueo}: Groq y OpenAI directos devuelven 403 desde el país
+        del proyecto sin VPN. Los backends accesibles son OpenRouter y Gemini.
+        Un agente que asume Groq funciona en la máquina de quien lo escribió y
+        falla en producción.
+  \item \textbf{\texttt{max\_tokens} obligatorio}: sin límite explícito,
+        OpenRouter pide 65\,536 tokens de salida y con saldo bajo devuelve 402.
+        Se respeta \texttt{OPENROUTER\_MAX\_TOKENS} del \path{.env}.
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Las herramientas: el contrato de la capa 3}
+
+\iconotexto{tools}{Un script, una responsabilidad} La capa 3 es donde el agente
+deja de ser una conversación. Su contrato es corto y no admite excepciones:
+
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item Entradas por argumentos de línea de comandos, nunca por variables
+        globales ni por texto parseado a mano.
+  \item Salida preferentemente JSON por \texttt{stdout}, para que el orquestador
+        pueda validarla sin expresiones regulares frágiles.
+  \item Códigos de salida categorizados: \texttt{0} éxito, \texttt{1+} fallos
+        distintos entre sí.
+  \item Validación de la propia salida antes de devolverla: si el artefacto no
+        está donde debe, el script falla.
+  \item Secretos leídos de \path{.env}; nunca impresos en la salida.
+  \item \emph{Retry budget} máximo de tres intentos; después se escala al
+        humano.
+  \item Sin decisiones de negocio ni de modelo dentro del script.
+\end{itemize}
+
+\noindent\textbf{\faIcon{code}~Esqueleto mínimo de capa 3}
+
+\begin{lstlisting}[language=Python]
+#!/usr/bin/env python3
+"""Una sola responsabilidad; el orquestador valida la salida."""
+import argparse, json, sys
+
+def main() -> int:
+    p = argparse.ArgumentParser()
+    p.add_argument("--entrada", required=True)
+    args = p.parse_args()
+    datos = leer_y_validar(args.entrada)  # falla si no cuadra
+    salida = {"status": "ok", "n": len(datos)}
+    print(json.dumps(salida, ensure_ascii=False))
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())
+\end{lstlisting}
+
+\begin{tcolorbox}[cajaMejora, colbacktitle=naranjaVivo!85!black, coltitle=white, title={\faIcon{exclamation-triangle}~Anti-patrones que cuestan caro}]
+\begin{itemize}[leftmargin=14pt, itemsep=2pt, topsep=2pt]
+  \item Meter lógica de decisión en el prompt: se pierde el determinismo y no
+        hay test que la cubra.
+  \item Raspar o procesar datos en el chat en vez de en un script reutilizable:
+        el mismo trabajo se repite y cada versión da un resultado distinto.
+  \item Capturar una excepción con \texttt{pass}: convierte un fallo visible en
+        un artefacto vacío que parece correcto.
+  \item Confiar en que “existe el PDF” equivale a “compiló”: con
+        \texttt{nonstopmode} el PDF aparece aunque el documento esté roto.
+\end{itemize}
+\end{tcolorbox}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Memoria y estado: tres memorias distintas}
+
+\iconotexto{brain}{No todo es RAG} Un agente necesita recordar cosas de
+naturaleza distinta, y mezclarlas produce errores difíciles de diagnosticar.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{2.3cm} p{5.5cm} X@{}}
+\toprule
+Memoria & Dónde vive & Para qué sirve \\
+\midrule
+Semántica & ChromaDB y \path{rag_system.py} &
+Recuperar conocimiento de documentos. Es opcional: un agente de mantenimiento
+no la necesita. \\
+Episódica & \path{Sessions/} y \texttt{session\_log\_*.jsonl} &
+Recordar decisiones, descartes e intención del usuario. Sin esto, la siguiente
+sesión reinvestiga desde cero. \\
+De ejecución & \path{.tmp/run_state_<run_id>.json} &
+Saber hasta dónde llegó una corrida que murió a medias. Es una \emph{vista},
+no la fuente de verdad. \\
+\bottomrule
+\end{tabularx}
+\caption{Las tres memorias. La episódica es la que más valor tiene y la que más
+se olvida.}
+\end{table}
+
+\subsection{Reglas de higiene}
+
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item Al empezar una sesión, se lee la bitácora más reciente del tema antes de
+        investigar. Se crea la propia con
+        \texttt{python3 execution/bitacoras.py nueva -{}-tema "<tema>"}.
+  \item Al cerrar, \texttt{python3 execution/bitacoras.py check} verifica que no
+        falte el día ni las secciones.
+  \item Los \texttt{session\_log} son \textbf{append-only}: la verdad no se edita,
+        se añade.
+  \item Las vistas \texttt{run\_state} se comprueban con
+        \texttt{python3 execution/estado\_sesion.py check} y se purgan los
+        huérfanos confirmados con \texttt{clean}. Una vista puede sobrevivir a su
+        corrida y envenenar la respuesta de un servidor MCP.
+  \item El nombre de la vista lleva el \texttt{run\_id} en el archivo: dos
+        corridas concurrentes nunca comparten un estado.
+\end{itemize}
+
+\begin{cajaRecuerda}
+El contexto \emph{semántico} —por qué se decidió algo, qué se descartó y qué
+quería el usuario— vive sólo en las bitácoras. El código no lo puede reconstruir.
+Un proyecto sin bitácoras no tiene memoria: tiene archivos.
+\end{cajaRecuerda}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Orquestación e interoperabilidad}
+
+\iconotexto{plug}{Tres formas de conectar} Un agente no vive solo: expone
+herramientas, delega o conversa.
+
+\subsection{Servidores MCP}
+
+Los servidores \path{mcp_*_server.py} envuelven un flujo como herramienta
+FastMCP. Dos detalles de versión que rompen el arranque:
+\texttt{@mcp.tool()} se invoca \textbf{con paréntesis} (sin ellos el registro
+lanza \texttt{TypeError}), y \texttt{host}/\texttt{port} van en el
+\textbf{constructor} de \texttt{FastMCP}, no en \texttt{run()}. El proyecto fija
+\texttt{mcp<2} deliberadamente.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}p{5.2cm} X@{}}
+\toprule
+Servidor & Flujo que expone \\
+\midrule
+mcp\_analizar\_server.py & Análisis de circuitos desde imagen \\
+mcp\_elaborar\_server.py & Elaboración de exámenes y ejercicios \\
+mcp\_evaluar\_server.py & Evaluación con rúbrica \\
+mcp\_latex\_server.py & Compilación LaTeX \\
+mcp\_diagnostico\_server.py & Diagnóstico del sistema \\
+mcp\_sistema\_server.py & Control del sistema \\
+mcp\_docs\_server.py & Consulta de documentación técnica \\
+\bottomrule
+\end{tabularx}
+\caption{Servidores MCP del proyecto: cada uno con directiva propia.}
+\end{table}
+
+\subsection{Delegación determinista}
+
+La delegación a subagentes sigue el mismo principio que el enrutamiento:
+\texttt{enrutador.py -{}-delegacion} devuelve el subagente destino por reglas fijas
+(\texttt{flash} $\rightarrow$ \texttt{sub-rutina}, \texttt{deepseek}
+$\rightarrow$ \texttt{sub-sintesis}, \texttt{opus} $\rightarrow$
+\texttt{sub-critico}). Los subagentes de \path{.opencode/agents/} no fijan
+modelo: heredan el motor rotativo y no consumen créditos. La elección se registra
+en el log de sesión, de modo que la delegación también es auditable.
+
+\subsection{Interfaz de operación}
+
+El gateway de Telegram convierte comandos en órdenes validadas (por ejemplo,
+\texttt{/estado} o \texttt{/publicar} con token HMAC). La regla es la misma: el
+mensaje no ejecuta nada por sí mismo, dispara una capa 2 que valida y llama a la
+capa 3.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Hardware, cómputo y seguridad}
+
+\iconotexto{microchip}{La restricción primero} Este equipo tiene
+\textbf{2 núcleos a 1,1 GHz, 3,63 GB de RAM y ninguna GPU}. Eso no impide
+desarrollar agentes, pero fija una política:
+
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item \textbf{Entrenar, siempre en Google Colab con TensorFlow}. No es una
+        medición (“si cabe, lo hago local”): es una regla. Antes de lanzar
+        cualquier entrenamiento se ejecuta el canario
+        \path{docs/COLAB/entorno_colab.ipynb} (Drive montado, TF y GPU
+        computando de verdad).
+  \item \textbf{En local}: inferencia, prototipos y validación, con límite
+        estricto de 4 GB de RAM por proceso.
+  \item Los modelos pesados de diseño 3D con GUI quedan aplazados por RAM, no
+        por software: hay alternativas headless compatibles con las tres capas.
+\end{itemize}
+
+\subsection{Secretos y publicación}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{3.4cm} X@{}}
+\toprule
+Secreto & Dónde va y cómo se protege \\
+\midrule
+Claves de API & \path{.env} en la raíz, ignorado por git. Nunca en una directiva
+ni en un script. \\
+Auth de \texttt{gh} & \path{~/.config/gh/hosts.yml} en modo 0600, guardado con
+\texttt{-{}-insecure-storage} para que el servicio systemd publique sin depender
+del keyring gráfico. \\
+Nóminas de alumnos & Se despliegan como secreto del Worker: el
+\path{wrangler.jsonc} es público. \\
+Visibilidad del repo & Interruptor con barrera determinista: secretos
+trackeados, cédulas e historial. Publicar expone todo el historial, no sólo
+\texttt{HEAD}. \\
+\bottomrule
+\end{tabularx}
+\caption{Secretos y su ubicación. Un secreto en git es un secreto publicado.}
+\end{table}
+
+Además, toda entrada se sanea antes de llegar a la capa 3: rutas sin
+inyecciones, parámetros con tipo forzado y nada de construir comandos de shell
+concatenando texto del usuario.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Calidad, coste y gobernanza}
+
+\iconotexto{check-double}{Verificar es parte del agente} Un agente que no se
+puede verificar no está terminado. El proyecto ya tiene las piezas:
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}p{4.9cm} X@{}}
+\toprule
+Herramienta & Qué mide \\
+\midrule
+test\_*.py & Comportamiento determinista por módulo, sin red cuando es posible. \\
+flujo\_auditar\_repo.py & 14 dimensiones de higiene; el veredicto es el
+\emph{peor} estado, no un promedio. \\
+flujo\_auditar\_sistema.py & RAM, swap, CPU, servicios y GPU con umbrales
+explícitos. \\
+verificar\_texto.py & Prosa donde debería haber dato (detector de relleno). \\
+verificar\_pdf.py & Errores \texttt{!} del \texttt{.log}, overfull y solapes. \\
+\bottomrule
+\end{tabularx}
+\caption{Verificación disponible. El código de salida \texttt{2} significa
+“no verificado” y nunca es verde.}
+\end{table}
+
+\subsection{El coste se decide, no se descubre}
+
+Sólo los scripts de \path{execution/} que llaman a \texttt{openrouter\_chat}
+consumen créditos. El enrutador decide en local y el chat del orquestador no toca
+la clave. Con saldo bajo se priorizan \texttt{flash} y \texttt{deepseek} y se
+evita \texttt{opus}. El saldo se vigila con
+\path{execution/monitor_saldo_openrouter.py}.
+
+\newpage
+\subsection{El guardrail de determinismo}
+
+\begin{tcolorbox}[cajaMejora, colbacktitle=naranjaVivo!85!black, coltitle=white, title={\faIcon{shield-alt}~Cuándo hay que detenerse y alertar}]
+Antes de ejecutar una petición que viole el espíritu determinista del proyecto,
+hay que \textbf{parar, explicar por qué y proponer la alternativa conforme}:
+\begin{itemize}[leftmargin=14pt, itemsep=2pt, topsep=2pt]
+  \item Elegir modelo o tier razonando en el chat.
+  \item Meter lógica de decisión o de negocio en prompts.
+  \item Crear un flujo repetible sin sus tres capas.
+  \item Procesar datos en el chat en vez de en un script reutilizable.
+  \item Romper la reproducibilidad o saltarse la validación y el retry budget.
+\end{itemize}
+Sólo se procede si el usuario lo confirma tras la alerta, y la excepción se
+registra en el log de sesión.
+\end{tcolorbox}
+
+\begin{tcolorbox}[cajaFortaleza, colbacktitle=verdeSignal!70!black, coltitle=white, title={\faIcon{balance-scale}~Una sola definición por regla}]
+Cuando una regla se duplica, las copias divergen en silencio. Por eso el álgebra
+de veredictos vive una sola vez en \path{execution/veredicto_algebra.py} y la usan
+las dos auditorías; el nombre de la vista de estado vive en
+\path{execution/run_state.py}; y el vocabulario de la visibilidad del repo se lee
+en caliente de su directiva en vez de copiarse en Python.
+\end{tcolorbox}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Checklist: de la idea al agente que se puede operar}
+
+\begin{enumerate}[leftmargin=20pt, itemsep=3pt]
+  \item \textbf{Define el problema} en una frase y el criterio de éxito
+        verificable. Si no se puede comprobar, no es un requisito.
+  \item \textbf{Escribe la directiva} en \path{directives/}: objetivo, entradas,
+        pasos, salidas y casos límite.
+  \item \textbf{Implementa la capa 3} con una responsabilidad por script, CLI,
+        JSON y códigos de salida.
+  \item \textbf{Mide el descriptor} y ejecuta el enrutador; no elijas el modelo a
+        ojo.
+  \item \textbf{Conecta el orquestador} sin lógica de negocio propia.
+  \item \textbf{Añade estado}: bitácora de sesión y vista por \texttt{run\_id} si
+        el flujo es multietapa.
+  \item \textbf{Escribe el test determinista} antes de usar datos reales.
+  \item \textbf{Verifica el artefacto}: \texttt{verificar\_texto.py},
+        \texttt{verificar\_pdf.py} y auditoría de repo cuando aplique.
+  \item \textbf{Documenta el coste}: qué consume créditos y con qué tier.
+  \item \textbf{Registra y cierra}: \texttt{bitacoras.py check}, estado de sesión
+        limpio y commit con el resto del trabajo.
+\end{enumerate}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}p{5.6cm} X@{}}
+\toprule
+Ruta & Para qué \\
+\midrule
+execution/enrutador.py & Decisión determinista de tier y subagente. \\
+execution/llm\_client.py & Fuente única de IDs y llamada a OpenRouter. \\
+execution/run\_state.py & Nombre, escritura atómica y lectura de la vista. \\
+execution/bitacoras.py & Alta y verificación de bitácoras de sesión. \\
+execution/estado\_sesion.py & Higiene de vistas frente a logs append-only. \\
+directives/ & SOP de cada flujo repetible. \\
+Sessions/ & Memoria episódica del proyecto. \\
+\bottomrule
+\end{tabularx}
+\caption{Mapa mínimo de rutas que un agente nuevo debe respetar.}
+\end{table}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Cierre: diez ideas que resumen el documento}
+
+\begin{enumerate}[leftmargin=20pt, itemsep=3pt]
+  \item Un agente es un bucle que actúa y verifica; no es un prompt más largo.
+  \item El modelo propone; el código determinista dispone.
+  \item Sin las tres capas no hay flujo, hay una intención.
+  \item El modelo se elige con un descriptor medido, no con criterio del chat.
+  \item Las herramientas se contratan: CLI, JSON, códigos de salida y validación.
+  \item Reintentar tiene presupuesto: tres intentos y después se escala.
+  \item La memoria episódica vive en bitácoras; la de ejecución, en vistas por
+        \texttt{run\_id}.
+  \item Entrenar va a Colab; en local se infiere, se prototipa y se valida.
+  \item Un secreto en git es un secreto publicado; se publica con barrera.
+  \item Verificar no es opcional: cero líneas \texttt{!} y veredicto de peor
+        estado.
+\end{enumerate}
+
+\begin{tcolorbox}[cajaRecomendacion, title={\faIcon{check-circle}~La respuesta en una línea}]
+Para desarrollar agentes de IA en ELECTRONICA se necesita, sobre todo,
+\textbf{disciplina de separación}: un modelo que proponga, herramientas que
+ejecuten, un programa que verifique y un registro que permita repetir la
+decisión. El hardware modesto y el coste acotado no son obstáculos: son las
+restricciones que obligan a construir bien.
+\end{tcolorbox}
+
+\end{document}
