@@ -1,0 +1,939 @@
+\documentclass[11pt,a4paper]{article}
+
+% ── Codificación, fuentes y lenguaje ───────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[default,scale=0.95]{sourcesanspro}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+
+% ── Geometría y espaciado ─────────────────────────────────────────────────────
+\usepackage[top=2.2cm, bottom=2.5cm, left=2.2cm, right=2.2cm, headheight=15pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.18}
+\usepackage{parskip}
+
+% ── Matemáticas y unidades ────────────────────────────────────────────────────
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{siunitx}
+
+% ── Circuitos ─────────────────────────────────────────────────────────────────
+\usepackage[european, straightvoltages]{circuitikz}
+
+% ── Tablas ────────────────────────────────────────────────────────────────────
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{colortbl}
+\usepackage{enumitem}
+
+% ── Colores, cajas e iconos ───────────────────────────────────────────────────
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+\usepackage{fontawesome5}
+\usepackage{graphicx}
+
+% ── Listados de código (dark-mode infográfico) ────────────────────────────────
+%   Estilo base: fondo oscuro con números de línea. Los bloques lstlisting se
+%   envuelven automáticamente en una caja tcolorbox redondeada.
+\usepackage{listings}
+
+% ── Secciones con barra de color (infografía) ────────────────────────────────
+\usepackage{titlesec}
+\usepackage{needspace}
+\titleformat{\section}
+  {\normalfont\LARGE\bfseries\color{azulNoche}}
+  {\colorbox{cyanNeon}{\color{fondoOscuro}\thesection}}{0.7em}{}
+  [\nobreak\vspace{2pt}\color{cyanNeon}\rule{\linewidth}{1.8pt}]
+\titlespacing*{\section}{0pt}{24pt}{10pt}
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsection}}{0.7em}{}
+  [\nobreak\vspace{1pt}\color{grisLinea}\rule{\linewidth}{0.6pt}]
+\titlespacing*{\subsection}{0pt}{14pt}{6pt}
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsubsection}}{0.7em}{}
+\titlespacing*{\subsubsection}{0pt}{10pt}{4pt}
+
+% ── Cabeceras y pies de página ────────────────────────────────────────────────
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[C]{%
+  \begin{minipage}{\linewidth}
+    \vspace{2pt}
+    \color{cyanNeon}\rule{\linewidth}{1.2pt}\\[2pt]
+    \centering\color{grisTexto}\footnotesize
+    Página \thepage\ de \pageref{LastPage}
+  \end{minipage}%
+}
+
+% ── Hiperenlaces ──────────────────────────────────────────────────────────────
+\usepackage[colorlinks=true, linkcolor=azulNoche, urlcolor=cyanNeon]{hyperref}
+\sloppy
+\emergencystretch 3em
+
+% ── Paleta de colores — tecnológico dark-mode ──────────────────────────────────
+\definecolor{fondoOscuro}{HTML}{0D1B2A}     % Dark navy — fondo banda título
+\definecolor{verdeTurquesa}{HTML}{004D40}    % Verde turquesa — bandas de marca
+\definecolor{azulNoche}{HTML}{1B3A6B}       % Midnight blue — secciones, marcos
+\definecolor{azulMedio}{HTML}{2A5298}       % Azul medio — variante de acento
+\definecolor{cyanNeon}{HTML}{00C8E0}        % Cyan eléctrico — acentos primarios
+\definecolor{verdeSignal}{HTML}{00B887}     % Verde señal — fortalezas, éxito
+\definecolor{naranjaVivo}{HTML}{FF7043}     % Naranja vivo — mejoras, advertencias
+\definecolor{rojoAlerta}{HTML}{E53935}      % Rojo alerta — errores
+\definecolor{grisPapel}{HTML}{F4F6FA}       % Fondo tarjetas claras
+\definecolor{grisLinea}{HTML}{C8D0E0}       % Bordes sutiles
+\definecolor{grisTexto}{HTML}{6B7A99}       % Texto secundario
+\definecolor{amarilloNota}{HTML}{FFB300}    % Notas / advertencias doradas
+
+% Colores específicos para bloques de código (dark-mode)
+\definecolor{codigoFondo}{HTML}{1E2D3D}      % Fondo del bloque de código
+\definecolor{codigoComentario}{HTML}{7A8FA6} % Comentarios
+\definecolor{codigoCadena}{HTML}{FF9D5C}     % Cadenas / strings
+\definecolor{codigoKeyword}{HTML}{00C8E0}    % Palabras clave
+\definecolor{codigoNumero}{HTML}{00E5A0}     % Números
+
+% ── Banda de título: portada infográfica ──────────────────────────────────────
+%   Diseño en 2 capas: banda de color (por defecto fondo oscuro) + franja de
+%   acento cyan abajo. Uso: \bandaTitulo[color]{título}{subtítulo}.
+%   El icono se puede cambiar con \renewcommand{\iconoBanda}{...} (FontAwesome).
+\newcommand{\iconoBanda}{microchip}
+\newcommand{\bandaTitulo}[3][fondoOscuro]{%
+  \begin{tcolorbox}[
+    enhanced,
+    colback=#1, colframe=#1,
+    boxrule=0pt, arc=8pt, outer arc=8pt,
+    width=\linewidth,
+    top=18pt, bottom=6pt, left=14pt, right=14pt,
+    borderline south={3.5pt}{0pt}{cyanNeon},
+  ]
+    \begin{minipage}[c]{0.07\linewidth}
+      \centering
+      \textcolor{cyanNeon}{\fontsize{30}{30}\selectfont\faIcon{\iconoBanda}}
+    \end{minipage}%
+    \hspace{8pt}%
+    \begin{minipage}[c]{0.88\linewidth}
+      {\fontsize{20}{24}\selectfont\bfseries\color{white}#2}\par\vspace{5pt}%
+      \textcolor{cyanNeon!80!white}{\small\faIcon{angle-right}~#3}%
+    \end{minipage}
+    \vspace{4pt}
+  \end{tcolorbox}%
+  \vspace{8pt}%
+}
+
+% ── Tarjetas de datos (infografía) ────────────────────────────────────────────
+\tcbset{
+  tarjetaDato/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=grisPapel, colframe=azulNoche,
+    boxrule=1pt,
+    fonttitle=\bfseries\small, coltitle=white,
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={
+      colback=azulNoche, colframe=azulNoche,
+      arc=4pt, boxrule=0pt,
+    },
+    drop fuzzy shadow=azulNoche!30!white,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  tarjetaIcono/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=white, colframe=grisLinea, boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    borderline west={3pt}{0pt}{cyanNeon},
+    drop fuzzy shadow=azulNoche!25!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaTitulo/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulNoche!10!grisPapel, colframe=azulNoche,
+    boxrule=1pt,
+    fonttitle=\bfseries, coltitle=white,
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={
+      colback=azulNoche, colframe=azulNoche,
+      arc=4pt, boxrule=0pt,
+    },
+    drop fuzzy shadow=azulNoche!25!white,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  cajaContenido/.style={
+    enhanced, breakable,
+    arc=5pt, outer arc=5pt,
+    colback=grisPapel, colframe=grisLinea,
+    boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaFortaleza/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=verdeSignal!8!white, colframe=verdeSignal,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{verdeSignal},
+    fonttitle=\bfseries\small, coltitle=verdeSignal!70!black,
+    drop fuzzy shadow=verdeSignal!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaMejora/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=naranjaVivo!8!white, colframe=naranjaVivo,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{naranjaVivo},
+    fonttitle=\bfseries\small, coltitle=naranjaVivo!80!black,
+    drop fuzzy shadow=naranjaVivo!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaRecomendacion/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=cyanNeon!6!white, colframe=cyanNeon!60!azulNoche,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    drop fuzzy shadow=azulNoche!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+}
+
+% ── Ícono + texto (encabezados de sección y elementos) ────────────────────────
+\newcommand{\iconotexto}[2]{\textcolor{cyanNeon}{\faIcon{#1}}~#2}
+
+% ── Listados de código: estilo dark + auto-envoltura ─────────────────────────
+\lstdefinestyle{estiloCodigo}{
+    backgroundcolor=\color{codigoFondo},
+    basicstyle=\ttfamily\small\color{white},
+    commentstyle=\color{codigoComentario}\itshape,
+    stringstyle=\color{codigoCadena},
+    keywordstyle=\color{codigoKeyword}\bfseries,
+    numberstyle=\tiny\color{codigoComentario},
+    numbers=left,
+    numbersep=10pt,
+    showstringspaces=false,
+    breaklines=true,
+    breakatwhitespace=false,
+    tabsize=4,
+    frame=none,
+    captionpos=b,
+    aboveskip=6pt,
+    belowskip=4pt,
+    xleftmargin=14pt,
+    framexleftmargin=14pt,
+    literate=
+      {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+      {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+      {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {ü}{{\"u}}1 {Ü}{{\"U}}1
+      {¿}{{?`}}1 {¡}{{!`}}1
+}
+\lstdefinestyle{estiloPython}{
+    style=estiloCodigo,
+    language=Python,
+}
+\lstset{style=estiloCodigo}
+\BeforeBeginEnvironment{lstlisting}{%
+  \begin{tcolorbox}[
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=codigoFondo, colframe=azulNoche,
+    boxrule=1pt,
+    drop fuzzy shadow=azulNoche!25!white,
+    top=2pt, bottom=2pt, left=0pt, right=0pt,
+  ]%
+}
+\AfterEndEnvironment{lstlisting}{\end{tcolorbox}}
+
+% ── Cajas de contenido temáticas ──────────────────────────────────────────────
+\newtcolorbox{cajaRecuerda}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulNoche!10!grisPapel,
+    colframe=azulNoche, boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{info-circle}~Recuerda},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=azulNoche, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!25!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaConcepto}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=verdeSignal!8!white,
+    colframe=verdeSignal, boxrule=1pt,
+    borderline west={4pt}{0pt}{verdeSignal},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{lightbulb}~Concepto clave},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=verdeSignal!80!black, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=verdeSignal!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaEjemplo}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=cyanNeon!5!white,
+    colframe=cyanNeon!70!azulNoche, boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small\color{fondoOscuro},
+    title={\faIcon{code}~Ejemplo},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=cyanNeon, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaEjercicio}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulMedio!7!white,
+    colframe=azulMedio, boxrule=1pt,
+    borderline west={4pt}{0pt}{azulMedio},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{pencil-alt}~Ejercicio},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=azulMedio, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaReto}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=naranjaVivo!6!white,
+    colframe=naranjaVivo, boxrule=1pt,
+    borderline west={4pt}{0pt}{naranjaVivo},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{fire}~Reto},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=naranjaVivo, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=naranjaVivo!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+% ── Indicadores de dificultad ─────────────────────────────────────────────────
+\newcommand{\facil}{\textcolor{verdeSignal}{\faIcon{circle}\,\textbf{Fácil}}}
+\newcommand{\intermedio}{\textcolor{naranjaVivo}{\faIcon{circle}\,\textbf{Intermedio}}}
+\newcommand{\dificil}{\textcolor{rojoAlerta}{\faIcon{circle}\,\textbf{Difícil}}}
+
+
+% ═════════════════════════════════════════════════════════════════════════════
+%  Documento: plan_migracion_electronica.tex
+%  Tema: mudanza del entorno ELECTRONICA a una PC nueva.
+%  Estilo: preambulo infografico del workspace (docs/AGENTE_IA/).
+%  Datos medidos el 2026-12-12 en la maquina de origen.
+% ═════════════════════════════════════════════════════════════════════════════
+
+\renewcommand{\iconoBanda}{exchange-alt}
+
+\begin{document}
+
+\bandaTitulo[fondoOscuro]{Plan de migración de ELECTRONICA\\a una PC nueva}{Qué viaja, qué se reinstala, qué se verifica y qué se decide antes y después de la mudanza}
+
+\begin{tcolorbox}[tarjetaDato, title={\faIcon{clipboard-list}~Resumen ejecutivo}]
+La parte fácil de mudar ELECTRONICA es el repositorio: ya está en GitHub. La parte
+que rompe la continuidad es todo lo demás, y está medido: \textbf{2,5 GB} de árbol
+de trabajo, un \texttt{.venv} de 245 MB que usa el servicio de Telegram y que
+\textbf{no está en git}, tres bancos de preguntas privados, 1,5 GB de historial de
+sesiones del asistente, credenciales de GitHub y una unidad systemd con rutas
+absolutas.
+
+Este plan hace cuatro cosas:
+\begin{itemize}[leftmargin=16pt, itemsep=2pt, topsep=2pt]
+  \item \textbf{Inventaria} qué viaja con git, qué hay que copiar a mano y qué se
+        regenera (con tamaños y decisión para cada cosa).
+  \item \textbf{Fija el orden} de reinstalación en seis fases, con comandos.
+  \item \textbf{Define la aceptación}: qué comando y qué código de salida
+        demuestran que la máquina nueva está sana.
+  \item \textbf{Especifica el exportador} (opción C) para ejecutarlo en la
+        máquina de origen la víspera, no antes ni después.
+\end{itemize}
+Regla de oro: \textbf{no se apaga la máquina vieja hasta que la nueva pase la
+tabla de aceptación}, y no se relaja ninguna restricción de gobernanza por tener
+más hardware.
+\end{tcolorbox}
+
+\vspace{4pt}
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{4.2cm} X@{}}
+\toprule
+Dato & Valor \\
+\midrule
+Ventana total & Dos semanas: de D-7 (decisiones y exportación) a D+7 (apagado de
+la máquina vieja). \\
+Datos fuera de git & Cerca de 10 GB: dotfiles del asistente, PlatformIO, Node,
+imágenes Docker y el historial de sesiones. \\
+Árbol de trabajo & 2,5 GB, de los cuales 323 MB son \path{.tmp} y 245 MB el
+\path{.venv}: ambos se descartan sin pérdida. \\
+Paquete de exportación & Un archivo cifrado con manifiesto y hashes, fuera del
+repositorio y nunca por chat. \\
+Corte del gateway & Minutos: detener, copiar, arrancar y verificar. \\
+Criterios de aceptación & Quince comprobaciones con código de salida; un
+\texttt{2} (no verificado) no aprueba. \\
+Riesgo principal & El \path{.venv} y las seis rutas absolutas: el gateway arranca
+pero no publica, y el síntoma parece un fallo del modelo. \\
+\bottomrule
+\end{tabularx}
+\caption{Ficha rápida. Lo que hay que saber antes de leer el plan completo.}
+\end{table}
+
+\newpage
+\tableofcontents
+\newpage
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Qué significa migrar ELECTRONICA}
+
+\iconotexto{layer-group}{Cuatro capas de estado}. El error clásico es tratar la
+mudanza como un \texttt{git clone}. Eso recupera el código y pierde todo lo que
+hace que el proyecto funcione:
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{3.1cm} X@{}}
+\toprule
+Capa & Qué contiene y qué pasa si se olvida \\
+\midrule
+Repositorio & Código, directivas, scripts, historial. Viaja con git. Si se
+olvida, no hay proyecto. \\
+Datos ignorados & Bancos de preguntas privados, resultados de alumnos, capturas
+de datasets, \texttt{.env}. \textbf{No viajan con git}: sin ellos el proyecto
+arranca pero no puede dar clase ni desplegar. \\
+Entorno de ejecución & Conda, \texttt{.venv}, Node, TeX Live, Docker, PlatformIO.
+Reinstalable, pero con versiones que hay que fijar. \\
+Credenciales y servicios & \texttt{gh}, clave SSH, identidad de git, unidad
+systemd, MEGA. Sin esto falla la publicación, no el código. \\
+\bottomrule
+\end{tabularx}
+\caption{Las cuatro capas. Las dos últimas son las que producen incidentes.}
+\end{table}
+
+\subsection{Foto del origen (medida el 2026-12-12)}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{3.6cm} X@{}}
+\toprule
+Elemento & Valor medido \\
+\midrule
+CPU / RAM / GPU & Intel Celeron N4020, 2 núcleos a 1,1 GHz, 3,63 GB de RAM, sin GPU
+aprovechable. \\
+Python interactivo & Conda \texttt{elect\_env}, Python 3.10.20. \\
+Python del servicio & \path{.venv}, Python 3.12.3, 245 MB. Es el que arranca el
+gateway de Telegram. \\
+Node & v22.23.1 vía nvm (\texttt{\textasciitilde/.nvm/versions/node/v22.23.1}). \\
+LaTeX & \texttt{pdflatex} con sourcesanspro, fontawesome5, tcolorbox y
+circuitikz presentes; \texttt{pdftotext} y \texttt{pdfinfo} instalados. \\
+Docker & \texttt{agent-sandbox} 3,26 GB, \texttt{kicad/kicad:8.0} 1,57 GB,
+\texttt{pcb\_sandbox} 519 MB, \texttt{python:3.10-slim} 122 MB. \\
+Disco & 190 GB usados de 234 GB (86\,\%), 32 GB libres. \\
+Reloj & RTC en UTC, NTP sincronizado, zona America/Caracas. Correcto tras el
+incidente de diciembre. \\
+Sincronización & \texttt{megasync} activo; el repositorio vive dentro de
+\texttt{\textasciitilde/MEGA}. \\
+Servicios & \texttt{telegram\_gateway.service} (habilitado),
+\texttt{waydroid-container.service}, \texttt{systemd-time-wait-sync.service}. \\
+Herramientas & \texttt{uvx} en \texttt{\textasciitilde/.local/bin}; Docker con
+cuatro imágenes. \\
+\bottomrule
+\end{tabularx}
+\caption{Estado de la máquina de origen. Cualquier plan que no parta de esta foto
+es una suposición.}
+\end{table}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Inventario: qué viaja y qué no}
+
+\iconotexto{boxes}{Lo que git no lleva}. Las tablas siguientes salen de
+\texttt{git ls-files -{}-others -{}-ignored}. Los tamaños son los medidos.
+
+\needspace{10\baselineskip}
+\subsection{Datos ignorados dentro del repositorio}
+
+\begin{table}[h!]
+\centering
+\small
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}p{5.0cm} r >{\raggedright\arraybackslash}p{2.3cm} X@{}}
+\toprule
+Ruta & Tamaño & ¿Crítico? & Acción \\
+\midrule
+cursos/\allowbreak{}*/\allowbreak{}evaluaciones/\allowbreak{}banco\_preguntas.yaml & 41 KB & \textbf{Sí} &
+Copiar y verificar hash. Es la fuente única de los enunciados privados. \\
+cursos/\allowbreak{}*/\allowbreak{}evaluaciones/\allowbreak{}resultados/\allowbreak{}** & 9 MB & \textbf{Sí} & Copiar: actas y notas
+ya registradas. \\
+cursos/\allowbreak{}*/\allowbreak{}evaluaciones/\allowbreak{}*.pdf, *.tex & 8 MB & \textbf{Sí} & Copiar: material de
+examen que el repo público no puede llevar. \\
+datasets/\allowbreak{} & 168 KB & Sí & Copiar: captura pasiva irreversible. \\
+.env, .groq\_api\_key & --- & \textbf{Sí} & Copiar por canal seguro, nunca por
+chat ni por git. \\
+Proyectos/\allowbreak{}SOLANA/\allowbreak{}.env & --- & Si se usa & Copiar con permisos 0600. \\
+chroma\_db/ & 81 MB & Derivado & Reconstruir con \path{rag_system.py --update};
+copiar solo si se quiere evitar el coste de reindexar. \\
+.tmp/ & 323 MB & No & No copiar. Excepción: \path{.tmp/figuras_tikz/figuras.json}
+si se quiere conservar la caché ya pagada. \\
+.venv/\allowbreak{} & 245 MB & No & Recrear con Python 3.12. \\
+.opencode/\allowbreak{}package.json, lock & 14 KB & Opcional & Copiar si se quieren tipos en
+el editor. \\
+Proyectos/\allowbreak{}*/\allowbreak{}node\_modules, .wrangler, .pio & Cientos de MB & Derivado &
+Regenerar con \texttt{npm install} o \texttt{pio run}. \\
+docs/\allowbreak{}AGENTE\_IA/\allowbreak{}*.mp4 & 222 MB & Opcional & Copiar solo si se usan como material
+docente. \\
+examenes/\allowbreak{} & Revisar & Revisar & Copiar si contiene algo no regenerable. \\
+\bottomrule
+\end{tabularx}
+\caption{Inventario de lo ignorado. Las tres primeras filas son la diferencia
+entre migrar y perder el curso.}
+\end{table}
+
+\needspace{8\baselineskip}
+\subsection{Fuera del repositorio}
+
+\begin{table}[h!]
+\centering
+\small
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\ttfamily}p{5.3cm} r X@{}}
+\toprule
+Ruta & Tamaño & Para qué \\
+\midrule
+\textasciitilde/\allowbreak{}.config/\allowbreak{}opencode/\allowbreak{} & 65 MB & Config, \texttt{cli.json},
+\texttt{opencode.jsonc} y 17 skills globales. \\
+\textasciitilde/\allowbreak{}.claude/\allowbreak{}skills/\allowbreak{} & --- & Skills externos auto-cargados. \\
+\textasciitilde/\allowbreak{}.agents/\allowbreak{}skills/\allowbreak{} & --- & Idem, si existe. \\
+\textasciitilde/\allowbreak{}.local/\allowbreak{}share/\allowbreak{}opencode/\allowbreak{}auth.json & 0,5 KB & Credenciales del
+proveedor del asistente. \\
+\textasciitilde/\allowbreak{}.local/\allowbreak{}share/\allowbreak{}opencode/\allowbreak{}opencode.db & 1,5 GB & Historial de
+sesiones del asistente. Copiar es opcional; no es fuente de verdad. \\
+\textasciitilde/\allowbreak{}.config/\allowbreak{}gh/\allowbreak{}hosts.yml & 0,2 KB & Token de \texttt{gh} en modo
+0600. Sin él, el gateway publica 401 tras un arranque en frío. \\
+\textasciitilde/\allowbreak{}.ssh/\allowbreak{}id\_ed25519 & --- & Clave de push al repositorio. \\
+\textasciitilde/\allowbreak{}.gitconfig & --- & Identidad: CESAR RODRIGUEZ,
+cero97@yahoo.com. \\
+\textasciitilde/\allowbreak{}.platformio/\allowbreak{} & 2,4 GB & Toolchains y paquetes de PlatformIO. \\
+\textasciitilde/\allowbreak{}.npm-global/\allowbreak{} & 74 MB & Contiene \texttt{platformio-mcp}. \\
+\textasciitilde/\allowbreak{}.nvm/\allowbreak{}versions/\allowbreak{}node/\allowbreak{}v22.23.1 & 404 MB & Node del proyecto. \\
+\textasciitilde/\allowbreak{}anaconda3/\allowbreak{}envs/\allowbreak{}elect\_env & --- & Runtime interactivo. \\
+\textasciitilde/\allowbreak{}.opencode/\allowbreak{}bin/\allowbreak{} & 262 MB & Binario de opencode. \\
+/\allowbreak{}etc/\allowbreak{}systemd/\allowbreak{}system/\allowbreak{}telegram\_gateway.service & --- & Gateway de Telegram. \\
+Imágenes Docker & 5,5 GB & Sandboxes de C, KiCad y agentes. \\
+\bottomrule
+\end{tabularx}
+\caption{Piezas que no viajan con el repositorio. La suma ronda los 10 GB.}
+\end{table}
+
+\begin{cajaRecuerda}
+El \texttt{.venv} no está en git y la unidad systemd lo invoca con ruta absoluta.
+Si se olvida, el gateway queda en \texttt{activating} sin decir por qué. Es el
+fallo más probable de toda la mudanza y el más barato de prevenir.
+\end{cajaRecuerda}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Decisiones que hay que tomar antes de mover nada}
+
+\iconotexto{question-circle}{Decisiones del usuario, no del instalador}. Ninguna
+de estas las puede resolver un script:
+
+\begin{enumerate}[leftmargin=18pt, itemsep=3pt]
+  \item \textbf{¿Se conserva el usuario \texttt{cero} y la ruta
+        \texttt{/home/cero/MEGA/VS\_CODE\_WORKSPACE/ELECTRONICA}?}
+        \emph{Recomendación: sí.} Hay seis puntos con ruta absoluta medidos:
+        \path{opencode.json} (tres referencias), \path{.opencode/plugins/conda-env.js},
+        \path{.opencode/plugins/nvm-env.js}, \path{start_opencode.sh}, la unidad
+        systemd y \path{db_state.json} (que guarda rutas de los PDF indexados).
+        Cambiar de usuario obliga a editar los seis y a reindexar el RAG.
+  \item \textbf{¿Se copia \texttt{chroma\_db} o se reconstruye?}
+        \emph{Recomendación: reconstruir.} Es 81 MB de estado derivado, se
+        regenera con un comando y sirve de prueba de que el corpus viaja entero.
+        Copiarlo arrastra rutas viejas dentro de \path{db_state.json}.
+  \item \textbf{¿Se copia el historial de opencode (1,5 GB)?}
+        \emph{Recomendación: no, salvo que se quiera consultar el chat pasado.}
+        La verdad del proyecto está en \path{Sessions/} y en los logs
+        append-only; la base del asistente es comodidad, no archivo.
+  \item \textbf{¿Se copia \texttt{\textasciitilde/.platformio} (2,4 GB)?}
+        Copiar ahorra descargas; reinstalar garantiza que las toolchains
+        coinciden con la arquitectura y la versión nuevas.
+  \item \textbf{¿Se copian los videos de \path{docs/AGENTE_IA} (215 MB)?}
+        Son material docente, no fuente del sistema.
+  \item \textbf{¿Se mantiene la política ``entrenar siempre en Colab''?}
+        Depende del hardware real, no del deseo. Si la PC nueva no tiene GPU con
+        soporte CUDA o ROCm, la regla \textbf{sigue vigente}. Si la tiene, hay que
+        medirla con el canario antes de cambiar nada.
+  \item \textbf{¿Se mantiene el límite de 4 GB por proceso?}
+        Era una restricción de la máquina actual. Con más RAM puede subir, pero
+        solo tras medir y con el número escrito en \path{AGENTS.md}.
+\end{enumerate}
+
+\begin{tcolorbox}[cajaMejora, colbacktitle=naranjaVivo!85!black, coltitle=white, title={\faIcon{exclamation-triangle}~Cambiar de usuario cuesta más de lo que parece}]
+Las rutas absolutas no están solo en la unidad systemd: \path{opencode.json}
+declara el binario de \texttt{platformio-mcp}, el \texttt{PATH} y
+\texttt{PLATFORMIO\_CORE\_DIR}. Los dos plugins de entorno fijan
+\texttt{\textasciitilde/anaconda3} y \texttt{\textasciitilde/.nvm}. Si el usuario
+nuevo se llama distinto, el asistente arranca sin conda, sin node y sin MCP, y el
+síntoma parece un fallo del modelo.
+\end{tcolorbox}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Runbook: seis fases, en este orden}
+
+\iconotexto{route}{No se adelanta ninguna fase}. Cada fase termina con una
+comprobación. Si falla, no se pasa a la siguiente: se diagnostica en el momento en
+que el fallo todavía tiene una sola causa posible.
+
+\subsection{Fase 0 --- Preparación en origen (D-3 a D-1)}
+
+\begin{enumerate}[leftmargin=18pt, itemsep=2pt]
+  \item Confirmar que el árbol está limpio y que lo único sin trackear son los dos
+        intencionales (\path{cursos/LABORATORIO_I_FISICA/practicas/web/} y
+        \path{publicar_lab1_practicas_web.sh}).
+  \item Commit y push de todo el trabajo. Etiquetar el punto de corte:
+        \texttt{git tag migracion-2026-12}.
+  \item Ejecutar el exportador (fase C, sección~\ref{sec:exportador}) y verificar
+        los checksums del paquete.
+  \item Medir la línea base: \texttt{python3 flujo\_auditar\_sistema.py -{}-json}
+        y guardar la salida junto al paquete. Sin línea base no hay comparación
+        posible después.
+  \item Comprobar el reloj con \path{execution/reloj_sistema.py}: debe salir 0.
+  \item Detener el gateway antes de copiar:
+        \texttt{sudo systemctl stop telegram\_gateway}.
+\end{enumerate}
+
+\subsection{Fase 1 --- Sistema base}
+
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item Mismo usuario y misma ruta que el origen. Zona horaria
+        \texttt{America/Caracas}.
+  \item \textbf{Reloj primero}: \texttt{sudo timedatectl set-local-rtc 0},
+        \texttt{sudo timedatectl set-ntp true} y
+        \texttt{sudo systemctl enable -{}-now systemd-time-wait-sync}. El RTC en
+        hora local ya cerró un examen antes de tiempo una vez.
+  \item Paquetes base: \texttt{git}, \texttt{curl}, \texttt{rsync},
+        \texttt{poppler-utils}, TeX Live con los paquetes del proyecto,
+        \texttt{build-essential}.
+\end{itemize}
+
+\subsection{Fase 2 --- Repositorio y datos}
+
+Copiar el árbol completo en lugar de clonar, porque hay untracked intencionales y
+datos ignorados que el clone no trae:
+
+\begin{lstlisting}
+ORIGEN=/home/cero/MEGA/VS_CODE_WORKSPACE/ELECTRONICA
+DESTINO=/media/$USER/NUEVA/home/cero/MEGA/VS_CODE_WORKSPACE/ELECTRONICA
+
+rsync -aH --info=progress2 \
+  --exclude '.tmp/' --exclude '.venv/' --exclude 'chroma_db/' \
+  --exclude '__pycache__/' --exclude 'node_modules/' \
+  --exclude 'Proyectos/*/.wrangler/' --exclude 'Proyectos/*/.pio/' \
+  "$ORIGEN"/ "$DESTINO"/
+\end{lstlisting}
+
+\needspace{8\baselineskip}
+Después, en destino:
+\begin{lstlisting}
+git fsck --no-progress
+git status --short
+sha256sum cursos/*/evaluaciones/banco_preguntas.yaml
+\end{lstlisting}
+
+Los tres hashes deben coincidir con los del manifiesto del exportador.
+
+\subsection{Fase 3 --- Runtimes}
+
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item Conda \texttt{elect\_env} desde el YAML exportado
+        (\texttt{conda env create -f elect\_env.yml}).
+  \item \texttt{.venv} con Python 3.12 y las dependencias congeladas del servicio.
+  \item Node v22.23.1 con nvm. El plugin fija esa ruta; si se instala otra, se
+        edita o se cae al fallback de la mayor versión.
+  \item \texttt{uv} para \texttt{uvx} (FreeCAD headless y MCP que lo requieran).
+\end{itemize}
+
+\subsection{Fase 4 --- Credenciales e integraciones}
+
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item \texttt{gh auth login -{}-hostname github.com -{}-git-protocol ssh
+        -{}-with-token -{}-insecure-storage}, y comprobar que
+        \path{~/.config/gh/hosts.yml} queda en 0600.
+  \item Clave SSH y \texttt{known\_hosts}; identidad global de git.
+  \item \path{.env} con todas las claves, permisos 0600.
+  \item Copiar \path{~/.config/opencode/}, skills de \texttt{.claude} y
+        \texttt{.agents}, y el binario de opencode.
+  \item Instalar la unidad systemd \textbf{corrigiendo} \texttt{User},
+        \texttt{WorkingDirectory} y \texttt{ExecStart} si algo cambió, y
+        \texttt{systemctl daemon-reload}.
+\end{itemize}
+
+\subsection{Fase 5 --- Verificación}
+
+No se declara migrada hasta pasar la tabla de la sección~\ref{sec:aceptacion}.
+Incluye el canario de Colab, el gateway real y una compilación LaTeX.
+
+\subsection{Fase 6 --- Corte y desmantelamiento}
+
+La máquina vieja queda \textbf{encendida y sin tocar} una semana, sin recibir
+trabajo nuevo. No se borra nada, no se revocan claves y no se reescribe historia.
+Solo cuando la nueva lleva siete días sana se apaga la anterior.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\needspace{14\baselineskip}
+\section{Criterios de aceptación}\label{sec:aceptacion}
+
+\iconotexto{check-double}{La mudanza termina cuando esto pasa}. Cada fila es una
+comprobación observable, no una impresión.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{3.2cm} >{\ttfamily}p{5.2cm} X@{}}
+\toprule
+Comprobación & Comando & Esperado \\
+\midrule
+Repositorio sano & git fsck & Sin errores. \\
+Árbol esperado & git status -{}-short & Solo los dos untracked intencionales \\
+Bancos privados & sha256sum cursos/\allowbreak{}*/\allowbreak{}evaluaciones/\allowbreak{}banco\_preguntas.yaml & Iguales
+al manifiesto \\
+Bitácoras & python3 execution/\allowbreak{}bitacoras.py check & \texttt{veredicto\_global: ok} \\
+Estado de sesión & python3 execution/\allowbreak{}estado\_sesion.py check & \texttt{ok} \\
+Barrera de disco & python3 execution/\allowbreak{}test\_barrera\_disco.py & 0 fallos \\
+Auditoría de sistema & python3 flujo\_auditar\_sistema.py & 0 o 1; nunca 2 \\
+Auditoría de repo & python3 flujo\_auditar\_repo.py & 0 o 1; nunca 2 \\
+Reloj & python3 execution/\allowbreak{}reloj\_sistema.py & Código 0 \\
+LaTeX & compilar este documento & 0 líneas \texttt{!} \\
+Entorno & conda env list, node -v & \texttt{elect\_env}, v22.23.1 \\
+Gateway & systemctl is-active telegram\_gateway & \texttt{active} \\
+Telegram & \texttt{/\allowbreak{}estado electronica} & Responde con visibilidad y minutos \\
+Saldo & python3 execution/\allowbreak{}monitor\_saldo\_openrouter.py & Responde sin error \\
+Colab & canario \path{docs/COLAB/entorno_colab.ipynb} & GPU computa de verdad \\
+\bottomrule
+\end{tabularx}
+\caption{Tabla de aceptación. Un 2 (no verificado) no es aprobado.}
+\end{table}
+
+\begin{cajaRecuerda}
+La auditoría de repo tarda unos 140 s en la máquina actual y \texttt{disco}
+representa cerca del 64\,\% del tiempo. En la máquina nueva el número cambiará;
+lo comparable es el desglose por dimensión, no el total.
+\end{cajaRecuerda}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\needspace{12\baselineskip}
+\section{Riesgos con evidencia}
+
+\iconotexto{shield-alt}{Cada riesgo ya costó una sesión}. No son hipótesis: están
+documentados en \path{Sessions/}.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{4.1cm} X@{}}
+\toprule
+Riesgo & Qué pasó y cómo se evita \\
+\midrule
+\texttt{gh} devuelve 401 tras arranque en frío & El token vivía en el keyring de
+la sesión gráfica. Se resolvió con
+\texttt{-{}-insecure-storage}; hay que repetirlo en destino. \\
+Reloj adelantado cierra un examen antes de tiempo & RTC en hora local y sin
+\texttt{time-wait-sync}. La secuencia de la fase 1 no es opcional. \\
+\texttt{update\_repo.sh} publica untracked intencionales & Hace \texttt{git add
+-A}. Con los dos archivos del laboratorio, usar \texttt{git add <rutas>} y commit
+explícito. \\
+Historial con secretos reales & Es un riesgo aceptado por decisión del usuario:
+no se rotan claves ni se reescribe historia por iniciativa propia. \\
+\texttt{.venv} ausente & La unidad systemd no arranca. Recrear antes de habilitar
+el servicio. \\
+Rutas absolutas & Seis archivos las contienen. Si cambia el usuario, se editan
+los seis. \\
+MEGA sincronizando \texttt{.git} & Un cliente de sincronización escribiendo
+mientras se hace commit puede corromper el índice. Sincronizar fuera de la
+ventana de trabajo o pausar el cliente. \\
+\texttt{db\_state.json} con rutas viejas & Si se copia el RAG sin reindexar, el
+estado apunta a rutas que ya no existen. Reconstruir. \\
+\bottomrule
+\end{tabularx}
+\caption{Riesgos ya materializados una vez y su mitigación.}
+\end{table}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\needspace{14\baselineskip}
+\section{Qué se relaja con más hardware y qué no}
+
+\iconotexto{balance-scale}{La restricción que se va y la que se queda}. El hardware
+nuevo cambia los límites físicos, no las reglas del proyecto.
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{4.4cm} X@{}}
+\toprule
+Restricción & Veredicto \\
+\midrule
+Entrenar solo en Colab & \textbf{Se revisa}. Solo se relaja si hay GPU con
+soporte real y el canario lo demuestra. Sin eso, sigue vigente. \\
+FreeCAD GUI aplazado & \textbf{Se puede levantar} si la RAM alcanza. La ruta
+headless sigue siendo la compatible con las tres capas. \\
+Límite de 4 GB por proceso & \textbf{Se puede subir}, con medición y dejando el
+número escrito en \path{AGENTS.md}. \\
+Copiar \texttt{chroma\_db} & \textbf{Se puede}, aunque reconstruir es más limpio. \\
+Tres capas, enrutador determinista, retry budget 3 & \textbf{No se tocan}: son
+gobernanza, no hardware. \\
+Secretos fuera de git, barrera de publicación & \textbf{No se tocan}. \\
+Verificar el \texttt{.log} y el artefacto & \textbf{No se tocan}. Un PDF que
+existe no es un PDF que compila. \\
+Bitácoras y auditorías de peor estado & \textbf{No se tocan}. Son la memoria y el
+veredicto. \\
+\bottomrule
+\end{tabularx}
+\caption{Relajación permitida y núcleo intocable.}
+\end{table}
+
+Cualquier relajación exige tres pasos: medir, escribir el número nuevo en
+\path{AGENTS.md} y anotar la decisión en \path{Sessions/}. Sin los tres, no es una
+decisión: es una deriva.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Opción C: el exportador, justo antes de la mudanza}\label{sec:exportador}
+
+\iconotexto{file-archive}{Por qué en origen y no después}. El exportador debe
+correr en la máquina vieja, porque es la única que tiene el estado completo:
+credenciales, \texttt{.venv}, historial y datos ignorados. Ejecutarlo en destino no
+tiene sentido: allí ya falta lo que hay que exportar.
+
+\needspace{10\baselineskip}
+\subsection{Contrato de las tres capas}
+
+\begin{table}[h!]
+\centering
+\small
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{2.0cm} >{\ttfamily}p{6.0cm} X@{}}
+\toprule
+Capa & Artefacto & Responsabilidad \\
+\midrule
+Directiva & directives/\allowbreak{}exportar\_entorno.yaml & Qué se empaqueta, qué se excluye,
+qué se cifra y qué se verifica. \\
+Orquestación & flujo\_exportar\_entorno.py & Valida destino, espacio libre y
+banderas; encadena exportación y verificación; no decide nada por su cuenta. \\
+Ejecución & execution/\allowbreak{}exportar\_entorno.py & Inventario, tar, manifiesto,
+checksums y códigos de salida. \\
+Prueba & execution/\allowbreak{}test\_exportar\_entorno.py & Reglas de exclusión, esquema del
+manifiesto y permisos, sin red y sin secretos reales. \\
+\bottomrule
+\end{tabularx}
+\caption{Las tres capas más su test. Sin la capa 3 no hay flujo, y sin el test no
+hay garantía.}
+\end{table}
+
+\subsection{Interfaz prevista}
+
+\begin{lstlisting}
+python3 flujo_exportar_entorno.py \
+  --destino /ruta/externa/export_electronica_2026-12 \
+  [--cifrar age|gpg] [--sin-chroma] [--sin-videos] \
+  [--incluir-historial-opencode] [--dry-run] [--check]
+\end{lstlisting}
+
+Códigos de salida, iguales al resto del proyecto: \texttt{0} éxito,
+\texttt{1} fallo, \texttt{2} no verificado (nunca verde), \texttt{3} uso
+incorrecto.
+
+\subsection{Contenido del paquete}
+
+\begin{itemize}[leftmargin=18pt, itemsep=2pt]
+  \item \path{manifiesto.json}: fecha, \texttt{HEAD}, estado sucio, versiones de
+        Python, conda, Node, LaTeX, Docker y PlatformIO, tamaños, hashes y lista
+        de excluidos con su motivo.
+  \item \path{datos_ignorados.tar}: bancos privados, resultados, material de
+        exámenes, \texttt{datasets/}, \path{Proyectos/SOLANA/.env}.
+  \item \path{secretos.tar}: \path{.env}, \path{.groq_api_key},
+        \path{~/.config/gh/hosts.yml}, clave SSH e identidad de git, con permisos
+        0600 y \textbf{solo} dentro del archivo cifrado.
+  \item \path{elect_env.yml} y \path{venv_requirements.txt}.
+  \item \path{unidades/telegram_gateway.service} y listado de imágenes Docker.
+  \item \path{RESTAURAR.md}: el runbook de este documento reducido a comandos.
+\end{itemize}
+
+\begin{tcolorbox}[cajaMejora, colbacktitle=naranjaVivo!85!black, coltitle=white, title={\faIcon{lock}~El paquete lleva claves: se trata como tal}]
+No se escribe dentro del repositorio, no se sube a MEGA y no se envía por chat.
+Si se cifra, la verificación de destino comprueba primero el descifrado y después
+los hashes. Un exportador que imprime el valor de una clave en la salida es un
+fallo, no una comodidad.
+\end{tcolorbox}
+
+\subsection{Aceptación de C}
+
+\begin{enumerate}[leftmargin=18pt, itemsep=2pt]
+  \item \texttt{-{}-dry-run} lista exactamente los archivos esperados, sin
+        escribir nada.
+  \item El paquete se restaura en un directorio temporal y los hashes coinciden
+        con el manifiesto.
+  \item Con \texttt{-{}-cifrar}, el archivo sin cifrar no queda en disco ni en
+        temporales.
+  \item \texttt{-{}-check} detecta un archivo faltante o alterado y devuelve 3,
+        no 0.
+  \item El test corre sin red y sin claves reales.
+\end{enumerate}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\needspace{12\baselineskip}
+\section{Checklist imprimible}
+
+\begin{table}[h!]
+\centering
+\small
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\bfseries}p{2.1cm} X@{}}
+\toprule
+Cuándo & Qué \\
+\midrule
+D-7 & Decidir usuario y ruta; decidir RAG, historial y PlatformIO; confirmar si se
+relaja la política de Colab. \\
+D-3 & Commit y push; etiqueta; exportar (C); medir línea base; verificar reloj;
+detener gateway. \\
+D-1 & Probar la restauración en un directorio temporal; revisar que el paquete
+incluye los tres bancos y el \texttt{.env}. \\
+D-0 & Sistema base con reloj en UTC; copiar árbol; runtimes; credenciales;
+unidad systemd corregida; arrancar gateway. \\
+D+0 & Pasar la tabla de aceptación completa; compilar un documento; probar
+Telegram. \\
+D+1 & Trabajo real de un día en la máquina nueva; comparar auditorías con la
+línea base. \\
+D+7 & Apagar la máquina vieja; archivar el paquete; anotar la decisión en
+\path{Sessions/}. \\
+\bottomrule
+\end{tabularx}
+\caption{Qué se hace y cuándo. La máquina vieja no se apaga antes de D+7.}
+\end{table}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\vspace{-14pt}
+\section{Cierre}
+
+La mudanza no es un traslado de archivos: es la prueba de que la arquitectura de
+tres capas funciona fuera de la máquina donde se escribió. Si el proyecto solo
+arranca en el Celeron, se migró una instalación, no un sistema.
+
+\begin{tcolorbox}[cajaRecomendacion, top=3pt, bottom=3pt, title={\faIcon{check-circle}~En una línea}]
+Copiar el repositorio es media hora; copiar lo que no está en git, verificar con
+comandos que devuelven código y no relajar la gobernanza por tener más RAM: eso es
+la migración.
+\end{tcolorbox}
+
+\end{document}
