@@ -1,7 +1,7 @@
 # 2026-12-13 — beowulf_arquitectura_red_cluster
 
 ## Tema
-Análisis de la arquitectura de red del clúster Beowulf: inventario de las fuentes existentes, contradicciones entre ellas, hallazgos técnicos verificables y consolidación del diseño vigente (heterogéneo real del laboratorio, orientado a servicio LLM/RAG).
+Análisis de la arquitectura de red del clúster Beowulf: inventario de las fuentes existentes, contradicciones entre ellas y hallazgos técnicos verificables, con **dos opciones de red para procesamiento en paralelo dejadas en evaluación** —heterogénea real (Ryzen) y homogénea X99 (Xeon)— a la espera de decidir cuál se implementa.
 
 ## Contexto
 
@@ -37,12 +37,17 @@ Al revisar `Sessions/` antes de investigar no había ninguna bitácora previa de
 
 ## Decisiones (usuario)
 
-1. **Diseño vigente = el heterogéneo real del laboratorio** (Ryzen 5 5500 + Dell R610 + ASUS i7-3770, maestro ligero). El X99 de `beowulf.md` pasa a "fase 2 / propuesta", no se consolida.
-2. **Objetivo = productivo**: servir LLM/RAG a la universidad (disponibilidad, usuarios, API estable), no solo didáctico.
-3. **`beowulf.md` es registro histórico y no se toca.** Se queda tal cual; el documento maestro futuro es la fuente de verdad y lo cita donde coincida. No se corrigen sus errores en sitio ni se reescribe.
+1. **Dos opciones de red en evaluación, no una vigente** (decisión revisada el mismo día, ver decisión 7):
+   - **Opción A — heterogénea real ("la red con el Ryzen")**: Ryzen 5 5500 + Dell R610 + ASUS i7-3770, maestro ligero. Es el hardware que ya existe.
+   - **Opción B — homogénea X99 ("la red con el Xeon")**: 1× Xeon E5-2690 v4, 256 GB DDR4 ECC, placa X99. Es lo que describe `beowulf.md`.
+   La elección queda **aplazada**; ninguna se declara vigente ni se descarta.
+2. **Objetivo = productivo**: servir LLM/RAG a la universidad (disponibilidad, usuarios, API estable), no solo didáctico. Aplica al proyecto, no a una opción concreta.
+3. **`beowulf.md` se conserva y se versiona en el repo como anexo de esta bitácora** (decisión revisada el mismo día, ver decisión 8). Su contenido no se corrige ni se reescribe: es registro histórico de lo conversado en el panel Studio.
 4. **Entregable de esta sesión = análisis + bitácora, sin PDF todavía.** El documento maestro se escribe cuando la arquitectura esté decidida, para que no nazca obsoleto.
 5. **La carta institucional sin respuesta no bloquea nada** (aclaración explícita del usuario).
-6. Se confirma el diseño A–F propuesto (ver Actividades).
+6. Se confirma el diseño A–F propuesto (ver Actividades). Ese diseño describe **cómo se montaría la opción A**; no se aplica a la opción B.
+7. **Revisión de la decisión 1 (misma sesión, 2026-12-13):** lo que se había fijado como "diseño vigente" pasa a ser **una de dos opciones** de red para procesamiento en paralelo. El usuario decide mantener **A (Ryzen heterogénea)** y **B (Xeon X99 homogénea)** como alternativas y **elegir más adelante** cuál se implementa. Se descarta explícitamente la lectura anterior de "A vigente / B a fase 2".
+8. **Revisión de la decisión 3 (misma sesión, 2026-12-13):** `beowulf.md` **sí se versiona** en el repo, como anexo de esta bitácora, para que no se pierda si el panel Studio desaparece. Sigue sin corregirse: versionarlo no es validarlo. Ubicación: `docs/COMPUTO_PARALELO/beowulf.md` (docs = entregables/documentación; `Sessions/` queda para bitácoras).
 
 ## Actividades
 
@@ -69,7 +74,7 @@ Sobre `SERVIDOR_POWEREDGE_R610`:
 - `make LLAMA_AVX=0 …`: el Makefile de llama.cpp ya no existe, hoy es CMake (`-DGGML_AVX=OFF`).
 - "hasta 192 GB" vs "96 GB instalada" en el `.tex`: capacidad vs instalado, hay que decir cuál es.
 
-### 3. Diseño arquitectónico resultante (A–F, confirmado)
+### 3. Diseño arquitectónico de la **opción A** (A–F, confirmado como propuesta para esa opción)
 
 - **A. El maestro no puede ser la laptop** (portátil de consumo por Wi-Fi que suspende = peor SPOF). Reparto: **R610 = maestro + NFS + Qdrant + ingestión RAG**; **Ryzen 5 5500 = inferencia + cómputo** (Westmere no tiene AVX: 3–4× menos por FLOP); **ASUS = worker solo tras el mantenimiento térmico** (79 °C en reposo es una avería en curso); **laptop = consola de administración, no nodo**. Esto invierte lo que asumía `configuracion_definitiva.tex` (junio, cuando el Ryzen no existía).
 - **B. No repartir el modelo entre nodos.** Con 1 GbE (~112 MB/s reales), partir un 30B añade ~4–8 tok/s de pérdida y un modo de fallo donde un nodo caído tumba el servicio. Se reparte el **servicio**, no el modelo: inferencia completa en el Ryzen, embeddings/ingestión/Qdrant en el R610, NFS para documentos. El RPC de llama.cpp queda como **experimento didáctico medible**, no como ruta de producción.
@@ -84,14 +89,31 @@ Sobre `SERVIDOR_POWEREDGE_R610`:
 - **Estilo LaTeX:** `diseno_cluster.tex` **duplica a mano** las 345 líneas del preámbulo de `execution/estilo_infografia.py` (líneas 1–345), violando la convención "never duplicate preambles". El documento consolidado debe nacer importando `PREAMBULO_INFOGRAFIA`.
 - **Higiene git:** hay untracked intencionales (`cursos/LABORATORIO_I_FISICA/practicas/web/`, `publicar_lab1_practicas_web.sh`), así que **no** se usó `update_repo.sh`; el commit se hizo con `git add <ruta>` selectivo.
 
-## Pendientes
+### 5. Las dos opciones, lado a lado (para decidir más adelante)
 
+El usuario pide tratar **A (Ryzen)** y **B (Xeon X99)** como dos opciones de red para procesamiento en paralelo, sin declarar ninguna vigente. Comparación registrada para la decisión futura:
+
+| Criterio | **A — Heterogénea real (Ryzen)** | **B — Homogénea X99 (Xeon)** |
+|---|---|---|
+| Hardware | Ya existe en el laboratorio | Todo por adquirir |
+| Nodo de inferencia | Ryzen 5 5500 (Zen 3, AVX2+FMA) | Xeon E5-2690 v4 (Broadwell, AVX2+FMA) |
+| Núcleos / hilos | 18 / 36 heterogéneos (SSE4.2, AVX, AVX2) | 14 / 28 homogéneos |
+| RAM para modelo | 64 GB DDR4 (Ryzen) + 96 GB DDR3 ECC (R610) | 256 GB DDR4 ECC en un solo nodo |
+| Costo incremental | ~$963 (R610 y ASUS ya son del lab) | ~$770 declarados, **no fiables** (ver hallazgo de precios de RAM) |
+| Ventaja principal | Existe; enseña heterogeneidad real (el SIGILL de `-march=native` es material didáctico) | Un solo binario, sin heterogeneidad; 256 GB permiten MoE de 70B |
+| Riesgo principal | Tres microarquitecturas ⇒ compilar por nodo o `x86-64-v2`; R610 de 2010 sin AVX | Compra íntegra con la escasez DRAM 2026; un solo nodo = sin tolerancia a fallos |
+| Qué la decidiría | Servir LLM/RAG **ya**, con lo que hay | Necesitar modelos que no caben en 64 GB y haber presupuesto verificado |
+
+**Hallazgo que desacopla la decisión de la compra:** la **capa de red es idéntica en A y B** (switch dedicado, subred propia, `/etc/hosts`, SSH con llaves, NFS, NTP). La elección pendiente afecta solo a **qué nodo de cómputo/RAM entra**, no a la topología ni a los servicios. Por tanto se puede montar y medir la red sin comprometer la compra, y decidir A/B después con benchmarks en mano.
+
+## Pendientes
+- **Elegir entre opción A (Ryzen heterogénea) y opción B (Xeon X99)** cuando estén los benchmarks y el presupuesto verificado. Es la decisión central abierta del proyecto.
 - **Verificar el inventario real** antes de escribir cifras: RAM real del maestro (3,6 GB medidos vs "16 GB LPDDR4" del `.tex`); R610 **96 vs 192 GB** instaladas; arquitectura y existencia real del GGUF del modelo (`qwen4_35b_q4.gguf` no es un repo oficial conocido; confirmar si es Qwen3-30B-A3B o equivalente y su licencia).
 - **Precios fechados y con fuente** para la RAM (la escasez DRAM 2026 es el 45 % del presupuesto) y decisión 2×16 vs 2×32.
 - **Benchmarks que hoy no existen:** `osu_latency` y `osu_bw` para latencia/ancho de banda reales de interconexión (el "15 ms/token" del `.tex` es una suposición), y HPL/HPCG o equivalente para GFLOPS medidos por nodo.
 - **Red dedicada real:** subred aislada (p. ej. `10.10.10.0/24`) sin gateway, `/etc/hosts` en los cuatro equipos, MTU 9000 si el TP-Link TL-SG108 lo soporta, NTP en todos los nodos.
 - **Mantenimiento térmico del ASUS** (pasta + limpieza) antes de que entre en producción; hasta entonces queda fuera del reparto.
 - **Decisión de software explícita:** MPI puro (didáctico) vs Slurm (lotes/docencia); y para el LLM, verificar si `ik_llama.cpp` soporta RPC antes de citarlo como opción.
-- **Documento maestro consolidado** (LaTeX, importando `PREAMBULO_INFOGRAFIA`): un clúster, un inventario medido, un presupuesto fechado, y lo no verificado marcado. No se escribe hasta cerrar los pendientes de verificación.
+- **Documento maestro consolidado** (LaTeX, importando `PREAMBULO_INFOGRAFIA`): **las dos opciones comparadas**, con inventario medido por nodo, presupuesto fechado y lo no verificado marcado. No se escribe hasta cerrar los pendientes de verificación.
 - **Fase 3 (solo si se repite):** directiva + orquestador + script + diagrama ISO 5807 con `execution/generar_diagrama_flujo.py`.
-- Sin tocar: `beowulf.md` (decisión 3) y la carta institucional (decisión 5).
+- Sin corregir: `beowulf.md` (se versiona como anexo, decisión 8) y la carta institucional (decisión 5).
