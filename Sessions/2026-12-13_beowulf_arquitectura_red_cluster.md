@@ -48,6 +48,7 @@ Al revisar `Sessions/` antes de investigar no había ninguna bitácora previa de
 6. Se confirma el diseño A–F propuesto (ver Actividades). Ese diseño describe **cómo se montaría la opción A**; no se aplica a la opción B.
 7. **Revisión de la decisión 1 (misma sesión, 2026-12-13):** lo que se había fijado como "diseño vigente" pasa a ser **una de dos opciones** de red para procesamiento en paralelo. El usuario decide mantener **A (Ryzen heterogénea)** y **B (Xeon X99 homogénea)** como alternativas y **elegir más adelante** cuál se implementa. Se descarta explícitamente la lectura anterior de "A vigente / B a fase 2".
 8. **Revisión de la decisión 3 (misma sesión, 2026-12-13):** `beowulf.md` **sí se versiona** en el repo, como anexo de esta bitácora, para que no se pierda si el panel Studio desaparece. Sigue sin corregirse: versionarlo no es validarlo. Ubicación: `docs/COMPUTO_PARALELO/beowulf.md` (docs = entregables/documentación; `Sessions/` queda para bitácoras).
+9. **El conjunto de opciones NO es cerrado.** El usuario anticipa que a futuro pueden aparecer **más opciones (C, D, …) de topología** para la red de procesamiento en paralelo. La comparación A/B de esta bitácora es un punto de partida, no una lista exhaustiva, y no debe leerse como "solo hay dos caminos".
 
 ## Actividades
 
@@ -108,6 +109,7 @@ El usuario pide tratar **A (Ryzen)** y **B (Xeon X99)** como dos opciones de red
 
 ## Pendientes
 - **Elegir entre opción A (Ryzen heterogénea) y opción B (Xeon X99)** cuando estén los benchmarks y el presupuesto verificado. Es la decisión central abierta del proyecto.
+- **Preparar el terreno para opciones C, D, …:** cuando aparezcan, la comparación **se muda a `docs/COMPUTO_PARALELO/` como matriz de decisión** (documento vivo) en vez de seguir ampliando esta bitácora — una bitácora registra una sesión, no es el documento de decisión. **Aviso de ejes:** A y B solo difieren en el **nodo** (hardware); ambas son topología **estrella conmutada 1 GbE**. Si las C/D son topologías distintas (malla, anillo, toro, fat-tree, spine-leaf), son un **eje ortogonal** y la matriz necesita dos columnas de criterio separadas: hardware del nodo y topología de interconexión (banda bisección, diámetro, coste de puertos/cableado, y si la carga es all-to-all MPI o paralela independiente).
 - **Verificar el inventario real** antes de escribir cifras: RAM real del maestro (3,6 GB medidos vs "16 GB LPDDR4" del `.tex`); R610 **96 vs 192 GB** instaladas; arquitectura y existencia real del GGUF del modelo (`qwen4_35b_q4.gguf` no es un repo oficial conocido; confirmar si es Qwen3-30B-A3B o equivalente y su licencia).
 - **Precios fechados y con fuente** para la RAM (la escasez DRAM 2026 es el 45 % del presupuesto) y decisión 2×16 vs 2×32.
 - **Benchmarks que hoy no existen:** `osu_latency` y `osu_bw` para latencia/ancho de banda reales de interconexión (el "15 ms/token" del `.tex` es una suposición), y HPL/HPCG o equivalente para GFLOPS medidos por nodo.
