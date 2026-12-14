@@ -1,4 +1,4 @@
-version: 1.1  # 1.1 añade `presentacion: secuencial` (una pregunta por pantalla)
+version: 1.2  # 1.1: `presentacion: secuencial`; 1.2: política anti-pega + `rotacion_semestral`
 
 goal: |
   Convertir los cuestionarios de examen del curso (Markdown privado) en HTML
@@ -85,10 +85,13 @@ contract:
     decide antes de publicar. Un valor no-texto se rechaza con código 3.
 
     El bloque «Antes de empezar» que el conversor añade cuando hay
-    `entrega_url` NO debe contradecir este aviso: no manda abrir ni consultar
-    el repositorio del grupo, solo explica el borrador local, la caducidad y
-    que cada pregunta se fija al primer clic. Si el aviso prohíbe consultar el
-    repo, las dos instrucciones deben apuntar en el mismo sentido.
+    `entrega_url` NO debe contradecir este aviso: permite consultar los
+    repositorios para ubicar la evidencia, pero prohíbe copiar y pegar su
+    contenido (ni de otras fuentes) en las justificaciones; además explica el
+    borrador local, la caducidad y que cada pregunta se fija al primer clic.
+    Las dos instrucciones deben apuntar en el mismo sentido: redactar con
+    palabras propias. Decisión del usuario 2026-12-14, que sustituye la
+    redacción anterior («NO consultes los repositorios», bitácora 2026-11-27).
   presentacion: |
     `presentacion: secuencial` cambia SOLO la variante alumno: abre en la pregunta
     1, las preguntas 2..N nacen con el atributo `hidden`, y un botón «Siguiente»
@@ -142,6 +145,15 @@ contract:
     que no exige justificación es un error (código 3). El divisor la conserva
     desde el canónico al generar la fuente, y no se embebe en el HTML (la huella
     depende solo de las preguntas).
+
+    Política de pegado (decisión del usuario 2026-12-14): en los campos que NO
+    estén en `justificacion_evidencia`, el HTML bloquea `paste`, `drop` y
+    `dragover`, cuenta cada intento en `pegas` (viaja al Worker y queda en el
+    acta como evidencia objetiva) y muestra un aviso; en los que sí están, el
+    pegado se permite y también se cuenta. `EVIDENCIA` se inyecta al JS; si no
+    se declara, es `[]` y todo queda bloqueado (fail-closed). Es disuasión del
+    lado cliente, no una garantía: por eso se mantiene la columna `copy+paste`
+    del acta y el docente sigue decidiendo la nota final.
   borrador: |
     Solo en la variante alumno con `entrega_url` (examen remoto desde casa): la
     página guarda un borrador en `localStorage` y lo restaura al recargar, porque
@@ -196,6 +208,44 @@ contract:
     `código`, **negrita** y *cursiva*. Las fórmulas `$...$` se muestran
     literalmente en esta versión; un examen con matemáticas requiere la fase
     MathML antes de publicarse.
+
+rotacion_semestral: |
+  Checklist para reutilizar estos cuestionarios en un semestre nuevo,
+  cambiando las preguntas (decisión del usuario 2026-12-14). No es un flujo
+  nuevo de tres capas: es SOP sobre los pasos ya existentes.
+
+    1. Copiar las fuentes del semestre anterior, incluidos los hermanos
+       `*_respuestas.md`. Si se escriben fuentes desde cero, revisar el punto 2
+       a mano: el recuadro «Antes de empezar» sí se emite solo con
+       `entrega_url`, pero el `aviso:` y las listas de justificación no.
+    2. Revisar el front matter contra las preguntas nuevas: `aviso:` con la
+       redacción acordada («Sí puedes consultar tus repositorios para ubicar tu
+       evidencia, pero no se permite copiar y pegar contenido de los
+       repositorios ni de otras fuentes en las justificaciones: debes redactar
+       con tus propias palabras.»), `justificacion_items:` con los números que
+       ahora exigen justificación y `justificacion_evidencia:` solo si alguna
+       pregunta pide pegar un artefacto literal (subconjunto de los anteriores).
+       Olvidar esas listas deja los campos sin justificación o todo bloqueado.
+    3. Ejecutar el paso 1 (`execution/barajar_cuestionario.py`) sobre la pareja
+       fuente/respuestas: cambiar las preguntas sin re-barajar puede dejar la
+       clave concentrada en una letra.
+    4. Redesplegar el Worker con la fuente nueva
+       (`flujo_desplegar_worker_cuestionarios.py --fuente <md> --env <grupo>
+       --actualizar-fuente`). Cambiar las preguntas sin actualizar `CLAVE_JSON`
+       deja al Worker calificando con la clave vieja; `--actualizar-fuente`
+       además reescribe `entrega_url:` en la fuente.
+    5. Regenerar con `flujo_evaluacion_web.py --variantes alumno,docente` y
+       publicar con `flujo_publicar_cuestionario.py --web-dir … --repo …`, un
+       lote por curso/semana (ver `directives/publicar_cuestionario.yaml`).
+    6. Leer la visibilidad de cada repo antes y después con
+       `gh api repos/<repo> --jq .private`; `--push` sin `--visibilidad`
+       respeta el estado actual. Los repos de cuestionarios se mantienen
+       `private` fuera de la ventana del examen.
+    7. No regenerar ni publicar si un alumno ya abrió la página: cambia la
+       `huella` y su borrador se descarta con un aviso.
+
+  Los siete lotes y sus repos están registrados en
+  `Sessions/2026-12-14_rotacion_semestral_cuestionarios_web_antipegado.md`.
 
 steps:
   - paso: 0

@@ -180,6 +180,20 @@ edge_cases:
       acabarían mezclados en un mismo índice; y la visibilidad es **por repo**,
       de modo que compartirlo obligaría a publicar y ocultar los dos cursos a la
       vez, aunque sus exámenes sean en fechas distintas.
+  - caso: "Rotación semestral: se publican de nuevo los mismos cuestionarios con preguntas nuevas"
+    respuesta: |
+      Una ejecución por lote, con su `--web-dir` y su `--repo` de siempre (el
+      mapa de los 7 lotes está en
+      `Sessions/2026-12-14_rotacion_semestral_cuestionarios_web_antipegado.md`).
+      Antes del `--push`, leer la visibilidad con
+      `gh api repos/<repo> --jq .private`: los repos de cuestionarios se
+      mantienen `private` salvo la ventana del examen. `--push` sin
+      `--visibilidad` respeta el estado actual; verificar después que sigue
+      `private` y que el payload es solo `*_alumno.html` + `index.html` +
+      `.nojekyll`. Cambiar las preguntas cambia la `huella` del cuestionario,
+      así que no regenerar ni publicar si un alumno ya abrió la página
+      (checklist completo en `directives/evaluacion_web.yaml` →
+      `rotacion_semestral`).
   - caso: "Se necesita recolectar y calificar las respuestas"
     respuesta: |
       Este flujo solo publica la página. La recolección y la nota las hace el
