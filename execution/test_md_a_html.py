@@ -565,8 +565,20 @@ def test_justificacion_evidencia():
     sin = M._render_alumno(titulo, META_JUST, preguntas, puntos)
     con = M._render_alumno(titulo, meta, preguntas, puntos)
     comprobar(
-        "la evidencia no se embebe en el HTML del alumno",
-        sin == con and "justificacion_evidencia" not in con,
+        "la evidencia no filtra el nombre del campo al HTML",
+        "justificacion_evidencia" not in con,
+    )
+    comprobar(
+        "la pregunta de evidencia usa placeholder de evidencia",
+        "Pega aquí la evidencia literal solicitada" in con,
+    )
+    comprobar(
+        "la pregunta de evidencia explica que el pegado queda registrado",
+        "El pegado queda registrado en el acta" in con,
+    )
+    comprobar(
+        "la pregunta no-evidencia sigue bloqueando pegado",
+        "no se permite pegar texto" in sin.lower(),
     )
 
 
@@ -614,6 +626,30 @@ def test_alumno_con_justificacion():
     sin = M._render_alumno("Cuestionario de prueba", META, M._parsear_cuestionario(FUENTE), puntos)
     comprobar("sin declarar no hay textarea", 'class="justificacion"' not in sin)
 
+    comprobar("el placeholder avisa que no se puede pegar", "no se permite pegar texto" in html.lower())
+    comprobar("la ayuda avisa que no se permite pegar", "no se permite pegar texto copiado" in html.lower())
+    comprobar("bloquea paste en no-evidencia", "campo.addEventListener('paste', pegarBloqueado);" in html)
+    comprobar("bloquea drop en no-evidencia", "campo.addEventListener('drop', pegarBloqueado);" in html)
+    comprobar("bloquea dragover en no-evidencia", "campo.addEventListener('dragover'" in html)
+    comprobar("registra intento de pegado bloqueado", "pegarBloqueado" in html)
+    comprobar("EVIDENCIA llega al cliente", "const EVIDENCIA = []" in html)
+
+    meta_ev = {**META_JUST, "justificacion_evidencia": [1]}
+    problemas, _, puntos_ev, _ = M.validar(preguntas, meta_ev)
+    comprobar("meta con evidencia válida", not problemas, str(problemas))
+    html_ev = M._render_alumno(
+        "Cuestionario de prueba",
+        meta_ev,
+        preguntas,
+        puntos_ev,
+        "https://cuestionarios-worker.example.workers.dev",
+        "cuestionario_prueba",
+    )
+    comprobar("EVIDENCIA declarada llega al cliente", "const EVIDENCIA = [1]" in html_ev)
+    comprobar("evidencia permite paste con conteo", "EVIDENCIA.indexOf(n) !== -1" in html_ev)
+    comprobar("evidencia sigue contando pegas", "campo.addEventListener('paste', () => { pegas += 1; guardar(); });" in html_ev)
+
+
 
 def test_cargar_clave_justificacion():
     import tempfile
@@ -653,7 +689,7 @@ def test_barrera_de_salida_por_semana():
     casos = [
         (base / "SEMANA_01", True),
         (base / "SEMANA_01" / "fuentes", False),
-        (base / "archivo", False),
+        (base / "archivo_noviembre", True),  # subcarpeta directa ignorada por git
         (base / "SEMANA_01" / "extra", False),
     ]
     for ruta, permitida in casos:
@@ -867,12 +903,18 @@ def test_aviso_material():
         "No navegues fuera de esta página",
         "incógnito",
         "guarda un borrador",
-        "no invalida",
+        "Sí puedes consultar tus repositorios",
+        "no se permite copiar y pegar",
+        "contenido de los repositorios",
+        "ni de otras fuentes",
+        "intentos de pegado",
+        "quedan registrados en el acta",
+        "evidencia literal de tu propio trabajo",
         "se fija al primer clic",
     ):
         comprobar(f"aviso dice «{frase}»", frase in remoto)
     bloque = remoto.split('id="aviso-material"', 1)[1].split("</section>", 1)[0]
-    for prohibida in ("repositorio", "GitHub", "Abre el", "Consulta el"):
+    for prohibida in ("Abre el", "Abre tu", "Consulta el", "Consulta tu", "GitHub"):
         comprobar(
             f"aviso no manda abrir/consultar el repo («{prohibida}»)",
             prohibida.lower() not in bloque.lower(),

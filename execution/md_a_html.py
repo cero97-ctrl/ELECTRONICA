@@ -1068,6 +1068,7 @@ def _preguntas_html(
     retro: dict[int, str] | None,
     fijable: bool = False,
     secuencial: bool = False,
+    evidencia: set[int] | None = None,
 ) -> str:
     bloques = []
     for pregunta in preguntas:
@@ -1085,14 +1086,28 @@ def _preguntas_html(
         )
         justificacion_html = ""
         if pregunta.get("justificacion"):
+            es_evidencia = numero in (evidencia or set())
+            if es_evidencia:
+                placeholder = "Pega aquí la evidencia literal solicitada de tu propio trabajo…"
+                ayuda = (
+                    f'<p class="ayuda">Mínimo {MIN_JUSTIFICACION} caracteres. Esta pregunta '
+                    "pide una evidencia literal de tu propio trabajo, por eso aquí sí se "
+                    "permite pegar. El pegado queda registrado en el acta.</p>"
+                )
+            else:
+                placeholder = "Redacta aquí con tus propias palabras (no se permite pegar texto)…"
+                ayuda = (
+                    f'<p class="ayuda">Mínimo {MIN_JUSTIFICACION} caracteres. Escribe con tus '
+                    "propias palabras; no se permite pegar texto copiado. Cita tu propio "
+                    "trabajo.</p>"
+                )
             justificacion_html = (
                 '<div class="justificacion">'
                 f'<label for="j{numero}">{_inline(pregunta["justificacion"])}</label>'
                 f'<textarea id="j{numero}" name="j{numero}" rows="4" '
                 f'minlength="{MIN_JUSTIFICACION}" maxlength="1500" required '
-                'placeholder="Archivo, línea o hash de tu propia evidencia…"></textarea>'
-                f'<p class="ayuda">Mínimo {MIN_JUSTIFICACION} caracteres. Cita tu propio '
-                "trabajo; una respuesta genérica no cuenta.</p>"
+                f'placeholder="{html.escape(placeholder, quote=True)}"></textarea>'
+                f"{ayuda}"
                 "</div>"
             )
         oculta = " hidden" if secuencial and numero != 1 else ""
@@ -1121,6 +1136,7 @@ def _js_alumno(
     min_justificacion: int = MIN_JUSTIFICACION,
     huella: str = "",
     secuencial: bool = False,
+    evidencia: list[int] | None = None,
 ) -> str:
     base = (
         "const total = " + str(total) + ";\n"
@@ -1187,6 +1203,7 @@ def _js_alumno(
         + "const ENTREGA_URL = " + json.dumps(entrega_url) + ";\n"
         + "const CUESTIONARIO = " + json.dumps(cuestionario_id) + ";\n"
         + "const JUSTIFICAR = " + json.dumps(sorted(justificar or [])) + ";\n"
+        + "const EVIDENCIA = " + json.dumps(sorted(evidencia or [])) + ";\n"
         + "const MIN_JUSTIFICACION = " + str(int(min_justificacion)) + ";\n"
         + "const HUELLA = " + json.dumps(huella) + ";\n"
         + "const BORRADOR_VERSION = "
@@ -1457,13 +1474,25 @@ def _js_alumno(
         "    return !!campo && campo.value.trim() !== '';\n"
         "  });\n"
         "}\n"
+        "function pegarBloqueado(e){\n"
+        "  if (e && e.preventDefault) e.preventDefault();\n"
+        "  pegas += 1;\n"
+        "  guardar();\n"
+        "  decirBorrador('No se permite pegar texto. Redacta la justificación con tus propias palabras.');\n"
+        "}\n"
         "JUSTIFICAR.forEach(n => {\n"
         "  const campo = document.getElementById('j' + n);\n"
         "  if (!campo) return;\n"
         "  campo.addEventListener('input', () => {\n"
         "    marcarJustificaciones(); refrescarBoton(); guardar();\n"
         "  });\n"
-        "  campo.addEventListener('paste', () => { pegas += 1; guardar(); });\n"
+        "  if (EVIDENCIA.indexOf(n) !== -1) {\n"
+        "    campo.addEventListener('paste', () => { pegas += 1; guardar(); });\n"
+        "  } else {\n"
+        "    campo.addEventListener('paste', pegarBloqueado);\n"
+        "    campo.addEventListener('drop', pegarBloqueado);\n"
+        "    campo.addEventListener('dragover', (e) => { if (e && e.preventDefault) e.preventDefault(); });\n"
+        "  }\n"
         "});\n"
         "async function enviar(){\n"
         "  if (!puedeEnviar()) return;\n"
@@ -1694,17 +1723,15 @@ def _datos_alumno(grupos: int | None) -> str:
 
 
 def _aviso_material() -> str:
-    """Instrucciones del examen remoto: borrador local, sin consultar el repo.
+    """Instrucciones del examen remoto: borrador local y política de pegado.
 
     Solo se emite cuando hay `entrega_url`, es decir, cuando el cuestionario se
     rinde desde casa sin el material al lado. En el laboratorio el docente está
     presente y esto se dice en voz alta; imprimirlo allí sería ruido.
 
-    El bloque NO menciona abrir ni consultar el repositorio del grupo: el aviso
-    de la fuente prohíbe consultarlo y contradecirlo aquí sería una trampa para
-    el estudiante. La caducidad del borrador sale de
-    `BORRADOR_CADUCIDAD_HORAS` (la misma constante que recibe el JS), así que el
-    texto y el comportamiento no pueden divergir.
+    La caducidad del borrador sale de `BORRADOR_CADUCIDAD_HORAS` (la misma
+    constante que recibe el JS), así que el texto y el comportamiento no pueden
+    divergir.
     """
     return (
         '<section class="aviso-material" id="aviso-material" '
@@ -1719,8 +1746,12 @@ def _aviso_material() -> str:
         "se cae la conexión, al volver a abrirla sigues donde ibas. El borrador "
         "se borra cuando envías y se descarta pasadas "
         f"{BORRADOR_CADUCIDAD_HORAS} horas.</li>"
-        "<li>Puedes copiar y pegar tu evidencia: queda anotado en el acta del "
-        "docente, pero <strong>no invalida</strong> tu entrega.</li>"
+        "<li>Sí puedes consultar tus repositorios para ubicar tu evidencia, pero "
+        "<strong>no se permite copiar y pegar</strong> contenido de los repositorios "
+        "ni de otras fuentes en las justificaciones: debes redactar con tus propias "
+        "palabras. Los intentos de pegado quedan registrados en el acta del docente. "
+        "Si una pregunta pide pegar una evidencia literal de tu propio trabajo, ese "
+        "campo sí lo permitirá.</li>"
         "<li>Cada pregunta se fija al primer clic y no se puede cambiar: "
         "revisa tu respuesta antes de marcarla.</li>"
         "</ul>"
@@ -1765,12 +1796,15 @@ def _render_alumno(
         else '<div class="progreso">Respondidas: <strong><span id="contador">0</span></strong>'
         f" de {len(preguntas)}.</div>\n"
     )
+    justificar = [p["numero"] for p in preguntas if p.get("justificacion")]
+    evidencia_cruda = meta.get("justificacion_evidencia") or []
+    evidencia = [int(n) for n in evidencia_cruda if isinstance(n, int) and not isinstance(n, bool)]
     cuerpo = (
         progreso
         + aviso
         + '<form id="cuestionario">\n'
         + _datos_alumno(_grupos_declarados(meta))
-        + _preguntas_html(preguntas, puntos, None, fijable=True, secuencial=secuencial)
+        + _preguntas_html(preguntas, puntos, None, fijable=True, secuencial=secuencial, evidencia=set(evidencia))
         + "\n</form>"
     )
     if secuencial:
@@ -1781,7 +1815,6 @@ def _render_alumno(
         )
     if entrega_url:
         cuerpo += "\n" + _entrega_alumno(len(preguntas), oculta=secuencial)
-    justificar = [p["numero"] for p in preguntas if p.get("justificacion")]
     huella = _huella_cuestionario(preguntas) if entrega_url else ""
     return _documento(
         titulo,
@@ -1794,6 +1827,7 @@ def _render_alumno(
             justificar,
             huella=huella,
             secuencial=secuencial,
+            evidencia=evidencia,
         ),
     )
 
@@ -1846,10 +1880,12 @@ def _validar_salida(salida_dir: Path) -> None:
             f"(recibido: {relativo})"
         )
     if len(partes) > 3:
-        if len(partes) != 4 or re.fullmatch(r"SEMANA_\d{2}", partes[3]) is None:
+        # Se permite una subcarpeta directa bajo web/ (p. ej. SEMANA_NN o
+        # archivo_noviembre). La protección real es git check-ignore más abajo.
+        if len(partes) != 4:
             raise PermissionError(
-                "la salida debe ser cursos/<CURSO>/evaluaciones/web/ o "
-                "cursos/<CURSO>/evaluaciones/web/SEMANA_NN/ "
+                "la salida debe ser cursos/<CURSO>/evaluaciones/web/ o una "
+                "subcarpeta directa suya (p. ej. web/SEMANA_NN/) "
                 f"(recibido: {relativo})"
             )
     prueba = destino / ".md_a_html_guard"

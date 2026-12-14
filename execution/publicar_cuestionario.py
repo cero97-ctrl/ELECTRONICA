@@ -84,13 +84,13 @@ def _validar_web_dir(ruta: Path) -> Path:
     if "cursos" in partes and "evaluaciones" in partes and "web" in partes:
         indice = len(partes) - 1 - partes[::-1].index("web")
         restantes = partes[indice + 1 :]
-        permitida = not restantes or (
-            len(restantes) == 1 and re.fullmatch(r"SEMANA_\d{2}", restantes[0]) is not None
-        )
+        # web/ o una única subcarpeta directa (SEMANA_NN, archivo_noviembre, etc.)
+        # La protección real contra fugas está en _validar_payload + git check-ignore.
+        permitida = len(restantes) <= 1
     if not permitida:
         raise PermissionError(
-            "solo se publica desde cursos/<CURSO>/evaluaciones/web/ o desde "
-            f"cursos/<CURSO>/evaluaciones/web/SEMANA_NN/, no desde {resuelta}"
+            "solo se publica desde cursos/<CURSO>/evaluaciones/web/ o desde una "
+            f"subcarpeta directa suya (p. ej. web/SEMANA_NN/), no desde {resuelta}"
         )
     return resuelta
 

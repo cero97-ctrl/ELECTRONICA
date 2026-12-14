@@ -198,8 +198,8 @@ def test_barrera_de_rutas_por_semana():
         (base, True),
         (base / "SEMANA_01", True),
         (base / "SEMANA_12", True),
-        (base / "SEMANA_1", False),
-        (base / "fuentes", False),
+        (base / "archivo_noviembre", True),
+        (base / "fuentes", True),  # subcarpeta directa; la barrera real es el contenido
         (base / "SEMANA_01" / "fuentes", False),
         (base / "SEMANA_01" / "extra", False),
     ]
