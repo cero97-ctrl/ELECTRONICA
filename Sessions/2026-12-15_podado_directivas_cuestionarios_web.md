@@ -27,6 +27,10 @@ podado_directivas_cuestionarios_web
 5. Aprovechar el podado para corregir un desfase real: `publicar_cuestionario.yaml`
    seguía diciendo «código 5 si no» para `--web-dir` aunque el código ya acepta
    una subcarpeta directa como `web/archivo_noviembre`.
+6. Fijar la estrategia de lectura por secciones en `.agent/AGENT_FRAMEWORK.md`
+   para que se cargue sola en cada sesión: el usuario pidió que se recuerde
+   «siempre», y lo fiable no es la conversación sino lo que lee `opencode.json`
+   vía `instructions: [".agent/*.md"]`.
 
 ## Actividades
 - `directives/evaluacion_web.yaml` v1.3: **414 → 308 líneas** (−106, 26 %).
@@ -46,6 +50,11 @@ podado_directivas_cuestionarios_web
   Ahora solo figura el texto aprobado del 2026-12-14.
 - `.agent/AGENT_FRAMEWORK.md`: regla durable «podar antes de partir», umbral
   ~600 líneas y aviso sobre directivas leídas en caliente (2 líneas nuevas).
+- `.agent/AGENT_FRAMEWORK.md` (segundo pase): regla durable de lectura por
+  secciones — `grep -n '^[a-z_]*:'` para el índice, `sed -n 'A,Bp'` (o `read`
+  con `offset`/`limit`) para el rango, y repetir el `grep` tras cada edición.
+  Se verificó que `opencode.json:3` carga `.agent/*.md`, así que la instrucción
+  entra en contexto al arrancar cualquier sesión nueva.
 - Verificación: ambos YAML parsean con `yaml.safe_load`; conteo de pasos/casos
   idéntico al original; `grep` de las dos frases obsoletas → 0 resultados;
   `execution/estado_sesion.py check` → `veredicto_global: ok`.
@@ -84,9 +93,10 @@ podado_directivas_cuestionarios_web
   historia, caro y sin efecto sobre clones ya hechos).
 
 ## Pendientes
-- Mantener el hábito de lectura: `grep -n '^[a-z_]*:' <yaml>` para ver el mapa
-  de secciones y `sed -n '<rango>p'` para leer solo la necesaria. Es el ahorro
-  real de tokens; el podado es complementario.
+- ~~Mantener el hábito de lectura por secciones~~ **Hecho 2026-12-15**: la
+  regla quedó fijada en `.agent/AGENT_FRAMEWORK.md`, que se carga en cada sesión.
+  Queda aplicarla: índice con `grep -n '^[a-z_]*:'`, rango con `sed -n 'A,Bp'`,
+  y repetir el `grep` tras cada edición.
 - No partir `evaluacion_web.yaml` ni `publicar_cuestionario.yaml` hasta superar
   ~600 líneas y encontrar una sección reutilizable por separado.
 - No podar ni partir `visibilidad_repo_telegram.yaml` ni

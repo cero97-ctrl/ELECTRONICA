@@ -132,6 +132,8 @@ Cada hallazgo (errores comunes, límites, mejoras) debe registrarse. No sobrescr
 
 Al crecer una directiva, **podar antes de partir**: mantener un YAML canónico por flujo (sus claves son el contrato) y mover el contexto histórico —el *porqué*, fechas y mediciones— a `Sessions/`, dejando un puntero. Partir en varios SOP solo cuando una sección sea reutilizable por separado y el canónico supere ~600 líneas. **Nunca partir sin actualizar tests las directivas que el código lee en caliente** (`visibilidad_repo_telegram.yaml` y `telegram_publicar_cuestionario.yaml`, consumidas por `execution/telegram_publicar.py` y `flujo_visibilidad_repo.py`). Decisión 2026-12-15; detalle en `Sessions/2026-12-15_podado_directivas_cuestionarios_web.md`.
 
+Al consultar un YAML o cualquier documento largo, **leer por secciones**: primero el índice con `grep -n '^[a-z_]*:' <archivo>` (`-n` añade el número de línea; solo coinciden las claves al inicio de línea, no los detalles sangrados) y después solo el rango necesario con `sed -n 'A,Bp'` (o la herramienta de lectura con `offset`/`limit`). **Volver a correr el `grep` tras cada edición**: los números cambian, nunca memorizar líneas. Es el ahorro real de tokens; el podado es complementario. Decisión 2026-12-15; detalle en `Sessions/2026-12-15_podado_directivas_cuestionarios_web.md`.
+
 **4. Validate before moving on**
 
 Después de cada paso confirma:
