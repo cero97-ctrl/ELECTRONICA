@@ -1,25 +1,20 @@
 goal: |
-  Publicar la variante `alumno` de los cuestionarios en un repositorio público
-  separado, servido por GitHub Pages, para que los estudiantes lo abran desde
-  las PCs del laboratorio sin instalar nada.
+  Publicar la variante `alumno` de los cuestionarios en un repo separado
+  servido por GitHub Pages, sin filtrar la clave: la carpeta web del curso
+  también contiene `_docente.html` y `fuentes/*_respuestas.md`, y un blob
+  público queda en el historial para siempre. Solo se suben `*_alumno.html`.
 
-  El repositorio del curso es público y la carpeta `evaluaciones/web/` (o su
-  subcarpeta `web/SEMANA_NN/`) también contiene `_docente.html` (con `const
-  CLAVE`) y `fuentes/*_respuestas.md` (la clave). Publicar la carpeta entera
-  filtraría las respuestas y en GitHub
-  quedarían en el historial para siempre. Por eso se publica en un repo
-  separado y **solo** los `*_alumno.html`, con un índice propio sin enlaces al
-  docente. La clave nunca sale de la máquina.
-
-  **Alcance: un curso por ejecución, no el repo entero.** El flujo publica la
-  carpeta web de *un* curso (por defecto Ciberseguridad) en *un* repo de Pages
-  (por defecto `cero97-ctrl/cuestionarios`). No es un publicador genérico del
-  workspace: si otro curso tiene cuestionarios, se ejecuta otra vez con su
-  `--web-dir` y **su propio** `--repo`. Mezclar dos cursos en el mismo repo
-  rompería el índice, que se genera con los títulos de todo lo que encuentre en
-  esa carpeta.
+  **Un curso por ejecución.** Cada curso/semana tiene su `--web-dir` y su
+  `--repo`: mezclarlos rompería el índice y obligaría a publicar y ocultar
+  exámenes de fechas distintas a la vez.
 
 layer: orchestration
+
+contexto_historico: |
+  Incidentes fechados y mediciones (gh 2.45, caché del CDN, 43/50 s de
+  propagación, hurto por SHA del historial) en
+  `Sessions/2026-12-15_podado_directivas_cuestionarios_web.md` y en las
+  bitácoras de noviembre que ahí se citan. Aquí queda la regla operativa.
 
 references:
   orchestrator: flujo_publicar_cuestionario.py
@@ -32,13 +27,13 @@ references:
 required_inputs:
   - name: --web-dir DIR
     description: |
-      Carpeta web **de un curso**: `cursos/<CURSO>/evaluaciones/web` o, si el
-      curso está organizado por semanas, `.../web/SEMANA_NN` (código 5 si no).
-      Por defecto, `cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_01`, así que
-      omitirlo significa «Ciberseguridad, semana 01», no «todos los cursos ni
-      todas las semanas». Para otra semana o curso hay que pasar su `--web-dir`
-      (y su `--repo` si es otro curso), porque el índice se arma solo con lo que
-      haya en esa carpeta y la visibilidad es por repo.
+      `cursos/<CURSO>/evaluaciones/web` o **una única subcarpeta directa**
+      suya: `web/SEMANA_NN`, pero también `web/archivo_noviembre` u otra carpeta
+      de lote. Código 5 si sale de `cursos/<CURSO>/evaluaciones/web/` o si hay
+      más de un nivel (p. ej. `web/SEMANA_01/fuentes/`). Por defecto,
+      `cursos/CYBERSEGURIDAD/evaluaciones/web/SEMANA_01`: omitirlo significa
+      «Ciberseguridad, semana 01», no «todos los cursos». La protección contra
+      fugas no es este filtro, sino `_validar_payload` + `git check-ignore`.
   - name: --repo owner/nombre
     description: |
       Destino. Por defecto `<usuario-gh>/cuestionarios`. Se crea público si no
@@ -79,14 +74,11 @@ contract:
     sha256). El commit usa autor, correo y fecha fijos, así que el mismo payload
     produce el mismo commit; el push es `--force` porque el repo es generado.
   visibilidad: |
-    El cambio de visibilidad va por la API REST (`gh api -X PATCH repos/<repo>
-    -F private=true|false`), no por `gh repo edit --visibility`: ese subcomando
-    pide confirmación interactiva y su flag de aceptación solo existe desde
-    gh 2.56 (esta máquina trae 2.45, donde muere imprimiendo la ayuda). Se usa
-    `-F` y no `-f` para que `true`/`false` viajen como booleanos. Tras el cambio
-    se verifica leyendo `visibility` de vuelta: si no coincide, error 4.
-    «Privado» significa **404**, no «acceso restringido»: quien tenga un plan de
-    pago podría mantener Pages activo en privado, pero no es el caso aquí.
+    API REST (`gh api -X PATCH repos/<repo> -F private=true|false`), nunca
+    `gh repo edit --visibility` (gh 2.45 imprime la ayuda y no cambia nada;
+    su flag de confirmación llegó en 2.56). `-F` envía booleanos, `-f` no.
+    Verificar leyendo `visibility`: si no coincide, error 4. «Privado» = 404,
+    no «acceso restringido».
 
 steps:
   - paso: 1
@@ -112,19 +104,12 @@ steps:
   - paso: 5
     script: flujo_publicar_cuestionario.py --visibilidad private|public
     description: |
-      Ocultar o mostrar sin volver a subir nada. Antes del examen: `private` (la
-      URL pasa a 404). El día del examen: `public`, que re-habilita Pages y
-      espera el 200. Verificar siempre con `curl -o /dev/null -w '%{http_code}'`
-      sobre la URL real, no con lo que reporte el flujo: el CDN puede seguir
-      sirviendo la copia cacheada unos minutos (ver caso límite).
-
-      **Rutina medida para el día del examen** (2026-11-15): el flip
-      `private → public` tardó **43 s** en un repo que nunca había sido público
-      y **50 s** en uno con el 404 ya cacheado por el borde; el flujo espera
-      hasta 90 s, así que no hace falta reintentar antes de ese plazo. Orden:
-      10:40 `--visibilidad public`; a los 60 s `curl` de las 4 URLs; 11:35
-      `--visibilidad private` (el contenido deja de servirse en cuanto expira el
-      `max-age`, hasta ~10 min después).
+      Ocultar o mostrar sin volver a subir nada. Antes: `private` (URL 404).
+      Día del examen: `public`, re-habilita Pages y espera el 200. Verificar con
+      `curl -o /dev/null -w '%{http_code}'` sobre la URL real: el CDN puede
+      servir copia cacheada unos minutos. El flujo espera hasta 90 s (medido
+      43/50 s); la rutina horaria y las mediciones están en la bitácora de
+      2026-11-15 citada en `contexto_historico`.
 
 expected_outputs:
   - "Repo público con `index.html`, los `*_alumno.html` y `.nojekyll`; sin `_docente.html` ni archivos de respuestas."
@@ -156,44 +141,30 @@ edge_cases:
       público.
   - caso: "`gh api` devuelve `unexpected end of JSON input` al habilitar Pages"
     respuesta: |
-      `gh` está escrito en Go: un cuerpo vacío de la API REST se reporta así y
-      es transitorio, no un fallo de permisos ni de la barrera. La capa 3
-      (`execution/publicar_github.py::habilitar_pages`) reintenta el MISMO
-      comando hasta 3 veces; cualquier otro error se propaga en el primer
-      intento. Ojo con el estado parcial: la visibilidad ya se aplicó y el
-      contenido ya se subió antes de este paso, así que el repo puede quedar
-      público con `has_pages: false` y URLs en 404. Verificar con
-      `gh api repos/<repo> --jq '{private,has_pages}'` y el árbol remoto, y
-      repetir el comando canónico (o `/publicar s02` + `/confirmar s02 <token>`).
-      Fallo real 2026-11-29: el reintento devolvió `code: 0`,
-      `pages_visible: true` y las cuatro URLs en 200 sin volver a tocar el HTML.
-      No confundir con el `HTTP 401 ... graphql` de arranque en frío, que NO se
-      reintenta (ver `directives/telegram_publicar_cuestionario.yaml`).
+      Cuerpo vacío de la API, transitorio (gh está en Go): la capa 3 reintenta
+      el MISMO comando hasta 3 veces; otros errores se propagan al primer
+      intento. Ojo con el estado parcial: contenido ya subido y repo ya público
+      pero `has_pages: false`. Verificar con
+      `gh api repos/<repo> --jq '{private,has_pages}'` y reiterar el comando. El
+      `HTTP 401 ... graphql` de arranque en frío NO se reintenta (ver
+      `directives/telegram_publicar_cuestionario.yaml`).
   - caso: "Hay cuestionarios en más de un curso o más de una semana"
     respuesta: |
-      Una ejecución por curso/semana, con su `--web-dir` y su `--repo`:
-      `--web-dir cursos/<CURSO>/evaluaciones/web --repo <usuario>/cuestionarios-<curso>`
-      (raíz, para cursos sin organizar) o
-      `--web-dir cursos/<CURSO>/evaluaciones/web/SEMANA_NN --repo <usuario>/cuestionarios-<curso>-sNN`.
-      No reutilizar el repo de otro curso por dos razones: el `index.html` se
-      genera con todos los `*_alumno.html` de la carpeta, así que los cursos
-      acabarían mezclados en un mismo índice; y la visibilidad es **por repo**,
-      de modo que compartirlo obligaría a publicar y ocultar los dos cursos a la
-      vez, aunque sus exámenes sean en fechas distintas.
-  - caso: "Rotación semestral: se publican de nuevo los mismos cuestionarios con preguntas nuevas"
+      Una ejecución por lote: `--web-dir cursos/<CURSO>/evaluaciones/web
+      --repo <usuario>/cuestionarios-<curso>` (raíz) o
+      `--web-dir .../web/SEMANA_NN --repo .../cuestionarios-<curso>-sNN`.
+      Nunca reutilizar el repo de otro curso: el índice mezclaría títulos y la
+      visibilidad es por repo, así que ambos cursos se publicarían u ocultarían
+      juntos aunque examinen fechas distintas.
+  - caso: "Rotación semestral: los mismos cuestionarios con preguntas nuevas"
     respuesta: |
-      Una ejecución por lote, con su `--web-dir` y su `--repo` de siempre (el
-      mapa de los 7 lotes está en
-      `Sessions/2026-12-14_rotacion_semestral_cuestionarios_web_antipegado.md`).
-      Antes del `--push`, leer la visibilidad con
-      `gh api repos/<repo> --jq .private`: los repos de cuestionarios se
-      mantienen `private` salvo la ventana del examen. `--push` sin
-      `--visibilidad` respeta el estado actual; verificar después que sigue
-      `private` y que el payload es solo `*_alumno.html` + `index.html` +
-      `.nojekyll`. Cambiar las preguntas cambia la `huella` del cuestionario,
-      así que no regenerar ni publicar si un alumno ya abrió la página
-      (checklist completo en `directives/evaluacion_web.yaml` →
-      `rotacion_semestral`).
+      Un lote por repo (mapa de los 7 en la bitácora de 2026-12-14). Leer
+      visibilidad antes y después con `gh api repos/<repo> --jq .private`:
+      `--push` sin `--visibilidad` la respeta y los repos siguen `private`
+      fuera de la ventana. Verificar el payload (solo `*_alumno.html`,
+      `index.html`, `.nojekyll`). Cambiar preguntas cambia la `huella`: no
+      regenerar si un alumno ya abrió. Checklist en
+      `directives/evaluacion_web.yaml` → `rotacion_semestral`.
   - caso: "Se necesita recolectar y calificar las respuestas"
     respuesta: |
       Este flujo solo publica la página. La recolección y la nota las hace el
@@ -218,39 +189,21 @@ edge_cases:
       actualizado pero el comando reportaba error.
   - caso: "La URL sigue en 200 aunque el repo ya es privado"
     respuesta: |
-      Es el CDN de Pages, no el repo: sirve `cache-control: max-age=600` y la
-      copia puede quedar viva en el borde hasta ~10 minutos. Comprobar el origen
-      con `gh api repos/<repo>/pages` (debe dar 404) y `gh api repos/<repo>
-      --jq .visibility` (debe decir `private`); si ambos están bien, solo queda
-      esperar el vaciado. Medido el 2026-11-11: aún respondía 200 con `age: 197`
-      dos minutos después del cambio. Medido de nuevo el 2026-11-29: el comando
-      `/ocultar` terminó en 2,45 s (`push: false`, `exit_code: 0`) y el repo
-      quedó `private: true`/`has_pages: false` en ese instante, mientras una
-      página concreta seguía en 200 con `age: 519` (~7 min después). El índice
-      sí daba 404 inmediato (`age: 0`, `x-cache: MISS`). **Consecuencia
-      operativa: ocultar con horas de antelación, no minutos antes de la
-      clase.** Si se hace una verificación final con `Cache-Control: no-cache`
-      justo antes de ocultar, el borde puede volver a cachear esa respuesta 200
-      y el TTL cuenta desde ahí: verificar con `gh api`, no con la URL.
-  - caso: "La URL sigue en 404 después de poner el repo público (el 404 quedó cacheado)"
+      Es el CDN (`max-age=600`, hasta ~10 min), no el repo. Comprobar origen
+      con `gh api repos/<repo>/pages` (404) y `.visibility` (`private`): si
+      ambos están bien, esperar. **Ocultar con horas de antelación, no minutos
+      antes de clase.** Verificar con `gh api`, nunca con la URL: una
+      comprobación final con `Cache-Control: no-cache` reinicia el TTL del borde.
+      Mediciones con `age` por página en la bitácora de 2026-11-29.
+  - caso: "La URL sigue en 404 después de poner el repo público (404 cacheado)"
     respuesta: |
-      No se queda pegado: medido el 2026-11-15 en un repo desechable, con tres
-      404 previos ya servidos por el borde, `--visibilidad public` respondió 200
-      en 50 s (43 s en un repo sin 404 previo). El flujo espera hasta 90 s
-      (`esperar_pages`: 18 × 5 s), así que el margen cubre la propagación. Aun
-      así, conviene comprobar con `curl` y UA de navegador a los 60 s y, si
-      sigue en 404, mirar `gh api repos/<repo>/pages`.
+      No se queda pegado: 50 s con 404 previos, 43 s sin ellos (medido
+      2026-11-15); el flujo espera hasta 90 s. Comprobar con `curl` y UA de
+      navegador a los 60 s y, si sigue en 404, mirar `gh api repos/<repo>/pages`.
   - caso: "Se cree que borrando el archivo del repo público se oculta"
     respuesta: |
-      Falso y peligroso: el blob sigue en el historial público y es alcanzable
-      por su SHA (`/cero97-ctrl/cuestionarios/blob/<sha>/...`) aunque el archivo
-      desaparezca de la rama. El único interruptor real es la visibilidad del
-      repo; reescribir historia (`filter-repo` + `push --force`) también sirve
-      pero es caro, y quien ya haya clonado conserva la copia.
+      Falso: el blob sigue en el historial y es alcanzable por su SHA aunque
+      desaparezca de la rama. El interruptor es la visibilidad del repo;
+      reescribir historia es caro y no cubre clones ya hechos.
   - caso: "`gh repo edit --visibility` imprime la ayuda y no cambia nada"
-    respuesta: |
-      Versión de `gh` antigua: el flag `--accept-visibility-change-consequences`
-      llegó en gh 2.56 y esta máquina trae 2.45, donde el subcomando rechaza el
-      argumento desconocido y vuelca el usage. La capa 3 ya usa la API REST
-      (`gh api -X PATCH repos/<repo> -F private=true`), que no depende de la
-      versión; no «arreglarlo» volviendo a `gh repo edit`.
+    respuesta: "gh 2.45 no conoce el flag llegado en 2.56. Usar la API REST; no «arreglarlo» volviendo a `gh repo edit`."

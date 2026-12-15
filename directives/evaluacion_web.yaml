@@ -1,24 +1,23 @@
-version: 1.2  # 1.1: `presentacion: secuencial`; 1.2: política anti-pega + `rotacion_semestral`
+version: 1.3  # 1.1: `presentacion: secuencial`; 1.2: anti-pega + rotación; 1.3: podado de contexto histórico
 
 goal: |
   Convertir los cuestionarios de examen del curso (Markdown privado) en HTML
   autocontenido para publicarlos a los estudiantes, sin filtrar la clave de
-  respuestas y sin depender de la red **salvo MathJax**.
+  respuestas y sin depender de la red **salvo MathJax** (CDN de
+  `cdn.jsdelivr.net`, única URL externa; los exámenes de física llevan fórmulas).
 
-  MathJax se carga desde su CDN (`cdn.jsdelivr.net`) y es la **única** URL
-  externa admitida: los cuestionarios de física llevan matemática y sin él se
-  leería `$R = V/I$` en crudo. El alumno ya necesita internet para entregar en
-  el Worker, así que el CDN no añade un requisito nuevo. Auto-hospedar ~1,5 MB
-  de fuentes se descartó por peso y porque obliga a tocar también el publicador.
-
-  El repositorio es público y los exámenes son material privado: la fuente vive
-  en `cursos/<CURSO>/evaluaciones/web/fuentes/` (o en
-  `.../web/SEMANA_NN/fuentes/`) y la salida en la carpeta que contiene `fuentes/`,
-  ambas rutas ignoradas por git. La variante
-  `_alumno.html` no contiene la clave; la `_docente.html` sí, y por eso lleva un
-  aviso visible y nunca debe compartirse con estudiantes.
+  Fuente y salida viven bajo `cursos/<CURSO>/evaluaciones/web/[SEMANA_NN/]`,
+  ignoradas por git. `_alumno.html` no contiene la clave; `_docente.html` sí y
+  nunca debe compartirse con estudiantes.
 
 layer: orchestration
+
+contexto_historico: |
+  El porqué de cada decisión y las verificaciones fechadas viven en `Sessions/`
+  (principalmente `2026-11-27_justificaciones_cuestionarios_semana_02.md`,
+  `2026-12-14_rotacion_semestral_cuestionarios_web_antipegado.md` y
+  `2026-12-15_podado_directivas_cuestionarios_web.md`). Aquí queda solo qué
+  hacer, entradas, salidas, códigos de error y casos límite accionables.
 
 references:
   orchestrator: flujo_evaluacion_web.py
@@ -76,41 +75,24 @@ contract:
     retroalimentacion: {1: "..."}  # opcional; solo se muestra en docente
     ---
   aviso: |
-    `aviso:` es texto libre escapado y se imprime en `<p class="aviso-cabecera">`
-    dentro de `<header class="banda">`, en ambas variantes y también en el
-    índice (el publicador lo lee de las páginas de alumno). Sirve para
-    instrucciones vigentes para todo el grupo, como «NO consulten sus
-    repositorios GitHub para responder el cuestionario». No cambia la huella
-    del cuestionario, así que no invalida entregas ya realizadas; por eso se
-    decide antes de publicar. Un valor no-texto se rechaza con código 3.
-
-    El bloque «Antes de empezar» que el conversor añade cuando hay
-    `entrega_url` NO debe contradecir este aviso: permite consultar los
-    repositorios para ubicar la evidencia, pero prohíbe copiar y pegar su
-    contenido (ni de otras fuentes) en las justificaciones; además explica el
-    borrador local, la caducidad y que cada pregunta se fija al primer clic.
-    Las dos instrucciones deben apuntar en el mismo sentido: redactar con
-    palabras propias. Decisión del usuario 2026-12-14, que sustituye la
-    redacción anterior («NO consultes los repositorios», bitácora 2026-11-27).
+    `aviso:` es texto libre escapado; se imprime en `<p class="aviso-cabecera">`
+    en alumno, docente e índice, y no cambia la huella (se decide antes de
+    publicar). Un valor no-texto se rechaza con código 3. Texto vigente
+    aprobado: «Sí puedes consultar tus repositorios para ubicar tu evidencia,
+    pero no se permite copiar y pegar contenido de los repositorios ni de otras
+    fuentes en las justificaciones: debes redactar con tus propias palabras.»
+    El bloque «Antes de empezar» (solo con `entrega_url`) debe apuntar en el
+    mismo sentido. La redacción anterior («NO consultes los repositorios») fue
+    sustituida el 2026-12-14; detalle en la bitácora de 2026-11-27.
   presentacion: |
-    `presentacion: secuencial` cambia SOLO la variante alumno: abre en la pregunta
-    1, las preguntas 2..N nacen con el atributo `hidden`, y un botón «Siguiente»
-    revela la siguiente. El botón nace deshabilitado y se habilita únicamente con
-    los datos del estudiante completos, una opción marcada en la pregunta actual
-    y —si esa pregunta exige justificación— el mínimo de `MIN_JUSTIFICACION` (40)
-    caracteres. No hay botón «Volver»: la decisión es deliberada, la respuesta ya
-    quedó fijada al primer clic y no se puede cambiar. La sección «Enviar mis
-    respuestas» nace oculta y aparece al llegar a la última pregunta; «Enviar»
-    sigue exigiendo las 10 respuestas y todas las justificaciones.
-
-    La variante docente NO cambia: muestra las N preguntas juntas, sin atributos
-    `hidden` ni navegación. Ausente, el campo deja el comportamiento clásico
-    (todas las preguntas visibles a la vez). Cualquier valor distinto de
-    `secuencial` se rechaza con código 3 antes de escribir HTML; el modo también
-    exige `entrega_url:`, porque la navegación y el borrador con la pregunta
-    actual viven en la rama JS que solo se emite con entrega remota. Al imprimir,
-    una regla `@media print` muestra las N preguntas aunque en pantalla vayan de
-    una en una.
+    `presentacion: secuencial` cambia SOLO la variante alumno: abre en la
+    pregunta 1, las demás nacen `hidden` y «Siguiente» las revela. El botón se
+    habilita con datos completos, opción marcada y justificación válida de esa
+    pregunta (mínimo `MIN_JUSTIFICACION` = 40 caracteres). No hay «Volver»:
+    la respuesta ya quedó fijada al primer clic. «Enviar mis respuestas» nace
+    oculto y aparece en la última pregunta; sigue exigiendo todas las respuestas
+    y justificaciones. Docente e impresión (`@media print`) muestran las N juntas.
+    Cualquier otro valor se rechaza con código 3; el modo exige `entrega_url:`.
   respuestas: |
     Archivo hermano opcional `fuentes/<fuente>_respuestas.md` con la misma
     estructura de preguntas y opciones, más una línea `**Answer:** X. ...` por
@@ -120,84 +102,45 @@ contract:
     (enunciado, opciones o numeración), que es como se detecta una copia
     desactualizada antes de corregir mal.
   justificaciones: |
-    Dos preguntas por cuestionario exigen que el alumno escriba una
-    justificación con evidencia de su propio repositorio (archivo, línea, hash,
-    salida de `grep`/`diff`). El marcador va en el canónico, después de las
-    opciones:
-
-        **Justificación:** Cita el archivo y la línea de tu repositorio que ...
-
     `justificacion_items` del front matter es la única fuente de verdad de qué
-    preguntas la exigen: si el marcador y la lista no coinciden (falta, sobra,
-    se repite o menciona una pregunta inexistente), `validar()` falla con código
-    3 en vez de elegir en silencio cuál manda. La lista viaja al HTML
-    (`const JUSTIFICAR`) y al Worker (`ITEMS_JUSTIFICACION`), y el mínimo de
-    caracteres es `MIN_JUSTIFICACION` (40) en los dos lados. La justificación
-    se compara también en el cruce fuente/respuestas: una copia desactualizada
-    del archivo de respuestas se detecta antes de publicar.
+    preguntas exigen justificación con evidencia propia (archivo, línea, hash,
+    salida de `grep`/`diff`). El marcador canónico va tras las opciones:
+    `**Justificación:** Cita el archivo y la línea de tu repositorio que ...`
+    Si marcador y lista no coinciden (falta, sobra, repetición o pregunta
+    inexistente), `validar()` falla con código 3. La lista viaja al HTML
+    (`const JUSTIFICAR`) y al Worker (`ITEMS_JUSTIFICACION`); mínimo 40
+    caracteres en ambos y comparación también en el cruce fuente/respuestas.
 
-    `justificacion_evidencia` declara, dentro de `justificacion_items`, las
-    preguntas cuya respuesta es un artefacto literal que se pide pegar (el árbol
-    del repositorio, una línea de `grep`, una fila de tabla). No cambia la
-    exigencia ni el mínimo de caracteres; solo evita que el acta marque como
-    copia un texto idéntico que dos compañeros del mismo grupo producen sin
-    copiar. Debe ser un subconjunto de `justificacion_items`: eximir una pregunta
-    que no exige justificación es un error (código 3). El divisor la conserva
-    desde el canónico al generar la fuente, y no se embebe en el HTML (la huella
-    depende solo de las preguntas).
+    `justificacion_evidencia` es el subconjunto de esas preguntas cuya respuesta
+    es un artefacto literal que sí se pide pegar; eximir una pregunta que no
+    exige justificación es código 3. El divisor la conserva al generar la fuente,
+    pero no entra en la huella.
 
-    Política de pegado (decisión del usuario 2026-12-14): en los campos que NO
-    estén en `justificacion_evidencia`, el HTML bloquea `paste`, `drop` y
-    `dragover`, cuenta cada intento en `pegas` (viaja al Worker y queda en el
-    acta como evidencia objetiva) y muestra un aviso; en los que sí están, el
-    pegado se permite y también se cuenta. `EVIDENCIA` se inyecta al JS; si no
-    se declara, es `[]` y todo queda bloqueado (fail-closed). Es disuasión del
-    lado cliente, no una garantía: por eso se mantiene la columna `copy+paste`
-    del acta y el docente sigue decidiendo la nota final.
+    Política de pegado (2026-12-14): fuera de `justificacion_evidencia` el HTML
+    bloquea `paste`/`drop`/`dragover`, cuenta el intento en `pegas` (viaja al
+    Worker y al acta) y avisa; dentro, el pegado se permite y también se cuenta.
+    `EVIDENCIA` se inyecta al JS; sin declaración es `[]` (fail-closed). Es
+    disuasión de cliente, no garantía: se conserva la columna `copy+paste` del
+    acta y el docente decide la nota final.
   borrador: |
-    Solo en la variante alumno con `entrega_url` (examen remoto desde casa): la
-    página guarda un borrador en `localStorage` y lo restaura al recargar, porque
-    un corte de luz o de conexión no puede costar el examen. Guarda datos del
-    estudiante, respuestas marcadas, texto de las justificaciones, `pegas` e
-    `inicio` (para que `duracion_s` se mida desde la primera carga, no desde la
-    última). En modo secuencial guarda además `actual`, el número de pregunta en
-    que iba el alumno, y al recargar vuelve a esa misma pregunta en vez de
-    obligarlo a empezar de nuevo.
+    Solo en alumno con `entrega_url`: `localStorage` guarda datos, respuestas,
+    justificaciones, `pegas`, `inicio` (origen de `duracion_s`) y, en modo
+    secuencial, `actual`. Formatos con versión propia: el secuencial usa
+    `BORRADOR_VERSION + 1`, así que los dos nunca se mezclan.
 
-    El registro incluye la versión del formato. El modo secuencial usa
-    `BORRADOR_VERSION_SECUENCIAL = BORRADOR_VERSION + 1`: un borrador escrito por
-    la página clásica no se aplica sobre una página que ahora empieza por la
-    pregunta 1. Los dos formatos nunca se mezclan.
+    Clave `cuestionario.v<N>.<id>.<huella>`; `huella` = 12 hexadecimales de
+    SHA-256 sobre número, enunciado y opciones (`_huella_cuestionario`). No
+    incluye respuesta ni redacción de la justificación: re-barajar sí cambia la
+    huella y descarta el borrador con aviso. Caducidad 24 h.
 
-    La clave del registro es `cuestionario.v<BORRADOR_VERSION>.<id>.<huella>`,
-    donde `huella` son 12 hexadecimales de SHA-256 sobre número, enunciado y
-    opciones (`_huella_cuestionario`). La huella NO incluye la respuesta ni la
-    instrucción de justificación: retocar esa redacción no invalida lo ya
-    respondido, pero un re-barajado sí cambia las opciones y el borrador se
-    descarta con un aviso visible en vez de restaurarse sobre otro examen. Caduca
-    a las `BORRADOR_CADUCIDAD_HORAS` (24) horas.
-
-    Al enviar con éxito el borrador se **sustituye** por un registro mínimo
-    (`enviado`, `enviado_en`, nombre y cédula): no queda el examen resuelto en el
-    navegador, y una recarga muestra «Entrega registrada a nombre de ... (C.I.
-    ...) el ...» con los controles deshabilitados, en vez de un examen en blanco
-    que invite a entregar otra vez (el Worker respondería 409).
-
-    La respuesta del Worker trae el agregado `{aciertos, total, nota}` y la
-    página lo muestra al pie: «Entrega registrada. Calificación preliminar:
-    N/10 (X de Y correctas). La calificación definitiva la asignará el docente
-    al revisar tus justificaciones». Es **preliminar** por diseño: la nota
-    automática cuenta aciertos, pero el docente puede ajustarla tras leer las
-    justificaciones. Ese agregado no se guarda en el registro local (la recarga
-    vuelve al mensaje neutro), y el Worker nunca devuelve qué preguntas falló ni
-    la clave. Si la respuesta no trae nota (Worker antiguo), la página cae al
-    mensaje neutro en vez de mostrar `undefined`.
-
-    Dos consecuencias deliberadas: el candado de «respuesta fijada» sobrevive a la
-    recarga, así que recargar ya no sirve para re-responder, y por eso mismo no
-    hay botón de borrar el borrador. `beforeunload` avisa al salir con respuestas
-    sin enviar. Si el navegador bloquea `localStorage`, la página degrada al
-    comportamiento anterior (sin borrador) y lo dice en la línea de estado.
+    Tras enviar, el registro se sustituye por uno mínimo (`enviado`,
+    `enviado_en`, nombre y cédula): recargar muestra la entrega registrada con
+    controles deshabilitados, no un examen en blanco. La nota del Worker es
+    **preliminar** (`{aciertos, total, nota}`); nunca se guarda localmente ni
+    revela la clave, y sin ella (Worker antiguo) se muestra el mensaje neutro.
+    El candado sobrevive a la recarga, no hay botón de borrar y `beforeunload`
+    avisa al salir sin entregar. Sin `localStorage`, degrada sin borrador y lo
+    dice en la línea de estado. Verificación fecha: bitácora 2026-11-27.
   preguntas: |
     ## Question N        (o `## Pregunta N`)
     Enunciado en una o varias líneas.
@@ -210,74 +153,47 @@ contract:
     MathML antes de publicarse.
 
 rotacion_semestral: |
-  Checklist para reutilizar estos cuestionarios en un semestre nuevo,
-  cambiando las preguntas (decisión del usuario 2026-12-14). No es un flujo
-  nuevo de tres capas: es SOP sobre los pasos ya existentes.
+  Checklist para reutilizar estos cuestionarios con preguntas nuevas (decisión
+  2026-12-14). No es un flujo nuevo: son los pasos existentes en otro orden.
 
-    1. Copiar las fuentes del semestre anterior, incluidos los hermanos
-       `*_respuestas.md`. Si se escriben fuentes desde cero, revisar el punto 2
-       a mano: el recuadro «Antes de empezar» sí se emite solo con
-       `entrega_url`, pero el `aviso:` y las listas de justificación no.
-    2. Revisar el front matter contra las preguntas nuevas: `aviso:` con la
-       redacción acordada («Sí puedes consultar tus repositorios para ubicar tu
-       evidencia, pero no se permite copiar y pegar contenido de los
-       repositorios ni de otras fuentes en las justificaciones: debes redactar
-       con tus propias palabras.»), `justificacion_items:` con los números que
-       ahora exigen justificación y `justificacion_evidencia:` solo si alguna
-       pregunta pide pegar un artefacto literal (subconjunto de los anteriores).
-       Olvidar esas listas deja los campos sin justificación o todo bloqueado.
-    3. Ejecutar el paso 1 (`execution/barajar_cuestionario.py`) sobre la pareja
-       fuente/respuestas: cambiar las preguntas sin re-barajar puede dejar la
-       clave concentrada en una letra.
-    4. Redesplegar el Worker con la fuente nueva
-       (`flujo_desplegar_worker_cuestionarios.py --fuente <md> --env <grupo>
-       --actualizar-fuente`). Cambiar las preguntas sin actualizar `CLAVE_JSON`
-       deja al Worker calificando con la clave vieja; `--actualizar-fuente`
-       además reescribe `entrega_url:` en la fuente.
-    5. Regenerar con `flujo_evaluacion_web.py --variantes alumno,docente` y
-       publicar con `flujo_publicar_cuestionario.py --web-dir … --repo …`, un
-       lote por curso/semana (ver `directives/publicar_cuestionario.yaml`).
-    6. Leer la visibilidad de cada repo antes y después con
-       `gh api repos/<repo> --jq .private`; `--push` sin `--visibilidad`
-       respeta el estado actual. Los repos de cuestionarios se mantienen
-       `private` fuera de la ventana del examen.
-    7. No regenerar ni publicar si un alumno ya abrió la página: cambia la
-       `huella` y su borrador se descarta con un aviso.
+    1. Copiar fuentes y hermanos `*_respuestas.md`. Si se escriben desde cero,
+       poner a mano `aviso:` y las listas (el bloque «Antes de empezar» sí sale
+       solo con `entrega_url`).
+    2. Revisar el front matter: `aviso:` con el texto aprobado en `contract`,
+       `justificacion_items:` con los números nuevos y
+       `justificacion_evidencia:` solo para artefactos literales. Olvidar las
+       listas deja campos sin justificación o todo bloqueado.
+    3. Re-barajar la pareja con `execution/barajar_cuestionario.py`.
+    4. Redesplegar el Worker con `--actualizar-fuente`: sin él, `CLAVE_JSON`
+       sigue siendo la vieja.
+    5. Regenerar con `flujo_evaluacion_web.py` y publicar con
+       `flujo_publicar_cuestionario.py`, un lote por curso/semana.
+    6. Leer visibilidad antes y después con `gh api repos/<repo> --jq .private`;
+       los repos siguen `private` fuera de la ventana.
+    7. No regenerar ni publicar si un alumno ya abrió: cambia la `huella`.
 
-  Los siete lotes y sus repos están registrados en
+  Mapa de los 7 lotes y detalle en
   `Sessions/2026-12-14_rotacion_semestral_cuestionarios_web_antipegado.md`.
 
 steps:
   - paso: 0
     script: execution/dividir_cuestionario.py --canonico <md_canonico> [--dry-run]
     description: |
-      Solo si la fuente llega en formato canónico (con `**Answer:**`, `**Hint:**`,
-      `**Explanation:**` dentro de cada bloque). El conversor NO acepta eso:
-      `cargar_clave()` lo rechaza como «archivo de respuestas» y, si se colara,
-      `_parsear_cuestionario()` pegaría las pistas al texto de la última opción.
-      El divisor escribe la fuente sin clave, deja el canónico íntegro en
-      `<fuente>_respuestas.md` y verifica la ida y vuelta antes de escribir.
-      Es idempotente en el sentido seguro: si el archivo ya no tiene
-      `**Answer:**`, falla en vez de sobrescribirlo a ciegas.
+      Solo si la fuente llega con `**Answer:**`/`**Hint:**`/`**Explanation:**`.
+      El conversor no los acepta: dejaría las pistas pegadas a la última opción.
+      Escribe la fuente sin clave, conserva el canónico en `<fuente>_respuestas.md`
+      y verifica la ida y vuelta. Si ya no hay `**Answer:**`, falla en vez de
+      sobrescribir a ciegas.
   - paso: 1
     script: execution/barajar_cuestionario.py --canonico <md_respuestas> --fuente <md> --max-repeticiones 3
     description: |
-      **Paso obligatorio antes de generar el HTML.** Reparte la respuesta
-      correcta entre A/B/C/D con una permutación determinista (semilla = nombre
-      del archivo) y baraja la fuente con **la misma** permutación: si se moviera
-      solo el archivo de respuestas, `_cruzar()` —que compara las opciones como
-      pares `(letra, texto)` en orden— dejaría la clave apuntando a otra opción
-      y el Worker calificaría al revés. Conserva el front matter de la fuente byte
-      a byte (`entrega_url`, `presentacion`, `aviso`…), no toca enunciados ni el
-      texto de ninguna opción, y remapea las viñetas `- A ✓` de la explicación.
-
-      Motivo: un cuestionario cuya clave es `A A A A A A A A A A` se aprueba
-      marcando siempre «A», y ninguna validación lo detecta porque la clave es
-      formalmente válida. Ocurrió en S02 y en S03 (Rojo, Azul y Legal). Con 10
-      preguntas y 4 opciones el reparto más plano es 3-3-2-2, de ahí
-      `--max-repeticiones 3`: si la semilla base concentra más de 3, prueba
-      `semilla#2`, `#3`… y **informa** cuál usó, así que el resultado sigue
-      siendo reproducible.
+      **Obligatorio antes del HTML.** Baraja fuente y respuestas con la MISMA
+      permutación determinista; si se moviera solo una, `_cruzar()` dejaría la
+      clave apuntando a otra opción. Conserva el front matter byte a byte y
+      remapea las viñetas `- A ✓`. Reparto máximo 3 por letra (3-3-2-2 con 10
+      preguntas): una clave toda «A» se aprueba marcando siempre «A» y pasa
+      todas las validaciones. Motivo y casos reales: bitácora 2026-11-27 y
+      `edge_cases`.
   - paso: 2
     script: execution/md_a_html.py --fuente <md> [--respuestas <md_respuestas>] --check
     description: |
@@ -325,13 +241,7 @@ expected_outputs:
 
 edge_cases:
   - caso: "La clave sale concentrada en una sola letra (todo «A»)"
-    respuesta: |
-      No es un fallo del conversor —la clave es válida— sino del cuestionario:
-      marcando siempre la misma letra se aprueba. Se corrige **antes** de generar
-      el HTML con `execution/barajar_cuestionario.py --canonico <respuestas>
-      --fuente <fuente> --max-repeticiones 3`, que baraja la pareja con la misma
-      permutación y valida la alineación antes de escribir. Reordenar a mano o
-      editar solo el archivo de respuestas deja la clave apuntando a otra opción.
+    respuesta: "No es fallo del conversor: marcando siempre «A» se aprueba. Corregir antes del HTML con `barajar_cuestionario.py` sobre la pareja; reordenar a mano deja la clave apuntando a otra opción."
   - caso: "Falta la clave y se pidió docente"
     respuesta: "Código 4. No se inventan respuestas: se pide la clave al usuario o el archivo de respuestas."
   - caso: "El archivo de respuestas no coincide con el cuestionario"
@@ -370,41 +280,25 @@ edge_cases:
 
   - caso: "Se va la luz o se cae la conexión a mitad del examen"
     respuesta: |
-      El borrador de `localStorage` está en disco y sobrevive: al reabrir la misma
-      URL en el mismo navegador y perfil, la página restaura datos, respuestas,
-      justificaciones y el reloj, y vuelve a fijar las preguntas ya contestadas.
-      Verificado el 2026-11-14 con Chrome headless contra un Worker de pega, en
-      cuatro fases: responder y guardar, recargar y restaurar, retomar y enviar,
-      recargar tras enviar (más las ramas de caducidad y de huella distinta). No
-      sobrevive en incógnito ni en otro navegador o perfil, y el aviso de la
-      página se lo dice al alumno antes de que empiece.
+      El borrador sobrevive en la MISMA URL, navegador y perfil; restaura datos,
+      respuestas, justificaciones, reloj y preguntas fijadas. No sobrevive en
+      incógnito ni en otro perfil, y la página lo avisa. Verificado en cuatro
+      fases el 2026-11-14 (detalle en la bitácora de 2026-11-27).
   - caso: "El cuestionario se regenera después de que un alumno ya lo abrió"
     respuesta: |
-      Cambia la `huella` y el borrador anterior se descarta con el aviso «El
-      cuestionario cambió desde tu última visita». Por eso no se re-baraja ni se
-      regenera un examen ya publicado: quien hubiera empezado perdería lo
-      respondido. Si hay que corregir una errata, se corrige y se asume que nadie
-      había entrado todavía.
+      Cambia la `huella` y el borrador se descarta con aviso. No re-barajar ni
+      regenerar un examen publicado: quien empezó perdería lo respondido. Para
+      una errata, asumir que nadie ha entrado todavía.
   - caso: "El enunciado trae una tabla ASCII entre triple backtick"
-    respuesta: |
-      Se renderiza como `<pre class="bloque-codigo"><code>` con desplazamiento
-      horizontal, no como texto corrido dentro de `<p>`. El bloque llega desde
-      el markdown porque `unir_enunciado()` conserva los saltos y el separador
-      usa la misma función; la huella del cuestionario cambia al corregirlo,
-      así que la corrección se hace antes de publicar o con nadie aún dentro.
+    respuesta: "Se renderiza como `<pre class=\"bloque-codigo\"><code>` con desplazamiento horizontal. Corregirla cambia la huella: hacerlo antes de publicar o con nadie dentro."
   - caso: "El navegador del alumno bloquea `localStorage`"
-    respuesta: |
-      Todo el acceso va dentro de `try/catch`: la página funciona igual que antes
-      (sin borrador) y lo dice en la línea de estado («Este navegador no permite
-      guardar el borrador: no cierres la pestaña»). No hay fallo silencioso ni se
-      bloquea la entrega.
+    respuesta: "Todo va en `try/catch`: funciona sin borrador y lo dice en la línea de estado. No bloquea la entrega."
   - caso: "El alumno recarga después de enviar"
     respuesta: |
-      Sale «Entrega registrada a nombre de ... (C.I. ...) el ...» con el
-      formulario deshabilitado y sin sus respuestas: el registro de entrega no
-      guarda el examen resuelto (decisión deliberada, minimiza el dato personal
-      que queda en un PC que puede ser prestado). El Worker, además, responde 409
-      a una segunda entrega con la misma cédula.
+      Muestra la entrega registrada con el formulario deshabilitado y sin
+      respuestas: el registro no guarda el examen resuelto (minimiza dato
+      personal en un PC prestado). El Worker responde 409 a una segunda entrega
+      con la misma cédula.
 
 security:
   - "Solo se escribe dentro de cursos/<CURSO>/evaluaciones/web/ o web/SEMANA_NN/, nunca en fuentes/."
