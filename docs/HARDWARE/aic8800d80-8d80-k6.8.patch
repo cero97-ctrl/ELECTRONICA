@@ -1,0 +1,197 @@
+diff --git a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aic_priv_cmd.c b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aic_priv_cmd.c
+index 14f5904..2d19577 100644
+--- a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aic_priv_cmd.c
++++ b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aic_priv_cmd.c
+@@ -1830,19 +1830,19 @@ void set_vendor_extension_ie(char *command){
+ 		vendor_extension_data[data_index] = command_strtoul(databyte, NULL, 16);
+ 	}
+ 
+ }
+ #endif//CONFIG_SET_VENDOR_EXTENSION_IE
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+ int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy, struct net_device *dev,
+                                              struct cfg80211_chan_def *chandef);
+ #else
+ int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
+                                              struct cfg80211_chan_def *chandef);
+ #endif
+ int rwnx_atoi2(char *value, int c_len);
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+ void set_mon_chan(struct rwnx_vif *vif, struct net_device *dev, char *parameter)
+ #else
+ void set_mon_chan(struct rwnx_vif *vif, char *parameter)
+ #endif
+ {
+@@ -1865,11 +1865,11 @@ void set_mon_chan(struct rwnx_vif *vif, char *parameter)
+     chandef->chan->center_freq = freq;
+     chandef->width = NL80211_CHAN_WIDTH_20;
+     chandef->center_freq1 = chandef->chan->center_freq;
+     chandef->center_freq2 = 0;
+ 
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+     rwnx_cfg80211_set_monitor_channel_(vif->rwnx_hw->wiphy, dev, chandef);
+ #else
+     rwnx_cfg80211_set_monitor_channel_(vif->rwnx_hw->wiphy, chandef);
+ #endif
+ 
+@@ -2134,11 +2134,11 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
+ #ifdef CONFIG_RWNX_MON_DATA
+     else if(!strncasecmp(command, CMD_SET_MON_FREQ, strlen(CMD_SET_MON_FREQ))){
+ 	    char *set_parameter;
+         skip = strlen(CMD_SET_MON_FREQ) + 1;
+ 		set_parameter = command + skip;
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+ 	    set_mon_chan(vif, net, set_parameter);
+ #else
+ 	    set_mon_chan(vif, set_parameter);
+ #endif
+ 		ret = 0;
+diff --git a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aic_priv_cmd.h b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aic_priv_cmd.h
+index a51ae48..78c2e36 100644
+--- a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aic_priv_cmd.h
++++ b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aic_priv_cmd.h
+@@ -60,11 +60,11 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd);
+ int get_cs_info(struct rwnx_vif *vif, u8 *mac_addr, u8 *val);
+ 
+ unsigned int command_strtoul(const char *cp, char **endp, unsigned int base);
+ int str_starts(const char *str, const char *start);
+ int handle_private_cmd(struct net_device *net, char *command, u32 cmd_len);
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+ void set_mon_chan(struct rwnx_vif *vif, struct net_device *dev, char *parameter);
+ #else
+ void set_mon_chan(struct rwnx_vif *vif, char *parameter);
+ #endif
+ 
+diff --git a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aicwf_usb.c b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aicwf_usb.c
+index b3e194b..058cccd 100644
+--- a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aicwf_usb.c
++++ b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aicwf_usb.c
+@@ -2378,19 +2378,21 @@ static int aicwf_usb_chipmatch(struct aic_usb_dev *usb_dev, u16_l vid, u16_l pid
+             aicwf_usb_rx_aggr = false;
+             #endif
+         }
+         AICWFDBG(LOGINFO, "%s USE AIC8800D89X2\r\n", __func__);
+         return 0;
+-    } else if ((pid == USB_PRODUCT_ID_AIC8800D80N) ||
++    } else if ((pid == USB_PRODUCT_ID_AIC8800D80) ||
++               (pid == USB_PRODUCT_ID_AIC8800D40) ||
++               (pid == USB_PRODUCT_ID_AIC8800D80N) ||
+                (pid == USB_PRODUCT_ID_AIC8800D80LN) ||
+                (pid == USB_PRODUCT_ID_AIC8800D80WN) ||
+                (pid == USB_PRODUCT_ID_AIC8800D40N) ||
+                (pid == USB_PRODUCT_ID_AIC8800D40LN) ||
+                (pid == USB_PRODUCT_ID_AIC8800D40WN)) {
+         usb_dev->chipid = PRODUCT_ID_AIC8800D80N;
+         aicwf_usb_rx_aggr = true;
+-        AICWFDBG(LOGINFO, "%s USE AIC8800D80N\r\n", __func__);
++        AICWFDBG(LOGINFO, "%s USE AIC8800D80 family (pid=%04x)\r\n", __func__, pid);
+         return 0;
+     } else if ((pid == USB_PRODUCT_ID_AIC8800DLN) ||
+                (pid == USB_PRODUCT_ID_AIC8800DWN)) {
+         usb_dev->chipid = PRODUCT_ID_AIC8800DLN;
+         aicwf_usb_rx_aggr = true;
+@@ -2650,11 +2652,13 @@ static int aicwf_usb_reset_resume(struct usb_interface *intf)
+ }
+ 
+ static struct usb_device_id aicwf_usb_id_table[] = {
+ #ifndef CONFIG_USB_BT
+     {USB_DEVICE(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800)},
++    {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800D80, 0xff, 0xff, 0xff)},
+ #else
++    {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800D80, 0xff, 0xff, 0xff)},
+     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8801, 0xff, 0xff, 0xff)},
+     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800D81, 0xff, 0xff, 0xff)},
+     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800D41, 0xff, 0xff, 0xff)},
+     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800DC, 0xff, 0xff, 0xff)},
+     {USB_DEVICE(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800DW)},
+diff --git a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aicwf_usb.h b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aicwf_usb.h
+index 7353999..0f6e2d2 100644
+--- a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aicwf_usb.h
++++ b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/aicwf_usb.h
+@@ -21,18 +21,21 @@
+ #ifndef CONFIG_USB_BT
+ #define USB_PRODUCT_ID_AIC8800          0x8800
+ #define USB_PRODUCT_ID_AIC8801          0x8801
+ #define USB_PRODUCT_ID_AIC8800DC        0x88dc
+ #define USB_PRODUCT_ID_AIC8800DW        0x88dd
++#define USB_PRODUCT_ID_AIC8800D80       0x8d80
+ #define USB_PRODUCT_ID_AIC8800D81       0x8d81
+ #define USB_PRODUCT_ID_AIC8800D81X2     0x8d91
+ #define USB_PRODUCT_ID_AIC8800D89X2     0x8d99
+ #else
+ #define USB_PRODUCT_ID_AIC8801          0x8801
+ #define USB_PRODUCT_ID_AIC8800DC        0x88dc
+ #define USB_PRODUCT_ID_AIC8800DW        0x88dd
++#define USB_PRODUCT_ID_AIC8800D80       0x8d80
+ #define USB_PRODUCT_ID_AIC8800D81       0x8d81
++#define USB_PRODUCT_ID_AIC8800D40       0x8d40
+ #define USB_PRODUCT_ID_AIC8800D41       0x8d41
+ #define USB_PRODUCT_ID_AIC8800D81X2     0x8d91
+ #define USB_PRODUCT_ID_AIC8800D89X2     0x8d99
+ #define USB_PRODUCT_ID_AIC8800D80N      0x8d45
+ #define USB_PRODUCT_ID_AIC8800D80LN     0x8d46
+diff --git a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_main.c b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_main.c
+index 3245ecf..b2e5fcb 100644
+--- a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_main.c
++++ b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_main.c
+@@ -4321,11 +4321,11 @@ cfg80211_chandef_identical(const struct cfg80211_chan_def *chandef1,
+ 		chandef1->center_freq1 == chandef2->center_freq1 &&
+ 		chandef1->center_freq2 == chandef2->center_freq2);
+ }
+ #endif
+ 
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+ static int rwnx_cfg80211_set_monitor_channel(struct wiphy *wiphy, struct net_device *dev,
+                                              struct cfg80211_chan_def *chandef)
+ #else
+ static int rwnx_cfg80211_set_monitor_channel(struct wiphy *wiphy,
+                                              struct cfg80211_chan_def *chandef)
+@@ -4381,11 +4381,11 @@ static int rwnx_cfg80211_set_monitor_channel(struct wiphy *wiphy,
+ 
+     return 0;
+ }
+ 
+ 
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+ int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
+                                              struct net_device *dev,
+                                              struct cfg80211_chan_def *chandef)
+ {
+     return rwnx_cfg80211_set_monitor_channel(wiphy, dev, chandef);
+@@ -4894,11 +4894,11 @@ static int rwnx_cfg80211_get_channel(struct wiphy *wiphy,
+     }
+ 
+     if (rwnx_vif->vif_index == rwnx_hw->monitor_vif)
+     {
+         //retrieve channel from firmware
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+         rwnx_cfg80211_set_monitor_channel(wiphy, wdev->netdev, NULL);
+ #else
+         rwnx_cfg80211_set_monitor_channel(wiphy, NULL);
+ #endif
+     }
+diff --git a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_main.h b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_main.h
+index d9081f6..7b53268 100644
+--- a/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_main.h
++++ b/src/USB/driver_fw/drivers/aic8800/aic8800_fdrv/rwnx_main.h
+@@ -89,11 +89,11 @@ void aicwf_p2p_alive_timeout(ulong data);
+ void aicwf_p2p_alive_timeout(struct timer_list *t);
+ #endif
+ int rwnx_send_check_p2p(struct cfg80211_scan_request *param);
+ void apm_staloss_work_process(struct work_struct *work);
+ void apm_probe_sta_work_process(struct work_struct *work);
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 0, 0))
+ int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
+                                              struct net_device *dev,
+                                              struct cfg80211_chan_def *chandef);
+ #else
+ int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
