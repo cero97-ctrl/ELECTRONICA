@@ -1,0 +1,177 @@
+goal: |
+  Respaldar las credenciales y la configuración crítica del entorno de trabajo
+  (OpenCode, GitHub CLI, SSH, skills globales y `.env` del repositorio) en una
+  carpeta fuera del repositorio y fuera de ~/MEGA, para poder reconstruir la
+  estación de trabajo en una PC nueva sin volver a pedir cada clave.
+
+  Lo que se respalda es el "cerebro" del entorno, no el árbol de trabajo: el
+  repositorio viaja por git y lo derivado (`.venv`, `node_modules`, `.tmp`,
+  `chroma_db`, `opencode.db`) se reconstruye. El paquete lleva secretos en
+  texto claro por decisión explícita del operador (2026-12-18): se trata como
+  material sensible y no se imprime ningún valor por pantalla.
+
+layer: orchestration
+
+references:
+  orchestrator: flujo_exportar_entorno.py
+  scripts: execution/exportar_entorno.py, execution/test_exportar_entorno.py
+  fuente: ~/.config/opencode, ~/.local/share/opencode/auth.json, ~/.config/gh/hosts.yml, ~/.ssh, ~/.claude/skills, ~/.agents/skills (opcional), <repo>/.env
+  output: <destino>/opencode_credenciales.tar.gz + MANIFEST.json + SHA256SUMS + README_RESTAURACION.md
+  contexto: docs/AGENTE_IA/plan_migracion_electronica.tex (sección Opción C)
+  tests: python3 execution/test_exportar_entorno.py
+
+required_inputs:
+  - name: --destino DIR
+    description: |
+      Carpeta donde se deja el respaldo. Debe estar fuera del repositorio
+      ELECTRONICA, fuera de ~/MEGA y fuera de las propias fuentes críticas
+      (~/.config/opencode, ~/.ssh, ...). Por decisión del operador (2026-12-18)
+      el destino en uso es `/home/cero/RESPALDO_OPENCODE`, sin cifrado, para
+      moverlo luego a un disco externo. Si la ruta no existe, se crea con modo
+      0700. Se resuelven symlinks antes de validar: un enlace que apunte a una
+      ruta prohibida se rechaza igual.
+  - name: --home DIR
+    description: |
+      Home del que se leen las fuentes críticas. Por defecto, el home actual.
+      Se expone para poder probar o simular un origen sin tocar el real.
+  - name: --env FILE
+    description: |
+      Ruta del `.env` del repositorio. Por defecto, el `.env` de la raíz de este
+      repo. Es obligatorio: sin él, los scripts de `execution/` perderían sus
+      API keys.
+  - name: --dry-run
+    description: |
+      Lista exactamente qué archivos entrarían al paquete (tamaño y ruta
+      interna) y cuántos bytes suman, sin escribir nada en el destino. Debe
+      mostrar nombres de archivo y tamaños, nunca contenidos.
+  - name: --check
+    description: |
+      Verifica un respaldo ya escrito: que los cuatro artefactos existen, que
+      `MANIFEST.json` es consistente, que `SHA256SUMS` cubre el paquete y el
+      manifiesto, que el paquete no fue alterado y que cada miembro del tar
+      coincide en tamaño y SHA-256 con el manifiesto. Devuelve 3 si falta o
+      cambió algo; jamás 0.
+  - name: --forzar
+    description: |
+      Permite reemplazar los cuatro artefactos de un respaldo existente en el
+      destino. Nunca toca archivos ajenos al respaldo que convivan en la
+      carpeta: solo avisa de ellos. Sin `--forzar`, un respaldo previo se
+      rechaza con código 3.
+  - name: --json
+    description: |
+      Emite el resultado completo como objeto JSON por stdout, tanto en éxito
+      como en error.
+  - name: --no-alert
+    description: |
+      No emite la alerta audible de éxito de `execution/alert_user.py`. Solo se
+      usa en automatización o pruebas.
+
+contract:
+  contenido: |
+    - `home/.config/opencode/` (sin `node_modules/`; es derivado y reconstruible)
+    - `home/.local/share/opencode/auth.json`
+    - `home/.config/gh/hosts.yml`
+    - `home/.ssh/` (clave privada, pública y `known_hosts`)
+    - `home/.claude/skills/` (skills globales auto-cargadas)
+    - `home/.agents/skills/` si existía (opcional: se omite con aviso)
+    - `repo/.env` (claves de los scripts de `execution/`)
+  exclusiones: |
+    Nunca entran: `node_modules`, `.git`, `.venv`, `.tmp`, `chroma_db`,
+    `__pycache__`, ni symlinks de las fuentes. No se respalda `opencode.db`
+    (historial de 1,5 GB; no es credencial). Un archivo crítico ausente o un
+    symlink en lugar de un archivo obligatorio es un error de validación (3),
+    no una omisión silenciosa.
+  determinismo: |
+    Mismo contenido de entrada -> mismos bytes de salida. El tar usa orden
+    alfabético, `mtime=0`, `uid/gid=0`, GNU_FORMAT, gzip sin nombre ni fecha y
+    nivel 9; los archivos entran con modo 0600 y los directorios con 0700. El
+    manifiesto y `SHA256SUMS` se derivan de esos bytes. Re-ejecutar con
+    `--forzar` sobre fuentes sin cambios reproduce los mismos hashes.
+  permisos: |
+    La carpeta destino queda en 0700 y los cuatro artefactos en 0600. El
+    orquestador vuelve a comprobar los modos tras exportar, no solo que los
+    archivos existan.
+  verificacion: |
+    Tras escribir, la capa 2 invoca la verificación de la capa 3 (`--check`) y
+    exige `status=ok`; además comprueba de forma independiente que los cuatro
+    artefactos existen con modo 0600, que la carpeta está en 0700 y que
+    `MANIFEST.json` concuerda con el tamaño real del paquete. Un fallo de
+    verificación es código 1.
+  secretos: |
+    Ni `--dry-run` ni `--json` ni los mensajes de error imprimen el contenido
+    de los archivos: solo rutas internas, tamaños y hashes. El respaldo en
+    claro es una decisión del operador (2026-12-18) tras la alerta de riesgo;
+    se documenta en la bitácora de sesión y no se sube a git ni a MEGA.
+
+steps:
+  - name: validar entradas
+    run: |
+      El orquestador comprueba que el destino no cae dentro del repo, de ~/MEGA
+      ni de las fuentes críticas, y que las fuentes obligatorias existen. Si hay
+      un problema, sale con código 3 sin invocar la exportación. `--check` sobre
+      una carpeta inexistente también es 3.
+  - name: exportar
+    run: python3 execution/exportar_entorno.py --destino <DIR> [--home <DIR>] [--env <FILE>] [--dry-run | --check] [--forzar] --json
+    description: |
+      Recolecta las fuentes en memoria, construye el tar.gz determinista, el
+      manifiesto, `SHA256SUMS` y `README_RESTAURACION.md`, y los escribe de
+      forma atómica con permisos restrictivos. Con `--dry-run` no escribe nada.
+      Con `--check` solo verifica un respaldo existente.
+  - name: verificar
+    run: |
+      La capa 3 se autoverifica tras escribir. La capa 2 lanza además una
+      verificación independiente y comprueba modos, existencia de los cuatro
+      artefactos y coherencia del manifiesto. Si algo no cuadra, el resultado
+      es error (código 1), nunca verde.
+  - name: reportar y avisar
+    run: |
+      Imprime el resumen (número de archivos, bytes, ruta del paquete y su
+      SHA-256) o el JSON con `--json`. En éxito y sin `--no-alert`, emite la
+      alerta audible de completado.
+
+expected_outputs:
+  - <destino>/opencode_credenciales.tar.gz (permisos 0600)
+  - <destino>/MANIFEST.json con version, paquete, tamanos, totales y lista de archivos con sha256
+  - <destino>/SHA256SUMS compatible con `sha256sum -c`
+  - <destino>/README_RESTAURACION.md con instrucciones de verificación y restauración
+  - resumen en stdout (o JSON con --json) con total_archivos, total_bytes y paquete_sha256
+
+edge_cases:
+  - case: el destino está dentro del repositorio o de ~/MEGA
+    protocol: |
+      Código 3. El repo es público y MEGA sincroniza a la nube; guardar
+      credenciales en claro ahí las expone. Mover el destino a una ruta fuera de
+      ambos (p. ej. /home/cero/RESPALDO_OPENCODE).
+  - case: el destino ya contiene un respaldo
+    protocol: |
+      Código 3 sin `--forzar`. Con `--forzar` se reemplazan solo los cuatro
+      artefactos del respaldo; los archivos ajenos se dejan intactos y se
+      avisa de su presencia.
+  - case: falta un archivo crítico obligatorio (auth.json, hosts.yml, .env, etc.)
+    protocol: |
+      Código 3 con la ruta faltante. No se genera un respaldo parcial: un
+      paquete sin credenciales parece completo y falla en destino.
+  - case: un archivo o directorio crítico es un symlink
+    protocol: |
+      Se rechaza (si es obligatorio) o se omite con aviso (si está dentro de un
+      directorio). No se siguen enlaces: podrían apuntar fuera de lo que se
+      cree estar respaldando.
+  - case: `--check` sobre un respaldo ausente, incompleto o alterado
+    protocol: |
+      Código 3 detallando qué falta o qué hash no coincide. Un archivo extraño
+      dentro del tar que no está en el manifiesto también se rechaza.
+  - case: `~/.agents/skills` no existe
+    protocol: |
+      No es un fallo: es opcional. Se omite y queda como aviso en la salida.
+  - case: no hay espacio libre suficiente en el destino
+    protocol: |
+      Código 1 antes de escribir, con el espacio libre y el mínimo requerido.
+  - case: falla la escritura o la verificación posterior
+    protocol: |
+      Código 1. No se reporta éxito aunque algún artefacto se haya alcanzado a
+      escribir; el respaldo no es confiable si no pasa la verificación.
+
+exit_codes:
+  0: respaldo exportado y verificado (o dry-run/check correcto)
+  1: error de E/S, espacio insuficiente o verificación posterior fallida
+  3: validación rechazada (destino prohibido, fuente faltante, respaldo existente sin --forzar, check fallido) o uso incorrecto
