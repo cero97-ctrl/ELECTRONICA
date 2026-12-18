@@ -39,6 +39,17 @@ C del plan de migración como flujo de 3 capas con test y diagrama ISO 5807.
    (bancos privados, resultados, datasets) que el plan listaba como “previstos”.
 6. Sin flujo de 3 capas ni diagrama para el plan de migración en sí (documento
    único), pero **sí** para el exportador por ser un flujo repetible.
+7. **Datos ignorados/privados (2026-12-18, tras consulta):** el operador
+   confirmó que hay información en `.gitignore` necesaria para continuar los
+   cursos en la universidad y eligió la opción 1: respaldo **aparte y cifrado**
+   de solo los datos académicos no versionados de `cursos/` (bancos de
+   preguntas, resultados, actas, notas definitivas, justificaciones, nóminas y
+   CSV de alumnos). Mientras no tenga disco externo, el destino es
+   `/home/cero/RESPALDO_PRIVADO_ELECTRONICA`, fuera del repo y de `~/MEGA`.
+8. **Cifrado elegido:** GPG simétrico AES-256 con passphrase leída de un
+   archivo `0600` fuera del repo, de `~/MEGA` y del destino
+   (`~/.respaldo_privado.pass`, generada aleatoriamente y nunca mostrada por
+   pantalla). Se descartó el par de claves GPG dedicado.
 
 ## Actividades
 - Creada la capa 3 `execution/exportar_entorno.py`:
@@ -98,11 +109,66 @@ C del plan de migración como flujo de 3 capas con test y diagrama ISO 5807.
     `562f2cf3433675fb2e368c90a0d9caa54012b4d0e071945af3cb09ec1b641bb5`;
     `sha256sum -c` y `--check` en verde; el `auth.json` dentro del tar ya no
     lleva la entrada `google`.
+- **Respaldo cifrado de datos privados de cursos (mismo día):**
+  - Inventario: bajo `cursos/` hay 341 archivos ignorados y 12 no rastreados
+    (353 archivos, 55 399 050 bytes) —bancos de preguntas, resultados,
+    actas, notas definitivas, justificaciones, nóminas, PDFs y material web—;
+    el resto de ignorados del repo es regenerable o dependencias
+    (`Proyectos/`, `.venv/`, `.tmp/`, `chroma_db/`, `__pycache__/`).
+  - Creada la capa 3 `execution/respaldar_datos_privados.py`: interroga a git
+    por los no versionados bajo `cursos/`, omite symlinks con aviso, construye
+    el tar.gz determinista con `MANIFEST.json` interno (reutilizando
+    `construir_paquete` de `exportar_entorno.py`), cifra con GPG simétrico
+    AES-256 (`--s2k-mode 3`, SHA-512, `--s2k-count 65011712`,
+    `--pinentry-mode loopback --passphrase-file`), escribe atómicamente
+    `datos_privados_electronica.tar.gz.gpg`, `SHA256SUMS` y
+    `README_RESTAURACION.md` en carpeta 0700 / archivos 0600, y verifica
+    descifrando en memoria contra el manifiesto. `--dry-run` solo resume
+    totales por curso (no lista rutas ni nombres); `--check` devuelve 3 ante
+    faltante, alteración o passphrase incorrecta.
+  - Creada la capa 2 `flujo_respaldar_datos_privados.py`: valida banderas
+    (`--forzar` incompatible con `--dry-run`/`--check`), invoca la capa 3 por
+    subproceso con `--json`, comprueba de forma independiente modos
+    0700/0600, `SHA256SUMS` contra el paquete cifrado real y una segunda
+    pasada de `--check`; alerta audible salvo `--no-alert`.
+  - Creada la capa 1 `directives/respaldar_datos_privados.yaml` con contrato,
+    alcance, cifrado, determinismo del tar plano, permisos, verificación,
+    restauración y edge cases; validada con PyYAML.
+  - Creado `execution/test_respaldar_datos_privados.py`: **66 aserciones, 0
+    fallos**, sin red y con datos ficticios en temporal: recolección
+    ignorados+untracked sin rastreados ni symlinks, rechazo de destinos
+    prohibidos y passphrase insegura, tar determinista y manifiesto, cifrado
+    y descifrado GPG (sal/IV aleatorios, passphrase incorrecta y alteración
+    fallan), dry-run sin fuga de rutas, exportación/permisos/check,
+    `--forzar` sin tocar archivos ajenos, y recorrido completo de la capa 2.
+  - Generada la passphrase aleatoria en `/home/cero/.respaldo_privado.pass`
+    (modo 0600, 65 bytes; no se mostró) y ejecutada la exportación real:
+    - `--dry-run`: **353 archivos, 55 399 050 bytes**, agrupados por curso.
+    - Exportación real: **353 archivos, 55 399 050 bytes** en
+      `/home/cero/RESPALDO_PRIVADO_ELECTRONICA` (carpeta 0700, tres artefactos
+      0600); paquete cifrado
+      `datos_privados_electronica.tar.gz.gpg` SHA-256
+      `c4b6cfc44bdcd79a69f5d6072c6bec2cf0335cec89b4e12aed812af5009cd7f5`
+      (52 315 199 bytes; el texto plano no aparece en el cifrado).
+    - `sha256sum -c SHA256SUMS`: “La suma coincide”.
+    - `flujo_respaldar_datos_privados.py --check --json`: `status ok`,
+      `verificado: true` (353 archivos, 55 399 050 bytes descifrados en memoria
+      y validados contra el manifiesto).
+  - Generado el descriptor `.tmp/descriptor_respaldar_datos_privados.json` y
+    el diagrama ISO 5807 en
+    `docs/AGENTE_IA/respaldar_datos_privados_flujo.{tex,pdf}`: 5 páginas,
+    0 líneas `!`, 0 `Overfull`, 0 solapes (`verificar_pdf.py` → `status: ok`).
 
 ## Pendientes
-- Mover `/home/cero/RESPALDO_OPENCODE` a un disco externo (idealmente cifrado) y,
-  tras verificarlo allí, borrarlo de `~/` — lo hará el operador cuando consiga
-  el disco.
+- Mover `/home/cero/RESPALDO_OPENCODE` (credenciales, sin cifrar) a un disco
+  externo cifrado y, tras verificarlo allí, borrarlo de `~/`.
+- Mover `/home/cero/RESPALDO_PRIVADO_ELECTRONICA` (datos académicos cifrados)
+  al disco externo y, tras verificar `--check` allí, borrarlo de `~/`.
+- Conservar `/home/cero/.respaldo_privado.pass` en un lugar seguro **separado**
+  del respaldo cifrado; sin ella el respaldo de datos privados es
+  irrecuperable. No subirla a git, MEGA ni a ningún chat.
+- Push pendiente de los commits locales cuando el operador lo pida; el clon
+  desde GitHub no incluye estos cambios hasta entonces.
 - Verificar en la PC nueva que `GOOGLE_API_KEY` del `.env` es la única credencial
   de Google (la entrada `google` heredada ya se eliminó de `auth.json` y del
   respaldo regenerado).

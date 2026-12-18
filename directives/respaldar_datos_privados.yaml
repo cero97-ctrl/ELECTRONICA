@@ -1,0 +1,180 @@
+goal: |
+  Respaldar cifrados los datos académicos privados de los cursos de ELECTRONICA
+  que GitHub no puede restaurar con un `git clone`: bancos de preguntas,
+  resultados, actas, notas definitivas, justificaciones, nóminas y cualquier
+  otro archivo no versionado bajo `cursos/`.
+
+  El árbol versionado viaja por git; este respaldo cubre lo que vive solo en
+  esta máquina (ignorado por git o no rastreado) y que hace falta para
+  continuar los cursos en la universidad. Por decisión del operador
+  (2026-12-18) se cifra con GPG simétrico AES-256 usando una passphrase
+  guardada en un archivo 0600 fuera del repo, de ~/MEGA y del destino.
+
+layer: orchestration
+
+references:
+  orchestrator: flujo_respaldar_datos_privados.py
+  scripts: execution/respaldar_datos_privados.py, execution/test_respaldar_datos_privados.py
+  fuente: "cursos/ (solo archivos no versionados en git: ignorados + untracked)"
+  output: <destino>/datos_privados_electronica.tar.gz.gpg + SHA256SUMS + README_RESTAURACION.md
+  passphrase: ~/.respaldo_privado.pass (0600, nunca en el repo ni en ~/MEGA ni en el destino)
+  contexto: docs/AGENTE_IA/plan_migracion_electronica.tex (datos ignorados)
+  tests: python3 execution/test_respaldar_datos_privados.py
+
+required_inputs:
+  - name: --destino DIR
+    description: |
+      Carpeta donde se deja el respaldo cifrado. Debe estar fuera del
+      repositorio ELECTRONICA, fuera de ~/MEGA y fuera de la passphrase. Por
+      decisión del operador (2026-12-18) el destino actual es
+      `/home/cero/RESPALDO_PRIVADO_ELECTRONICA`, mientras consigue un disco
+      externo. Se crea con modo 0700. Se resuelven symlinks antes de validar.
+  - name: --passphrase-file FILE
+    description: |
+      Archivo 0600 (o 0400) con la passphrase de GPG, por defecto
+      `~/.respaldo_privado.pass`. No puede estar dentro del repo, de ~/MEGA ni
+      del destino, ni ser symlink. Su contenido nunca se imprime ni se pasa por
+      argumento de línea de comandos (se usa `gpg --passphrase-file`).
+  - name: --repo DIR
+    description: |
+      Raíz del repositorio ELECTRONICA. Por defecto, la raíz de este repo. Se
+      usa para interrogar a git y para rechazar destinos dentro del árbol.
+  - name: --dry-run
+    description: |
+      Resume cuántos archivos y bytes entrarían al paquete, agrupados por
+      curso, sin escribir nada, sin cifrar y sin listar rutas ni nombres de
+      archivos.
+  - name: --check
+    description: |
+      Verifica un respaldo cifrado existente: comprueba `SHA256SUMS`, descifra
+      en memoria con la passphrase, valida `MANIFEST.json` interno y cada
+      miembro del tar contra su tamaño y SHA-256. Devuelve 3 si falta, cambió o
+      no se puede descifrar; jamás 0.
+  - name: --forzar
+    description: |
+      Reemplaza los tres artefactos del respaldo si el destino ya contiene un
+      respaldo previo. Nunca toca archivos ajenos que convivan en la carpeta:
+      solo avisa de ellos. Sin `--forzar`, un respaldo previo se rechaza con 3.
+  - name: --json
+    description: |
+      Emite el resultado completo como objeto JSON por stdout, tanto en éxito
+      como en error.
+  - name: --no-alert
+    description: |
+      No emite la alerta audible de éxito de `execution/alert_user.py`.
+
+contract:
+  contenido: |
+    Todo archivo bajo `cursos/` que git reporte como no versionado:
+    ignorados por `.gitignore` (bancos de preguntas, `resultados/`, actas,
+    notas definitivas, justificaciones, nóminas, PDFs privados, material web
+    generado) y no rastreados. Los archivos rastreados no entran: vuelven con
+    `git clone` y duplicarlos engordaría el respaldo sin necesidad.
+  exclusiones: |
+    Nunca entran: archivos versionados en git, `.git`, symlinks, archivos no
+    regulares, ni nada fuera de `cursos/` (no `Proyectos/`, `.venv/`, `.tmp/`,
+    `chroma_db/`, `node_modules/`).
+  cifrado: |
+    GPG simétrico (`--symmetric`) con AES-256, S2K modo 3, SHA-512 y
+    `--s2k-count 65011712`. La passphrase se lee de un archivo 0600 mediante
+    `--pinentry-mode loopback --passphrase-file`; nunca se muestra ni aparece
+    en `argv` del proceso hijo. El cifrado usa sal/IV aleatorios: dos
+    ejecuciones del mismo contenido producen bytes cifrados distintos. Lo
+    verificable es el tar plano descifrado contra su `MANIFEST.json`.
+  determinismo: |
+    El tar.gz plano interno es determinista: orden alfabético, `mtime=0`,
+    `uid/gid=0`, GNU_FORMAT, gzip sin nombre ni fecha y nivel 9, archivos en
+    modo 0600 y directorios 0700. Incluye `MANIFEST.json` en la raíz con
+    versión, totales y lista de archivos con tamaño y SHA-256.
+  permisos: |
+    La carpeta destino queda en 0700 y los tres artefactos en 0600. El archivo
+    de passphrase debe estar en 0600 o 0400. El orquestador revalida modos y
+    hashes tras exportar.
+  verificacion: |
+    Tras cifrar y escribir, la capa 3 se autoverifica y la capa 2 lanza una
+    verificación independiente: modos 0700/0600, `SHA256SUMS` cubre el paquete
+    y coincide con los bytes en disco, y `--check` descifra en memoria y valida
+    el manifiesto y todos los miembros. Un fallo de verificación es código 1.
+  secretos: |
+    La salida nunca imprime contenidos, nombres de alumnos ni la passphrase; en
+    `--dry-run` solo se muestran totales agregados por curso. El respaldo
+    cifrado sí contiene datos personales de estudiantes: debe moverse a un
+    disco externo cifrado y borrarse de `~/` tras verificarlo allí.
+  restauracion: |
+    El `README_RESTAURACION.md` del respaldo documenta descifrar con
+    `gpg --decrypt`, extraer el tar y copiar `cursos/` sobre el repositorio
+    clonado. La passphrase vive aparte y debe conservarse en un lugar seguro:
+    sin ella el respaldo es irrecuperable.
+
+steps:
+  - name: validar entradas
+    run: |
+      El orquestador comprueba que las banderas son coherentes, que el destino
+      no cae dentro del repo ni de ~/MEGA, que la passphrase existe con modo
+      seguro y que las fuentes obligatorias están presentes. Si algo falla,
+      sale con código 3 sin tocar el destino.
+  - name: recolectar y empaquetar
+    run: python3 execution/respaldar_datos_privados.py --destino <DIR> --repo <DIR> --passphrase-file <FILE> [--dry-run | --check] [--forzar] --json
+    description: |
+      La capa 3 interroga a git por los archivos no versionados bajo `cursos/`,
+      construye el tar.gz determinista con `MANIFEST.json`, lo cifra con GPG y
+      escribe atómicamente los tres artefactos con permisos 0600. Con
+      `--dry-run` no escribe, cifra ni lista rutas. Con `--check` solo verifica
+      un respaldo existente.
+  - name: verificar
+    run: |
+      La capa 3 se autoverifica tras escribir. La capa 2 comprueba además que
+      la carpeta está en 0700, que los tres artefactos existen en 0600, que
+      `SHA256SUMS` cubre el paquete cifrado y que la suma coincide, y ejecuta
+      una pasada independiente de `--check` que descifra en memoria y valida
+      todos los archivos contra el manifiesto.
+  - name: reportar y avisar
+    run: |
+      Imprime el resumen (número de archivos, bytes, ruta del paquete cifrado y
+      su SHA-256) o el JSON con `--json`. En éxito y sin `--no-alert`, emite la
+      alerta audible de completado.
+
+expected_outputs:
+  - <destino>/datos_privados_electronica.tar.gz.gpg (cifrado AES-256, permisos 0600)
+  - <destino>/SHA256SUMS compatible con `sha256sum -c` (cubre el paquete cifrado)
+  - <destino>/README_RESTAURACION.md con verificación y restauración
+  - resumen en stdout (o JSON con --json) con total_archivos, total_bytes, paquete_bytes y paquete_sha256
+
+edge_cases:
+  - case: el destino está dentro del repositorio o de ~/MEGA
+    protocol: |
+      Código 3. El repo es público y MEGA sincroniza a la nube; los datos
+      académicos son privados y no deben salir de la máquina. Mover el destino
+      fuera de ambos (p. ej. /home/cero/RESPALDO_PRIVADO_ELECTRONICA).
+  - case: la passphrase falta, está vacía, es symlink o tiene permisos amplios
+    protocol: |
+      Código 3 con el motivo. No se intenta cifrar con una passphrase insegura
+      ni se crea una por defecto silenciosamente.
+  - case: el destino ya contiene un respaldo
+    protocol: |
+      Código 3 sin `--forzar`. Con `--forzar` se reemplazan solo los tres
+      artefactos del respaldo; los archivos ajenos se dejan intactos y se
+      avisa de su presencia.
+  - case: no hay archivos privados que respaldar
+    protocol: |
+      Código 3. No se escribe un respaldo vacío que parecería completo.
+  - case: un symlink aparece bajo cursos/ entre los no versionados
+    protocol: |
+      Se omite con aviso; nunca se sigue fuera de `cursos/`.
+  - case: "`--check` sobre un respaldo ausente, alterado o con passphrase incorrecta"
+    protocol: |
+      Código 3 detallando qué falta, qué hash no coincide o que no se pudo
+      descifrar. Un miembro extraño dentro del tar también se rechaza.
+  - case: no hay espacio libre suficiente en el destino
+    protocol: |
+      Código 1 antes de escribir, con el espacio libre y el mínimo requerido.
+  - case: falla gpg, la escritura o la verificación posterior
+    protocol: |
+      Código 1. No se reporta éxito aunque algún artefacto se haya alcanzado a
+      escribir; el respaldo no es confiable si no pasa la verificación.
+
+exit_codes:
+  0: respaldo cifrado exportado y verificado (o dry-run/check correcto)
+  1: error de E/S, GPG, espacio insuficiente o verificación posterior fallida
+  2: uso incorrecto (argumentos inválidos)
+  3: validación rechazada (destino prohibido, passphrase inválida, respaldo existente sin --forzar, check fallido)

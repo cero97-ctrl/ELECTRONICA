@@ -1,0 +1,327 @@
+% ======================================================================
+% Diagrama de flujo — generado automáticamente por generar_diagrama_flujo.py
+% NO EDITAR MANUALMENTE; regenerar desde el descriptor JSON.
+% ======================================================================
+\documentclass[11pt,a4paper]{article}
+
+% ── Codificación, fuentes y lenguaje ───────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[default,scale=0.95]{sourcesanspro}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+
+% ── Geometría y espaciado ─────────────────────────────────────────────────────
+\usepackage[top=2.2cm, bottom=2.5cm, left=2.2cm, right=2.2cm, headheight=15pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.18}
+\usepackage{parskip}
+
+% ── TikZ (simbolos ISO 5807 / ANSI X3.5) ──────────────────────────────────────
+\usepackage{tikz}
+\usetikzlibrary{babel, arrows.meta, positioning, shapes.geometric,
+                shapes.symbols, decorations.pathmorphing, calc}
+
+% ── Tablas y listas ───────────────────────────────────────────────────────────
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+
+% ── Colores, cajas e iconos ───────────────────────────────────────────────────
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+\usepackage{fontawesome5}
+
+% ── Secciones con barra de color (infografía) ─────────────────────────────────
+\usepackage{titlesec}
+\titleformat{\section}
+  {\normalfont\LARGE\bfseries\color{azulNoche}}
+  {\colorbox{cyanNeon}{\color{fondoOscuro}\thesection}}{0.7em}{}
+  [\vspace{2pt}\color{cyanNeon}\rule{\linewidth}{1.8pt}]
+\titlespacing*{\section}{0pt}{24pt}{10pt}
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsection}}{0.7em}{}
+  [\vspace{1pt}\color{grisLinea}\rule{\linewidth}{0.6pt}]
+\titlespacing*{\subsection}{0pt}{14pt}{6pt}
+
+% ── Cabeceras y pies de página ────────────────────────────────────────────────
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[C]{%
+  \begin{minipage}{\linewidth}
+    \vspace{2pt}
+    \color{cyanNeon}\rule{\linewidth}{1.2pt}\\[2pt]
+    \centering\color{grisTexto}\footnotesize
+    Página \thepage\ de \pageref{LastPage}
+  \end{minipage}%
+}
+
+% ── Hiperenlaces ──────────────────────────────────────────────────────────────
+\usepackage[colorlinks=true, linkcolor=azulNoche, urlcolor=cyanNeon]{hyperref}
+\sloppy
+\emergencystretch 3em
+
+% ── Paleta de colores ─────────────────────────────────────────────────────────
+\definecolor{fondoOscuro}{HTML}{0D1B2A}
+\definecolor{verdeTurquesa}{HTML}{004D40}
+\definecolor{azulNoche}{HTML}{1B3A6B}
+\definecolor{azulMedio}{HTML}{2A5298}
+\definecolor{cyanNeon}{HTML}{00C8E0}
+\definecolor{verdeSignal}{HTML}{00B887}
+\definecolor{naranjaVivo}{HTML}{FF7043}
+\definecolor{rojoAlerta}{HTML}{E53935}
+\definecolor{grisPapel}{HTML}{F4F6FA}
+\definecolor{grisLinea}{HTML}{C8D0E0}
+\definecolor{grisTexto}{HTML}{6B7A99}
+\definecolor{amarilloNota}{HTML}{FFB300}
+
+% ── Tarjetas ──────────────────────────────────────────────────────────────────
+\tcbset{
+  cajaContenido/.style={
+    enhanced, breakable,
+    arc=5pt, outer arc=5pt,
+    colback=grisPapel, colframe=grisLinea,
+    boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+}
+
+% ── Macros ────────────────────────────────────────────────────────────────────
+\newcommand{\iconotexto}[2]{\textcolor{cyanNeon}{\faIcon{#1}}~#2}
+\newcommand{\iconoBanda}{sitemap}
+\newcommand{\bandaTitulo}[3][fondoOscuro]{%
+  \noindent
+  \begin{tcolorbox}[%
+    enhanced, arc=4mm, colback=#1!10!white, colframe=#1, boxrule=0pt,
+    borderline west={6pt}{0pt}{cyanNeon},
+    top=6pt, bottom=6pt, left=8pt, right=8pt,
+  ]
+    \noindent
+    \begin{minipage}[c]{0.10\linewidth}
+      \centering\color{cyanNeon}\faIcon{lock}
+    \end{minipage}%
+    \hspace{8pt}%
+    \begin{minipage}[c]{0.88\linewidth}
+      {\fontsize{20}{24}\selectfont\bfseries\color{white}#2}\par\vspace{5pt}%
+      \textcolor{cyanNeon!80!white}{\small\faIcon{angle-right}~#3}%
+    \end{minipage}
+    \vspace{4pt}
+  \end{tcolorbox}%
+  \vspace{8pt}%
+}
+
+
+  % ── Estilos de flujo (ISO 5807 / ANSI X3.5) ─────────────────────────────
+  \tikzset{
+    flujo/.style={
+      >=Stealth,
+      font=\footnotesize\sffamily,
+    },
+    terminador/.style={
+      draw=azulNoche, fill=azulNoche!8!white, rounded corners=3pt,
+      text width=1.6cm, align=center, inner sep=2mm,
+      font=\footnotesize\sffamily,
+    },
+    proceso/.style={
+      draw=azulNoche, fill=cyanNeon!10!white,
+      text width=1.6cm, align=center, inner sep=2mm,
+      font=\footnotesize\sffamily,
+    },
+    entradasalida/.style={
+      draw=azulNoche, fill=verdeSignal!10!white,
+      trapezium, trapezium left angle=75, trapezium right angle=105,
+      text width=1.8cm, align=center, inner sep=2mm,
+      font=\footnotesize\sffamily,
+    },
+    decision/.style={
+      draw=azulNoche, fill=amarilloNota!20!white,
+      diamond, aspect=1.6, text width=1.5cm, align=center, inner sep=1pt,
+      font=\footnotesize\sffamily,
+    },
+    almacenamiento/.style={
+      draw=azulNoche, fill=grisPapel,
+      cylinder, shape border rotate=90, aspect=0.3,
+      text width=1.7cm, align=center, inner sep=2mm,
+      font=\footnotesize\sffamily,
+    },
+    documento/.style={
+      draw=azulNoche, fill=azulMedio!8!white,
+      text width=1.8cm, align=center, inner sep=2mm,
+      font=\footnotesize\sffamily,
+    },
+    nota/.style={
+      draw=grisLinea, dashed, fill=grisPapel,
+      text width=1.8cm, align=center, inner sep=2mm,
+      font=\scriptsize\sffamily,
+    },
+    etiqueta/.style={
+      font=\scriptsize\sffamily, fill=white,
+      fill opacity=0.75, text opacity=1, inner sep=1pt,
+    },
+  }
+
+
+% ── Cabecera del documento ────────────────────────────────────────────────────
+\fancyhead[L]{\small\color{azulNoche}\textbf{ELECTRONICA — capa 2 (orquestacion)}}
+\fancyhead[R]{\small\color{grisTexto}flujo\_respaldar\_datos\_privados.py}
+\renewcommand{\headrulewidth}{0pt}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\begin{document}
+
+\bandaTitulo{Respaldo cifrado de datos privados de cursos}{GPG AES-256 de lo no versionado en cursos/: verificacion en memoria, permisos 0700/0600 y cero rutas expuestas}
+
+\vspace{4pt}
+\begin{center}
+\begin{tcolorbox}[cajaContenido, title={\faIcon{map-signs}~Leyenda de símbolos---ISO 5807 / ANSI X3.5}]
+\small
+Óvalo = \textbf{terminador} (inicio/fin) $\cdot$
+Rectángulo = \textbf{proceso} (acción determinista) $\cdot$
+Rombo = \textbf{decisión} (ramas Sí/No) $\cdot$
+Paralelogramo = \textbf{entrada/salida} (lectura/escritura de archivos) $\cdot$
+Cilindro = \textbf{almacenamiento online} (estado, snapshots) $\cdot$
+Rectángulo con base ondulada = \textbf{documento} (sesiones, logs) $\cdot$
+Rectángulo punteado gris = \textbf{nota explicativa} (sin acción).
+Flujo: arriba$\rightarrow$abajo, izquierda$\rightarrow$derecha.
+
+\faIcon{tags}~Cada símbolo lleva una \textbf{etiqueta} (T/P/D/E/A/N + número, según su tipo);
+su significado se expande en la tabla \emph{Leyenda de etiquetas} bajo cada diagrama.
+\end{tcolorbox}
+\end{center}
+
+\vspace{6pt}
+
+\section{\iconotexto{shield-alt}{Fase 1: validar destino, passphrase y recolectar lo privado}}
+
+\begin{center}
+\begin{tikzpicture}[flujo, >=Stealth, x=1cm, y=1cm]
+  % Fondo decorativo
+  \fill[azulNoche!3!white, rounded corners=4pt]
+    (-2.3,1.8) rectangle (5.8,-15.5);
+  \node[terminador] (T1) at (0.0,0.0) {T1};
+  \node[proceso] (P1) at (0.0,-2.2) {P1};
+  \node[decision] (D1) at (0.0,-4.4) {D1};
+  \node[terminador] (T3) at (3.5,-4.4) {T3};
+  \node[proceso] (P2) at (0.0,-6.6) {P2};
+  \node[decision] (D2) at (0.0,-8.8) {D2};
+  \node[terminador] (T4) at (3.5,-8.8) {T4};
+  \node[proceso] (P3) at (0.0,-11.0) {P3};
+  \node[terminador] (T2) at (0.0,-13.2) {T2};
+
+  \draw[->] (T1.south) -- (P1.north);
+  \draw[->] (P1.south) -- (D1.north);
+  \draw[->] (D1.east) -- (T3.west) node[etiqueta, above, pos=0.5]{No};
+  \draw[->] (D1.south) -- (P2.north) node[etiqueta, left, pos=0.5]{Si};
+  \draw[->] (P2.south) -- (D2.north);
+  \draw[->] (D2.east) -- (T4.west) node[etiqueta, above, pos=0.5]{No};
+  \draw[->] (D2.south) -- (P3.north) node[etiqueta, left, pos=0.5]{Si};
+  \draw[->] (P3.south) -- (T2.north);
+\end{tikzpicture}
+\end{center}
+
+\vspace{6pt}
+\begin{tcolorbox}[cajaContenido, title={\faIcon{table}~Leyenda de etiquetas}]
+\small
+\begin{tabularx}{\linewidth}{@{}>{\centering\arraybackslash}p{1.4cm}X@{}}
+\toprule
+\textbf{Etiqueta} & \textbf{Significado} \\ \midrule
+D1 & ¿Destino y passphrase son validos y no se pisa un respaldo existente sin --forzar? \\
+D2 & ¿Hay al menos un archivo privado que respaldar y la recoleccion no tuvo errores? \\
+P1 & Capa 2 valida banderas; capa 3 valida destino y passphrase: fuera del repo, de \textasciitilde{}/MEGA y del respaldo, sin symlink y con modo 0600 o 0400. \\
+P2 & Capa 3 interroga a git por archivos no versionados bajo cursos/ (ignorados + untracked) y omite symlinks con aviso. \\
+P3 & Construye en memoria el tar.gz determinista con MANIFEST.json (rutas, tamanos y SHA-256 de cada archivo); aun no cifra ni escribe. \\
+T1 & Inicio: se pide respaldar cifrados los datos privados de cursos con --destino, --repo y --passphrase-file. \\
+T2 & Fin de la fase 1: el paquete plano esta listo en memoria; el modo solicitado decide la fase 2. \\
+T3 & Codigo 3: destino prohibido, passphrase ausente/insegura, respaldo previo sin --forzar o banderas incoherentes. No se escribe nada. \\
+T4 & Codigo 3: no hay privados que respaldar o el repo no es un arbol git valido. No se escribe un respaldo vacio. \\
+\bottomrule
+\end{tabularx}
+\end{tcolorbox}
+
+\section{\iconotexto{lock}{Fase 2: decidir modo, cifrar, escribir y verificar}}
+
+\begin{center}
+\begin{tikzpicture}[flujo, >=Stealth, x=1cm, y=1cm]
+  % Fondo decorativo
+  \fill[azulNoche!3!white, rounded corners=4pt]
+    (-2.3,1.8) rectangle (9.3,-19.9);
+  \node[terminador] (T5) at (0.0,0.0) {T5};
+  \node[decision] (D3) at (0.0,-2.2) {D3};
+  \node[entradasalida] (E1) at (3.5,-2.2) {E1};
+  \node[decision] (D4) at (0.0,-4.4) {D4};
+  \node[proceso] (P4) at (3.5,-4.4) {P4};
+  \node[decision] (D6) at (3.5,-6.6) {D6};
+  \node[terminador] (T9) at (7.0,-6.6) {T9};
+  \node[terminador] (T10) at (3.5,-11.0) {T10};
+  \node[proceso] (P5) at (0.0,-6.6) {P5};
+  \node[decision] (D5) at (0.0,-8.8) {D5};
+  \node[terminador] (T6) at (3.5,-8.8) {T6};
+  \node[almacenamiento] (A1) at (0.0,-11.0) {A1};
+  \node[proceso] (P6) at (0.0,-13.2) {P6};
+  \node[decision] (D7) at (0.0,-15.4) {D7};
+  \node[terminador] (T7) at (3.5,-15.4) {T7};
+  \node[terminador] (T11) at (0.0,-17.6) {T11};
+
+  \draw[->] (T5.south) -- (D3.north);
+  \draw[->] (D3.east) -- (E1.west) node[etiqueta, above, pos=0.5]{Si};
+  \draw[->] (D3.south) -- (D4.north) node[etiqueta, left, pos=0.5]{No};
+  \draw[->] (D4.east) -- (P4.west) node[etiqueta, above, pos=0.5]{Si};
+  \draw[->] (D4.south) -- (P5.north) node[etiqueta, left, pos=0.5]{No};
+  \draw[->] (P4.south) -- (D6.north);
+  \draw[->] (D6.east) -- (T9.west) node[etiqueta, above, pos=0.5]{No};
+  \draw[->] (D6.south) -- (T10.north) node[etiqueta, left, pos=0.5]{Si};
+  \draw[->] (P5.south) -- (D5.north);
+  \draw[->] (D5.east) -- (T6.west) node[etiqueta, above, pos=0.5]{Si};
+  \draw[->] (D5.south) -- (A1.north) node[etiqueta, left, pos=0.5]{No};
+  \draw[->] (A1.south) -- (P6.north);
+  \draw[->] (P6.south) -- (D7.north);
+  \draw[->] (D7.east) -- (T7.west) node[etiqueta, above, pos=0.5]{No};
+  \draw[->] (D7.south) -- (T11.north) node[etiqueta, left, pos=0.5]{Si};
+\end{tikzpicture}
+\end{center}
+
+\vspace{6pt}
+\begin{tcolorbox}[cajaContenido, title={\faIcon{table}~Leyenda de etiquetas}]
+\small
+\begin{tabularx}{\linewidth}{@{}>{\centering\arraybackslash}p{1.4cm}X@{}}
+\toprule
+\textbf{Etiqueta} & \textbf{Significado} \\ \midrule
+A1 & Escritura atomica en disco: carpeta destino en 0700 y tres artefactos en 0600 (paquete .gpg, SHA256SUMS y README\_RESTAURACION.md). \\
+D3 & ¿Modo --dry-run? Agrupa por curso y resume archivos y bytes sin cifrar ni crear el destino. \\
+D4 & ¿Modo --check? Verifica un respaldo cifrado existente sin escribirlo. \\
+D5 & ¿El destino ya contiene artefactos del respaldo y no se paso --forzar? Los archivos ajenos nunca se tocan. \\
+D6 & ¿El check independiente salio verde (sumas, descifrado y todos los archivos coinciden)? \\
+D7 & ¿Exportacion y verificacion posterior salieron verdes? \\
+E1 & Salida: totales por curso y globales por stdout; cero rutas de archivos, cero contenido, cero escritura; codigo 0. \\
+P4 & Comprueba SHA256SUMS, descifra en memoria con la passphrase y valida MANIFEST.json y cada miembro del tar contra su tamanio y SHA-256. \\
+P5 & Modo exportacion: cifra el tar plano con GPG simetrico AES-256 (S2K SHA-512) leyendo la passphrase del archivo 0600. \\
+P6 & Verificacion posterior: capa 3 autoverifica y capa 2 comprueba modos 0700/0600, SHA256SUMS contra el paquete real y lanza un --check independiente. \\
+T10 & Codigo 0: respaldo cifrado verificado en memoria; no se modifico nada en disco. \\
+T11 & Codigo 0: respaldo cifrado exportado y verificado; resumen con archivos, bytes, ruta y SHA-256 del paquete cifrado. \\
+T5 & Inicio fase 2: paquete plano en memoria; segun las banderas se simula, se verifica un respaldo o se cifra y escribe. \\
+T6 & Codigo 3: respaldo previo detectado; pedir --forzar para reemplazar solo el paquete cifrado, SHA256SUMS y README. \\
+T7 & Codigo 1: fallo de E/S, GPG, espacio insuficiente o verificacion posterior fallida. No se reporta exito. \\
+T9 & Codigo 3: falta un artefacto, un hash no coincide, hay un miembro extranio o la passphrase no descifra. \\
+\bottomrule
+\end{tabularx}
+\end{tcolorbox}
+
+
+\section{\iconotexto{sticky-note}{Notas}}
+\begin{itemize}
+\item Solo entran archivos no versionados bajo cursos/ (ignorados por git y untracked). El arbol versionado vuelve con git clone; los rastreados no se duplican.
+\item El tar.gz plano interno es determinista (orden alfabetico, mtime=0, uid/gid=0, 0600/0700), pero el cifrado GPG no lo es: usa sal e IV aleatorios en cada ejecucion.
+\item La passphrase vive en un archivo 0600 fuera del repo, de \textasciitilde{}/MEGA y del destino (\textasciitilde{}/.respaldo\_privado.pass). Nunca se imprime ni viaja en argv.
+\item El paquete cifrado contiene datos personales de estudiantes: va a /home/cero/RESPALDO\_PRIVADO\_ELECTRONICA mientras no haya disco externo, y se borra de \textasciitilde{}/ tras verificarlo alli.
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\end{document}
