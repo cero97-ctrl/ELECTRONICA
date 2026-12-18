@@ -30,7 +30,6 @@ log() { printf '\n[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }
 die() { printf '\n[ERROR] %s\n' "$*" >&2; exit 1; }
 
 [ -f "$PATCH" ] || die "No se encuentra el parche: $PATCH"
-command -v git >/dev/null  || die "Falta 'git'"
 command -v make >/dev/null || die "Falta 'make'"
 command -v gcc >/dev/null  || die "Falta 'gcc'"
 [ -f "$KBUILD/Makefile" ]  || die "Faltan cabeceras del kernel: $KBUILD (instala linux-headers-${KVER})"
@@ -45,24 +44,41 @@ else
   echo "  mokutil no disponible"
 fi
 
-if [ -d "$SRC_DIR/.git" ]; then
+if [ -d "$SRC_DIR/.git" ] || [ -f "$SRC_DIR/src/USB/driver_fw/drivers/aic8800/Makefile" ]; then
   log "Reutilizando fuente existente: $SRC_DIR"
 else
+  command -v git >/dev/null || die "Falta 'git' (necesario solo para clonar; en modo offline preextrae el fuente)"
   log "Clonando $REPO_URL en $SRC_DIR"
   git clone --depth 1 "$REPO_URL" "$SRC_DIR"
 fi
 
 cd "$SRC_DIR"
-log "Commit base: $(git rev-parse --short HEAD)"
+if [ -d .git ] && command -v git >/dev/null; then
+  log "Commit base: $(git rev-parse --short HEAD)"
+else
+  log "Fuente offline sin .git (no hay commit que reportar)"
+fi
 
 log "Aplicando parche $(basename "$PATCH")"
-if git apply --check "$PATCH" 2>/dev/null; then
-  git apply "$PATCH"
-  echo "  parche aplicado"
-elif git apply --reverse --check "$PATCH" 2>/dev/null; then
-  echo "  parche ya aplicado (ok)"
+if [ -d .git ] && command -v git >/dev/null; then
+  if git apply --check "$PATCH" 2>/dev/null; then
+    git apply "$PATCH"
+    echo "  parche aplicado"
+  elif git apply --reverse --check "$PATCH" 2>/dev/null; then
+    echo "  parche ya aplicado (ok)"
+  else
+    die "El parche no aplica limpio. Revisa $PATCH contra este commit."
+  fi
 else
-  die "El parche no aplica limpio. Revisa $PATCH contra este commit."
+  command -v patch >/dev/null || die "Falta 'patch' (y 'git' no está disponible)"
+  if patch -p1 --dry-run --forward < "$PATCH" >/dev/null 2>&1; then
+    patch -p1 --forward < "$PATCH" >/dev/null
+    echo "  parche aplicado (patch -p1)"
+  elif patch -p1 --dry-run --reverse < "$PATCH" >/dev/null 2>&1; then
+    echo "  parche ya aplicado (ok)"
+  else
+    die "El parche no aplica limpio con patch -p1. Revisa $PATCH."
+  fi
 fi
 
 log "Compilando módulos contra $KVER"

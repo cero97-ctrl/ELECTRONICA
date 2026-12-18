@@ -154,6 +154,17 @@ bash docs/HARDWARE/install_aic8800d80_8d80.sh
 
 Requiere `sudo` para la instalación (pedirá contraseña). Revisa el script antes de ejecutarlo.
 
+### 10.1 Instalación sin internet (paquete offline)
+
+El script también acepta una fuente ya extraída en `SRC_DIR` (sin `.git`) y en
+ese caso aplica el parche con `patch -p1` si `git` no está instalado. Para una
+PC nueva sin red, el respaldo `RESPALDO_OPENCODE/wifi_aic8800d80/` lleva el
+fuente del driver, el parche, este script y este documento; ver
+`README_OFFLINE.md` dentro de esa carpeta. Aun así, compilar exige `make`,
+`gcc` y las cabeceras del kernel activo (`linux-headers-$(uname -r)`); si
+faltan, conéctate un momento por USB tethering del teléfono o Ethernet para
+instalarlos con `apt`.
+
 ## 11. Diagnóstico rápido si no levanta
 
 ```bash

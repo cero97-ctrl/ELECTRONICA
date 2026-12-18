@@ -171,6 +171,21 @@ C del plan de migración como flujo de 3 capas con test y diagrama ISO 5807.
   binarios de Anaconda ni la caché `pkgs`; base se reinstala desde el
   instalador.
 
+- **Paquete offline del driver WiFi AIC8800D80 (mismo día):** el operador
+  avisó que la mini PC nueva es de segunda mano (ex-servidor, sin tarjeta WiFi
+  interna) y que lo primero será activar el pendrive WiFi AIC8800D80. Se
+  preparó `/home/cero/RESPALDO_OPENCODE/wifi_aic8800d80/` (0700/0600) con el
+  fuente `radxa-pkg/aic8800` en `d0b8883` (`aic8800_d0b8883_fuente.tar.gz`,
+  54 MB, sin `.git`), el parche, el script, la guía y un `README_OFFLINE.md`
+  con `SHA256SUMS` verificado. Se adaptó `docs/HARDWARE/install_aic8800d80_8d80.sh`
+  para aceptar fuente preextraída sin `.git` y aplicar con `patch -p1` (sin
+  exigir git), y se documentó en §10.1 de la guía; `bash -n`, extracción del
+  tar y `patch -p1 --dry-run` verificados. Aviso registrado: los 5 commits
+  locales (incluido `docs/HARDWARE`) aún no están en `origin/master`, así que
+  un clon de GitHub en la PC nueva no los verá hasta hacer push; el paquete
+  offline cubre el driver, pero `make`/`gcc`/cabeceras del kernel deben estar
+  en la mini PC (si faltan, USB tethering/Ethernet un momento).
+
 ## Pendientes
 - Mover `/home/cero/RESPALDO_OPENCODE` (credenciales, sin cifrar) a un disco
   externo cifrado y, tras verificarlo allí, borrarlo de `~/`.
