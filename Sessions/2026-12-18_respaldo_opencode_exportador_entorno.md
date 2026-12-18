@@ -159,6 +159,18 @@ C del plan de migración como flujo de 3 capas con test y diagrama ISO 5807.
     `docs/AGENTE_IA/respaldar_datos_privados_flujo.{tex,pdf}`: 5 páginas,
     0 líneas `!`, 0 `Overfull`, 0 solapes (`verificar_pdf.py` → `status: ok`).
 
+- **Manifiestos de entornos Anaconda (mismo día):** ante la consulta del
+  operador se inventariaron los entornos (`elect_env` 5,6 GB/192 pip, `IA`
+  2,3 GB/78, `agro_env` 817 MB/123, `bio_env` 451 MB/45; caché `pkgs` 6,9 GB)
+  y se confirmó que el plan mencionaba `elect_env.yml`/`venv_requirements.txt`
+  pero no existían. Se generaron en `docs/AGENTE_IA/entorno_conda/` los
+  manifiestos `conda env export --no-builds` (sin línea `prefix`) y
+  `pip freeze` de los cuatro entornos, más un `README.md` de restauración;
+  se copiaron a `/home/cero/RESPALDO_OPENCODE/entorno_conda/` (carpeta 0700,
+  archivos 0600) con `SHA256SUMS` propio verificado. No se respaldaron los
+  binarios de Anaconda ni la caché `pkgs`; base se reinstala desde el
+  instalador.
+
 ## Pendientes
 - Mover `/home/cero/RESPALDO_OPENCODE` (credenciales, sin cifrar) a un disco
   externo cifrado y, tras verificarlo allí, borrarlo de `~/`.

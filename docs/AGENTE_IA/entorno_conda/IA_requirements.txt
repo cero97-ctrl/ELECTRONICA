@@ -1,0 +1,75 @@
+absl-py @ file:///home/conda/feedstock_root/build_artifacts/absl-py_1751547525079/work
+astunparse @ file:///home/conda/feedstock_root/build_artifacts/astunparse_1736248061654/work
+beautifulsoup4==4.14.2
+Brotli @ file:///croot/brotli-split_1736182456865/work
+certifi @ file:///home/conda/feedstock_root/build_artifacts/certifi_1759648874697/work/certifi
+cffi @ file:///home/task_176009809567301/conda-bld/cffi_1760098107768/work
+charset-normalizer @ file:///home/conda/feedstock_root/build_artifacts/charset-normalizer_1760437218288/work
+contourpy==1.3.3
+curl_cffi==0.13.0
+cycler==0.12.1
+filelock==3.20.0
+flatbuffers==25.9.23
+fonttools==4.60.1
+frozendict==2.4.6
+gast @ file:///home/conda/feedstock_root/build_artifacts/gast_1733299680490/work
+google-pasta @ file:///home/conda/feedstock_root/build_artifacts/google-pasta_1733852499742/work
+grpcio==1.76.0
+h2 @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_h2_1756364871/work
+h5py @ file:///croot/h5py_1750862990877/work
+hpack @ file:///home/conda/feedstock_root/build_artifacts/hpack_1737618293087/work
+hyperframe @ file:///home/conda/feedstock_root/build_artifacts/hyperframe_1737618333194/work
+idna @ file:///home/conda/feedstock_root/build_artifacts/idna_1760286409563/work
+importlib_metadata @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_importlib-metadata_1747934053/work
+joblib==1.5.2
+keras @ file:///home/conda/feedstock_root/build_artifacts/keras_1755182020562/work
+kiwisolver==1.4.9
+libclang==18.1.1
+lxml==6.0.2
+Markdown @ file:///home/conda/feedstock_root/build_artifacts/markdown_1757093412127/work
+markdown-it-py @ file:///home/conda/feedstock_root/build_artifacts/markdown-it-py_1754951200865/work
+MarkupSafe @ file:///home/conda/feedstock_root/build_artifacts/markupsafe_1759055168238/work
+matplotlib==3.10.7
+mdurl @ file:///home/conda/feedstock_root/build_artifacts/mdurl_1733255585584/work
+ml_dtypes @ file:///croot/ml_dtypes_1745327848793/work
+mpi4py @ file:///croot/mpi4py_1749458488241/work
+multitasking==0.0.12
+namex @ file:///home/conda/feedstock_root/build_artifacts/namex_1748346368839/work
+numpy==2.0.2
+opt_einsum @ file:///home/conda/feedstock_root/build_artifacts/opt_einsum_1733687912731/work
+optree==0.17.0
+packaging @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_packaging_1745345660/work
+pandas==2.2.3
+peewee==3.18.2
+pillow==12.0.0
+platformdirs==4.5.0
+protobuf==5.29.5
+pycparser @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_pycparser_1733195786/work
+Pygments @ file:///home/conda/feedstock_root/build_artifacts/pygments_1750615794071/work
+pyparsing==3.2.5
+PySocks @ file:///home/conda/feedstock_root/build_artifacts/pysocks_1733217236728/work
+python-dateutil==2.9.0.post0
+pytrends==4.9.2
+pytz==2025.2
+requests @ file:///home/conda/feedstock_root/build_artifacts/requests_1755614211359/work
+rich @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_rich_1760026188/work/dist
+scikit-learn==1.5.2
+scipy==1.16.2
+six @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_six_1753199211/work
+snscrape==0.7.0.20230622
+soupsieve==2.8
+tensorboard @ file:///home/conda/feedstock_root/build_artifacts/tensorboard_1740522445235/work/tensorboard-2.19.0-py3-none-any.whl#sha256=5e71b98663a641a7ce8a6e70b0be8e1a4c0c45d48760b076383ac4755c35b9a0
+tensorboard_data_server @ file:///croot/tensorboard-data-server_1724172556187/work/tensorboard_data_server-0.7.0-py3-none-manylinux2014_x86_64.whl#sha256=c166a9f297fa12121b89b94be4a4cc150aa7996c9598410ba057ecd592eea8c7
+tensorflow @ file:///tensor_cpu_c/tensorflow-split_1760019407640/work/tensorflow_pkg/tensorflow-2.19.1-cp311-cp311-linux_x86_64.whl#sha256=3ab9fb5688301c1050ff34a7a70fdea8ae6a9777c13afa683d8b7b7fed992a46
+tensorflow-io-gcs-filesystem==0.37.1
+termcolor @ file:///home/conda/feedstock_root/build_artifacts/termcolor_1746039537955/work
+threadpoolctl==3.6.0
+typing_extensions @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_typing_extensions_1756220668/work
+tzdata==2025.2
+urllib3 @ file:///home/conda/feedstock_root/build_artifacts/urllib3_1750271362675/work
+websockets==15.0.1
+Werkzeug @ file:///home/conda/feedstock_root/build_artifacts/werkzeug_1733160440960/work
+wrapt==2.0.0
+yfinance==0.2.66
+zipp @ file:///home/conda/feedstock_root/build_artifacts/zipp_1749421620841/work
+zstandard @ file:///home/task_175818878877641/conda-bld/zstandard_1758189073277/work
