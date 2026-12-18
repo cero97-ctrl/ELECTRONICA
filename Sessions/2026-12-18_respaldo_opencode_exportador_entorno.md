@@ -85,13 +85,27 @@ C del plan de migración como flujo de 3 capas con test y diagrama ISO 5807.
   ISO 5807 con `execution/generar_diagrama_flujo.py` en
   `docs/AGENTE_IA/exportar_entorno_flujo.{tex,pdf}`: 5 páginas, 0 líneas `!`,
   0 `Overfull`, 0 solapes (`verificar_pdf.py` → `status: ok`).
+- **Limpieza de credencial heredada (mismo día, tras revisar la bitácora del
+  2026-12-07):** la entrada `google` de `~/.local/share/opencode/auth.json`
+  (clave almacenada de 39 caracteres) era la que causaba `HTTP 400 /
+  API_KEY_INVALID` y tenía precedencia sobre `GOOGLE_API_KEY` del entorno; se
+  eliminó de `auth.json` conservando `opencode`, `groq`, `openrouter` y
+  `deepseek`, modo 0600 y JSON válido. `opencode auth list --format json`
+  muestra `google` únicamente como `GOOGLE_API_KEY` (environment).
+  - Respaldo regenerado con `flujo_exportar_entorno.py --destino
+    /home/cero/RESPALDO_OPENCODE --forzar`: 819 archivos, 3 716 463 bytes;
+    `opencode_credenciales.tar.gz` SHA-256
+    `562f2cf3433675fb2e368c90a0d9caa54012b4d0e071945af3cb09ec1b641bb5`;
+    `sha256sum -c` y `--check` en verde; el `auth.json` dentro del tar ya no
+    lleva la entrada `google`.
 
 ## Pendientes
 - Mover `/home/cero/RESPALDO_OPENCODE` a un disco externo (idealmente cifrado) y,
   tras verificarlo allí, borrarlo de `~/` — lo hará el operador cuando consiga
   el disco.
-- Verificar en la PC nueva la entrada `google` de `auth.json` vs.
-  `GOOGLE_API_KEY` del `.env` (la bitácora del 2026-12-07 la daba por eliminada).
+- Verificar en la PC nueva que `GOOGLE_API_KEY` del `.env` es la única credencial
+  de Google (la entrada `google` heredada ya se eliminó de `auth.json` y del
+  respaldo regenerado).
 - Restaurar credenciales/config en destino según `README_RESTAURACION.md` del
   propio respaldo (incluye renovar `gh auth login --insecure-storage` si aparece
   401 en arranque en frío).
