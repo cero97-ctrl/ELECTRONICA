@@ -35,7 +35,10 @@ transferencia de respaldos y dejar el entorno 100% operativo.
 - **Git:** repo en `origin/master` (0/0), último commit `bffe7d1`; untracked
   intencional `cursos/LABORATORIO_I_FISICA/practicas/web/` presente. La PC nueva
   no tenía `~/.gitconfig`; se configuró la identidad global acordada con la
-  historia del repo (`CESAR RODRIGUEZ <cero97@yahoo.com>`).
+  historia del repo (`CESAR RODRIGUEZ <cero97@yahoo.com>`). El remoto HTTPS
+  falló al hacer push sin credential helper; se resolvió con
+  `gh auth setup-git` (helper de `gh` en `~/.gitconfig`) y el push de
+  `4bd8ef9` quedó en `origin/master`.
 - **Brechas detectadas:** `pdflatex` no instalado; `gh` CLI no instalado
   (`hosts.yml` sí); `telegram_gateway.service` no registrado en systemd;
   `~/.npm-global/bin` fuera del PATH de shell (el MCP platformio usa ruta
