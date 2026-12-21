@@ -64,3 +64,5 @@ preparación de la transferencia de los respaldos; pausa por falta de pendrive.
   borrar las copias de `~/` tras verificar; mantener la passphrase separada.
 - El commit de esta bitácora queda local (1 por delante de `origin/master`); no
   se hizo push adicional.
+- **Cerrado 2026-12-21:** la transferencia a la PC nueva y la clonación de
+  ELECTRONICA se completaron; ver `Sessions/2026-12-21_verificacion_entorno_pc_nueva.md`.

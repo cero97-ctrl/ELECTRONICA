@@ -1,17 +1,18 @@
 [Unit]
 Description=Telegram Gateway MCP Orchestrator
-After=network.target
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 Type=simple
 User=cero
-WorkingDirectory=/home/cero/MEGA/VS_CODE_WORKSPACE/ELECTRONICA
-# Asegúrate de usar el ejecutable python del entorno virtual (.venv)
-ExecStart=/home/cero/MEGA/VS_CODE_WORKSPACE/ELECTRONICA/.venv/bin/python /home/cero/MEGA/VS_CODE_WORKSPACE/ELECTRONICA/flujo_telegram.py
+WorkingDirectory=/home/cero/ELECTRONICA
+# Python del entorno conda elect_env (no hay .venv en la PC nueva)
+ExecStart=/home/cero/anaconda3/envs/elect_env/bin/python /home/cero/ELECTRONICA/flujo_telegram.py
+Environment=PATH=/home/cero/anaconda3/envs/elect_env/bin:/home/cero/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Restart=always
 RestartSec=5
-# Si usas variables de entorno necesarias a nivel sistema, puedes especificarlas aquí,
-# pero como estás usando python-dotenv (.env) no es estrictamente necesario declararlas todas aquí.
+# Las variables de entorno (tokens) las carga flujo_telegram.py vía python-dotenv desde .env
 
 [Install]
 WantedBy=multi-user.target
