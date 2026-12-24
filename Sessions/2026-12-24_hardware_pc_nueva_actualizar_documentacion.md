@@ -80,7 +80,8 @@ RAM, SSD 512 GB, sin GPU dedicada).
     existe (no cambia la medición en la máquina vieja) y si no cae a la raíz del
     repo; 2 aserciones nuevas en `execution/test_auditar_entornos.py` (75, 0
     fallos). Nota de estado en `docs/ENTORNOS_CONDA/README.md`.
-  - `texto` (50 hallazgos): todos `；` (U+FF1B) en 10 fuentes **privadas** de
+  - `texto` (50 hallazgos): todos U+FF1B (punto y coma de ancho completo) en
+    10 fuentes **privadas** de
     cuestionarios (gitignored por `.gitignore:75`, llegaron por el tar de
     transferencia del 2026-12-21, no por git) + 1 cita didáctica en
     `Sessions/2026-11-25_diagnostico_entorno.md`. Se corrigieron los 49 reales a
@@ -101,11 +102,41 @@ RAM, SSD 512 GB, sin GPU dedicada).
   servicio está `active` y sin `409 Conflict` en el journal. El pendiente de
   detenerlo en la laptop vieja queda **cerrado** (el usuario tenía razón).
 
+### Continuación 2 (2026-12-24): pendrive MIGRACION y estado de los respaldos
+- **Pendrive revisado** (`sdb`, 3,8 GB, vfat, label `MIGRACION`, montado en
+  `/media/cero/MIGRACION`): contiene `electronica_transfer_2026-12-19.tar`
+  (105 MB) + `.sha256`. **Intacto**: sha256 coincide con el manifest y con la
+  copia de `~`. dmesg avisa «not properly unmounted» (metadatos FAT; los datos
+  verificados están bien).
+- **El pendiente «respaldos a disco externo cifrado» NO está cumplido**: el
+  pendrive es vfat **sin cifrar** y el tar de transferencia es **plano** y
+  contiene credenciales (`RESPALDO_OPENCODE/opencode_credenciales.tar.gz`) y
+  una copia del respaldo cifrado.
+- **El respaldo cifrado existe y es válido, pero está en el disco interno**:
+  `~/RESPALDO_PRIVADO_ELECTRONICA/datos_privados_electronica.tar.gz.gpg`
+  (52 MB, GPG AES-256, del 2026-12-18, modo 0600; passphrase en
+  `~/.respaldo_privado.pass`). Verificado: `sha256sum -c` ✓ y
+  `flujo_respaldar_datos_privados.py --check` → «respaldo cifrado verificado:
+  353 archivos, 55399050 bytes», exit 0.
+- **`texto` volvió a fallar (1 hallazgo)**: el literal U+FF1B se me había
+  colado en la propia bitácora de esta sesión (continuación 1, línea que
+  describía los 50 hallazgos). Corregido quitando el literal (no se añadió
+  exención nueva). `verificar_texto.py` → 0 hallazgos.
+- **Los 4 avisos de la auditoría SIGUEN abiertos** (pasada completa de este
+  turno: directivas 9 planificadas · peso_git 353 MB/10 ≥5 MB · pdf_stale 42
+  PDF sin `.tex` · estado_sesion 1 vista sin log). No son fallos y no bloquean,
+  pero no se han resuelto: cada uno exige una decisión del usuario (peso_git:
+  `git rm --cached` vs reescribir historia; pdf_stale: caso por caso).
+
 ## Pendientes
 - FreeCAD vía MCP: listo para retomar (instalar flatpak GUI + configurar
   `freecad-mcp` por `uvx`), sin fecha fijada (decisión 5.2: "para después").
-- Pendiente heredado de `2026-12-21` aún abierto: mover respaldos a disco
-  externo cifrado.
+- **Respaldos en disco externo (heredado de 2026-12-21, revisado 2026-12-24):**
+  el respaldo cifrado GPG es válido pero vive en `~/RESPALDO_PRIVADO_ELECTRONICA`
+  (disco interno); el pendrive `MIGRACION` es vfat sin cifrar y trae el tar de
+  transferencia PLANO con credenciales. Falta decidir: copiar el `.gpg` al
+  pendrive (cifrado a nivel de fichero, sin passphrase en el pendrive),
+  reformatear el pendrive como LUKS, o aceptar el riesgo y cerrarlo.
 - Avisos de la auditoría (no bloquean): directivas (9 capacidades declaradas con
   `Status: planificado`), peso_git (353 MB, 10 ficheros ≥ 5 MB), pdf_stale (42
   PDF sin `.tex` del mismo nombre), estado_sesion (1 vista sin log).
