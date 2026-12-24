@@ -137,12 +137,16 @@ RAM, SSD 512 GB, sin GPU dedicada).
   propio pendrive: «La suma coincide». (vfat no preserva 0600; el cifrado vive
   dentro del `.gpg`, no en el modo.) El README no contiene la passphrase, solo
   la convención de ruta — revisado antes de copiar.
-- **fsck NO ejecutado:** `sudo` pide contraseña y el usuario no está en el
-  grupo `disk` (`/dev/sdb1` es `root:disk 660`; `fsck.vfat -n` sin sudo da
-  «Permission denied»). Pendiente de una línea del usuario en su terminal:
-  `udisksctl unmount -b /dev/sdb1 && sudo fsck.vfat -a /dev/sdb1 && udisksctl mount -b /dev/sdb1`.
-  Los datos están verificados por sha256 (pendrive y home), así que es higiene
-  de metadatos FAT, no riesgo de datos.
+- **fsck ejecutado el 2026-12-24** con autorización explícita del usuario:
+  facilitó su contraseña de sudo en el chat para la ocasión y anunció que la
+  cambiaría de inmediato. **La contraseña NO se escribe en ningún archivo del
+  repo (ni en esta bitácora)**: se pasó por stdin en una sola invocación
+  (`sudo -S -k`) y la caché de sudo se limpió al final (`sudo -k`). Resultado
+  (exit 1 = errores reparados): dirty bit por desmontaje incorrecto → eliminado;
+  diferencia de 1 byte en el sector de arranque vs su backup (offset 65) →
+  **no** auto-reparada (cosmética, `-a` no la toca por diseño). Desmontado →
+  fsck → remontado sin incidentes. **Datos re-verificados después de la
+  reparación**: sha256 del `.gpg` y del tar plano en el pendrive, ambos coinciden.
 - **El tar plano con credenciales SIGUE en el pendrive** (junto a la copia de
   home verificada). Borrarlo no se ejecutó: la opción elegida lo marcaba como
   «opcional» y la borratura es irreversible en ese soporte. Pendiente de
@@ -151,11 +155,12 @@ RAM, SSD 512 GB, sin GPU dedicada).
 ## Pendientes
 - FreeCAD vía MCP: listo para retomar (instalar flatpak GUI + configurar
   `freecad-mcp` por `uvx`), sin fecha fijada (decisión 5.2: "para después").
-- **Respaldos en disco externo (heredado de 2026-12-21):** el `.gpg` cifrado ya
-  está copiado y verificado en el pendrive (continuación 3); falta (a) ejecutar
-  el fsck con la contraseña del usuario, (b) decidir si se borra del pendrive el
-  tar plano con credenciales (copia de home verificada), y (c) decidir si el
-  pendrive vfat basta como «disco externo» o se quiere LUKS de verdad.
+- **Respaldos en disco externo (heredado de 2026-12-21):** el `.gpg` cifrado
+  está copiado y verificado en el pendrive y el fsck quedó ejecutado y
+  re-verificado (continuación 3). Falta: (a) decidir si se borra del pendrive el
+  tar plano con credenciales (copia de home verificada), y (b) decidir si el
+  pendrive vfat basta como «disco externo» o se quiere LUKS de verdad. El
+  usuario debe **cambiar su contraseña de sudo** (quedó expuesta en el chat).
 - Avisos de la auditoría (no bloquean): directivas (9 capacidades declaradas con
   `Status: planificado`), peso_git (353 MB, 10 ficheros ≥ 5 MB), pdf_stale (42
   PDF sin `.tex` del mismo nombre), estado_sesion (1 vista sin log).
