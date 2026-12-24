@@ -1,0 +1,555 @@
+\documentclass[11pt,a4paper]{article}
+
+% ── Codificación, fuentes y lenguaje ───────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[default,scale=0.95]{sourcesanspro}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+
+% ── Geometría y espaciado ─────────────────────────────────────────────────────
+\usepackage[top=2.2cm, bottom=2.5cm, left=2.2cm, right=2.2cm, headheight=15pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.18}
+\usepackage{parskip}
+
+% ── Matemáticas y unidades ────────────────────────────────────────────────────
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{siunitx}
+
+% ── Circuitos ─────────────────────────────────────────────────────────────────
+\usepackage[european, straightvoltages]{circuitikz}
+
+% ── Tablas ────────────────────────────────────────────────────────────────────
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{needspace}
+\usepackage{colortbl}
+\usepackage{enumitem}
+
+% ── Colores, cajas e iconos ───────────────────────────────────────────────────
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+\usepackage{fontawesome5}
+\usepackage{graphicx}
+
+% ── Listados de código (dark-mode infográfico) ────────────────────────────────
+%   Estilo base: fondo oscuro con números de línea. Los bloques lstlisting se
+%   envuelven automáticamente en una caja tcolorbox redondeada.
+\usepackage{listings}
+
+% ── Secciones con barra de color (infografía) ────────────────────────────────
+\usepackage{titlesec}
+\titleformat{\section}
+  {\normalfont\LARGE\bfseries\color{azulNoche}}
+  {\colorbox{cyanNeon}{\color{fondoOscuro}\thesection}}{0.7em}{}
+  [\vspace{2pt}\color{cyanNeon}\rule{\linewidth}{1.8pt}]
+\titlespacing*{\section}{0pt}{24pt}{10pt}
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsection}}{0.7em}{}
+  [\vspace{1pt}\color{grisLinea}\rule{\linewidth}{0.6pt}]
+\titlespacing*{\subsection}{0pt}{14pt}{6pt}
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsubsection}}{0.7em}{}
+\titlespacing*{\subsubsection}{0pt}{10pt}{4pt}
+
+% ── Cabeceras y pies de página ────────────────────────────────────────────────
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[C]{%
+  \begin{minipage}{\linewidth}
+    \vspace{2pt}
+    \color{cyanNeon}\rule{\linewidth}{1.2pt}\\[2pt]
+    \centering\color{grisTexto}\footnotesize
+    Página \thepage\ de \pageref{LastPage}
+  \end{minipage}%
+}
+
+% ── Hiperenlaces ──────────────────────────────────────────────────────────────
+\usepackage[colorlinks=true, linkcolor=azulNoche, urlcolor=cyanNeon]{hyperref}
+\sloppy
+\emergencystretch 3em
+
+% ── Paleta de colores — tecnológico dark-mode ──────────────────────────────────
+\definecolor{fondoOscuro}{HTML}{0D1B2A}%             Dark navy — fondo banda título
+\definecolor{verdeTurquesa}{HTML}{004D40}%           Verde turquesa — bandas de marca
+\definecolor{azulNoche}{HTML}{1B3A6B}%               Midnight blue — secciones, marcos
+\definecolor{azulMedio}{HTML}{2A5298}%               Azul medio — variante de acento
+\definecolor{cyanNeon}{HTML}{00C8E0}%                Cyan eléctrico — acentos primarios
+\definecolor{verdeSignal}{HTML}{00B887}%             Verde señal — fortalezas, éxito
+\definecolor{naranjaVivo}{HTML}{FF7043}%             Naranja vivo — mejoras, advertencias
+\definecolor{rojoAlerta}{HTML}{E53935}%              Rojo alerta — errores
+\definecolor{grisPapel}{HTML}{F4F6FA}%               Fondo tarjetas claras
+\definecolor{grisLinea}{HTML}{C8D0E0}%               Bordes sutiles
+\definecolor{grisTexto}{HTML}{6B7A99}%               Texto secundario
+\definecolor{amarilloNota}{HTML}{FFB300}%            Notas / advertencias doradas
+\definecolor{codigoFondo}{HTML}{1E2D3D}%             Fondo del bloque de código
+\definecolor{codigoComentario}{HTML}{7A8FA6}%        Comentarios
+\definecolor{codigoCadena}{HTML}{FF9D5C}%            Cadenas / strings
+\definecolor{codigoKeyword}{HTML}{00C8E0}%           Palabras clave
+\definecolor{codigoNumero}{HTML}{00E5A0}%            Números
+
+% ── Banda de título: portada infográfica ──────────────────────────────────────
+%   Diseño en 2 capas: banda de color (por defecto fondo oscuro) + franja de
+%   acento cyan abajo. Uso: \bandaTitulo[color]{título}{subtítulo}.
+%   El icono se puede cambiar con \renewcommand{\iconoBanda}{...} (FontAwesome).
+\newcommand{\iconoBanda}{microchip}
+\newcommand{\bandaTitulo}[3][fondoOscuro]{%
+  \begin{tcolorbox}[
+    enhanced,
+    colback=#1, colframe=#1,
+    boxrule=0pt, arc=8pt, outer arc=8pt,
+    width=\linewidth,
+    top=18pt, bottom=6pt, left=14pt, right=14pt,
+    borderline south={3.5pt}{0pt}{cyanNeon},
+  ]
+    \begin{minipage}[c]{0.07\linewidth}
+      \centering
+      \textcolor{cyanNeon}{\fontsize{30}{30}\selectfont\faIcon{\iconoBanda}}
+    \end{minipage}%
+    \hspace{8pt}%
+    \begin{minipage}[c]{0.88\linewidth}
+      {\fontsize{20}{24}\selectfont\bfseries\color{white}#2}\par\vspace{5pt}%
+      \textcolor{cyanNeon!80!white}{\small\faIcon{angle-right}~#3}%
+    \end{minipage}
+    \vspace{4pt}
+  \end{tcolorbox}%
+  \vspace{8pt}%
+}
+
+% ── Tarjetas de datos (infografía) ────────────────────────────────────────────
+\tcbset{
+  tarjetaDato/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=grisPapel, colframe=azulNoche,
+    boxrule=1pt,
+    fonttitle=\bfseries\small, coltitle=white,
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={
+      colback=azulNoche, colframe=azulNoche,
+      arc=4pt, boxrule=0pt,
+    },
+    drop fuzzy shadow=azulNoche!30!white,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  tarjetaIcono/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=white, colframe=grisLinea, boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    borderline west={3pt}{0pt}{cyanNeon},
+    drop fuzzy shadow=azulNoche!25!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaTitulo/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulNoche!10!grisPapel, colframe=azulNoche,
+    boxrule=1pt,
+    fonttitle=\bfseries, coltitle=white,
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={
+      colback=azulNoche, colframe=azulNoche,
+      arc=4pt, boxrule=0pt,
+    },
+    drop fuzzy shadow=azulNoche!25!white,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  cajaContenido/.style={
+    enhanced, breakable,
+    arc=5pt, outer arc=5pt,
+    colback=grisPapel, colframe=grisLinea,
+    boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaFortaleza/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=verdeSignal!8!white, colframe=verdeSignal,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{verdeSignal},
+    fonttitle=\bfseries\small, coltitle=verdeSignal!70!black,
+    drop fuzzy shadow=verdeSignal!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaMejora/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=naranjaVivo!8!white, colframe=naranjaVivo,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{naranjaVivo},
+    fonttitle=\bfseries\small, coltitle=naranjaVivo!80!black,
+    drop fuzzy shadow=naranjaVivo!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaRecomendacion/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=cyanNeon!6!white, colframe=cyanNeon!60!azulNoche,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    drop fuzzy shadow=azulNoche!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+}
+
+% ── Ícono + texto (encabezados de sección y elementos) ────────────────────────
+\newcommand{\iconotexto}[2]{\textcolor{cyanNeon}{\faIcon{#1}}~#2}
+
+% ── Listados de código: estilo dark + auto-envoltura ─────────────────────────
+\lstdefinestyle{estiloCodigo}{
+    backgroundcolor=\color{codigoFondo},
+    basicstyle=\ttfamily\small\color{white},
+    commentstyle=\color{codigoComentario}\itshape,
+    stringstyle=\color{codigoCadena},
+    keywordstyle=\color{codigoKeyword}\bfseries,
+    numberstyle=\tiny\color{codigoComentario},
+    numbers=left,
+    numbersep=10pt,
+    showstringspaces=false,
+    breaklines=true,
+    breakatwhitespace=false,
+    tabsize=4,
+    frame=none,
+    captionpos=b,
+    aboveskip=6pt,
+    belowskip=4pt,
+    xleftmargin=14pt,
+    framexleftmargin=14pt,
+    literate=
+      {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+      {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+      {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {ü}{{\"u}}1 {Ü}{{\"U}}1
+      {¿}{{?`}}1 {¡}{{!`}}1
+}
+\lstdefinestyle{estiloPython}{
+    style=estiloCodigo,
+    language=Python,
+}
+\lstset{style=estiloCodigo}
+\BeforeBeginEnvironment{lstlisting}{%
+  \begin{tcolorbox}[
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=codigoFondo, colframe=azulNoche,
+    boxrule=1pt,
+    drop fuzzy shadow=azulNoche!25!white,
+    top=2pt, bottom=2pt, left=0pt, right=0pt,
+    colupper=white, coltext=white,
+  ]%
+}
+\AfterEndEnvironment{lstlisting}{\end{tcolorbox}}
+
+% ── Cajas de contenido temáticas ──────────────────────────────────────────────
+\newtcolorbox{cajaRecuerda}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulNoche!10!grisPapel,
+    colframe=azulNoche, boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{info-circle}~Recuerda},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=azulNoche, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!25!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaConcepto}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=verdeSignal!8!white,
+    colframe=verdeSignal, boxrule=1pt,
+    borderline west={4pt}{0pt}{verdeSignal},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{lightbulb}~Concepto clave},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=verdeSignal!80!black, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=verdeSignal!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaEjemplo}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=cyanNeon!5!white,
+    colframe=cyanNeon!70!azulNoche, boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small\color{fondoOscuro},
+    title={\faIcon{code}~Ejemplo},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=cyanNeon, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaEjercicio}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulMedio!7!white,
+    colframe=azulMedio, boxrule=1pt,
+    borderline west={4pt}{0pt}{azulMedio},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{pencil-alt}~Ejercicio},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=azulMedio, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaReto}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=naranjaVivo!6!white,
+    colframe=naranjaVivo, boxrule=1pt,
+    borderline west={4pt}{0pt}{naranjaVivo},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{fire}~Reto},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=naranjaVivo, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=naranjaVivo!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+% ── Indicadores de dificultad ─────────────────────────────────────────────────
+\newcommand{\facil}{\textcolor{verdeSignal}{\faIcon{circle}\,\textbf{Fácil}}}
+\newcommand{\intermedio}{\textcolor{naranjaVivo}{\faIcon{circle}\,\textbf{Intermedio}}}
+\newcommand{\dificil}{\textcolor{rojoAlerta}{\faIcon{circle}\,\textbf{Difícil}}}
+
+% ─────────────────────────────────────────────────────────────────────────────
+
+\fancyhead[L]{\small\color{azulNoche}\textbf{ELECTRÓNICA} --- Tenstorrent y ELECTRONICA}
+\fancyhead[R]{\small\color{grisTexto}24/12/2026}
+\renewcommand{\headrulewidth}{0pt}
+
+\begin{document}
+
+\renewcommand{\iconoBanda}{shield-alt}
+\bandaTitulo[fondoOscuro]{Tenstorrent y ELECTRONICA: dos formas de cómputo determinista}{Del silicio con SRAM y NoC explícitas a la orquestación en tres capas: qué se parecen y qué no}
+
+\begin{tcolorbox}[cajaTitulo, title=Resumen ejecutivo]
+\textbf{Tenstorrent} es una empresa canadiense de semiconductores para IA que
+diseña aceleradores con núcleos \textbf{Tensix}, memoria \textbf{SRAM} gestionada
+por software y una red de interconexión (\textbf{NoC}) con rutas explícitas. Su
+apuesta es que el software mande sobre el movimiento de datos y el tiempo de
+ejecución, en lugar de esconderlos tras cachés y planificadores opacos.
+
+\textbf{ELECTRONICA} no fabrica silicio: es un espacio de trabajo de IA y
+automatización. Su determinismo no está en el hardware sino en el flujo de
+decisión: directivas YAML (capa 1), orquestación delgada (capa 2) y scripts
+deterministas (capa 3). El LLM es un orquestador probabilístico acotado por
+validadores; la lógica de negocio vive en funciones puras y scripts repetibles.
+
+La coincidencia es de \emph{principio}: ambas arquitecturas sacan la decisión del
+lugar opaco y la ponen en reglas explícitas. La diferencia es de \emph{dominio}:
+Tenstorrent persigue determinismo de datos y tiempos en silicio; ELECTRONICA
+persigue determinismo de resultado y trazabilidad en software.
+\end{tcolorbox}
+
+\section{\iconotexto{question-circle}{La tesis en una frase}}
+
+\begin{cajaConcepto}
+\textbf{Tenstorrent hace determinista el movimiento de los datos;} ELECTRONICA
+hace determinista la cadena de decisión y ejecución, y encierra al LLM en una
+capa delgada que no decide reglas de negocio.
+\end{cajaConcepto}
+
+\section{\iconotexto{microchip}{Cómputo determinista por software en Tenstorrent}}
+
+Tenstorrent nació en Toronto en 2016 (cofundadores: Ljubisa Bajic, Milos
+Trajkovic e Ivan Hamer). Desde 2023 su CEO es \textbf{Jim Keller}, arquitecto de
+chips conocido por su trabajo en AMD, Apple y Tesla. La empresa diseña
+aceleradores de IA y licencia núcleos RISC-V; su pila de software es open source.
+
+La etiqueta \emph{<<Arquitecto del Cómputo Determinista por Software>>} se usa en
+este documento como lectura de su propuesta, no como lema oficial verificado
+(véase la nota de fuentes al final). Lo que sí es verificable en su diseño
+público son estos rasgos:
+
+\begin{itemize}
+  \item \textbf{Tensix core:} núcleo con varios RISC-V pequeños de control
+        (\emph{baby RISC-V}), un motor matemático orientado a matrices y tensores,
+        y \textbf{SRAM local} dimensionada para operar sobre \emph{tiles}.
+  \item \textbf{SRAM explícita, sin jerarquía de caché oculta:} el programa
+        decide qué datos residen en qué SRAM y cuándo se mueven. No hay una
+        caché que decida por su cuenta ni un planificador hardware que reordene
+        el trabajo a espaldas del software.
+  \item \textbf{NoC (Network-on-Chip):} los paquetes viajan por una red en malla
+        con rutas, multidifusión y sincronización configuradas explícitamente.
+        El movimiento de datos forma parte del programa.
+  \item \textbf{Modelo de flujo de datos:} el programador describe operaciones y
+        transferencias; el compilador y las bibliotecas las asignan a los
+        núcleos y a la red de forma predecible.
+  \item \textbf{Pila de software abierta:} \textbf{TT-Metalium} (nivel bajo de
+        kernels), \textbf{TT-NN} (operadores de redes neuronales) y
+        \textbf{TT-Forge/TT-MLIR} (compilador basado en MLIR), con RISC-V como
+        ISA abierta.
+\end{itemize}
+
+\begin{cajaConcepto}
+En Tenstorrent el programa no reza para que el hardware acierte: le dice
+dónde va cada dato, por qué camino viaja y qué núcleo lo procesa.
+\end{cajaConcepto}
+
+\section{\iconotexto{layer-group}{Los tres pilares del determinismo en ELECTRONICA}}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.18\linewidth} >{\raggedright\arraybackslash}p{0.30\linewidth} X}
+\toprule
+\textbf{Capa} & \textbf{Dónde vive} & \textbf{Papel determinista} \\
+\midrule
+\textbf{1. Directivas} & \path{directives/*.yaml} &
+SOP en lenguaje natural: objetivo, entradas, pasos, salidas y casos límite. Es
+el contrato de \emph{qué} hacer. \\
+\textbf{2. Orquestación} & \path{flujo_*.py}, \path{mcp_*_server.py} &
+Enruta, valida entradas y salidas, encadena pasos y guarda estado. Es delgada
+a propósito: no inventa lógica de negocio. \\
+\textbf{3. Ejecución} & \path{execution/*.py} &
+Scripts con una responsabilidad, argumentos por CLI, salida JSON, códigos de
+salida y funciones puras: \emph{cómo} se hace. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Mecanismos concretos que sostienen el determinismo en el repo:
+
+\begin{itemize}
+  \item \textbf{Enrutador puro:} \path{execution/enrutador.py} decide
+        tier y modelo con una función pura del descriptor
+        (\texttt{--task}, tokens medidos, criticidad, visión). El mismo
+        descriptor produce siempre la misma decisión; no se elige el modelo
+        ``a ojo'' en el chat.
+  \item \textbf{Álgebra de veredictos:} \path{execution/veredicto_algebra.py}
+        define que gana el peor estado, nunca un promedio, y la comparten las
+        dos auditorías. Un único lugar de verdad evita que dos criterios
+        diverjan en silencio.
+  \item \textbf{Validación antes de actuar:} los scripts fallan ruidosamente con
+        códigos de salida categorizados; los flujos validan sus propias salidas
+        y tienen presupuesto de reintentos máximo de 3.
+  \item \textbf{Trazabilidad append-only:} los registros
+        \path{session_log_*.jsonl} son la fuente de verdad; los
+        \path{run_state*.json} son vistas derivadas revisables y purgables.
+  \item \textbf{Retry budget acotado:} ante fallo de servicio hay fallback
+        cost-aware, pero nunca reintentos infinitos.
+\end{itemize}
+
+\begin{cajaConcepto}
+En ELECTRONICA el LLM decide poco y escribe casi nada: la decisión vive en una
+función pura y la ejecución en un script repetible.
+\end{cajaConcepto}
+
+\section{\iconotexto{balance-scale}{Tabla comparativa}}
+
+\begin{center}
+\footnotesize
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.17\linewidth} X X}
+\toprule
+\textbf{Dimensión} & \textbf{Tenstorrent} & \textbf{ELECTRONICA} \\
+\midrule
+\textbf{Naturaleza} & Hardware y compilador: silicio para IA y pila de software &
+Marco de orquestación y scripts: directivas, flujos y ejecución en Python \\
+\textbf{Unidad de trabajo} & Núcleo Tensix y rejilla de núcleos sobre una NoC &
+Script determinista de \path{execution/} invocado por un flujo \\
+\textbf{Fuente de determinismo} & SRAM y rutas NoC gestionadas explícitamente;
+flujo de datos predecible &
+Funciones puras, validación de entradas/salidas, enrutador puro y reglas en
+código \\
+\textbf{Papel del software} & TT-Metalium (kernels), TT-NN (operadores),
+TT-Forge/TT-MLIR (compilador) &
+Directivas YAML (SOP), orquestación delgada y scripts CLI \\
+\textbf{Interfaz} & Kernels, grafos compilados y operaciones sobre tensores &
+Argumentos CLI $\rightarrow$ salida JSON y código de salida \\
+\textbf{Papel de la IA} & La IA es la carga que se ejecuta en el acelerador &
+El LLM es el orquestador probabilístico; la lógica de negocio se saca de los
+prompts \\
+\textbf{Contención de fallos} & Planificación explícita de recursos y rutas;
+el software controla la colocación de datos &
+Validadores deterministas que vetarían al LLM; veredicto = peor estado;
+\texttt{no\_verificado} nunca da verde \\
+\textbf{Observabilidad} & Perfiles, visualizadores y tiempo de ejecución
+medible &
+Logs append-only, auditorías de repo y sistema, telemetría en
+\path{.tmp/routing_log.jsonl} \\
+\textbf{Apertura} & ISA RISC-V y pila de software open source &
+Directivas, scripts, tests y reglas deterministas públicas en el repo \\
+\textbf{Límite} & El host, la memoria externa y la escala multi-chip siguen
+introduciendo variabilidad &
+Los scripts son deterministas, pero el LLM que los orquesta no lo es: se acota,
+no se hace determinista \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{\iconotexto{lightbulb}{Lecciones transferibles}}
+
+\begin{enumerate}
+  \item \textbf{El determinismo se diseña, no se parchea.} Tenstorrent no
+        promete que el hardware será fiable por suerte: elimina la caché oculta
+        y hace que software y compilador manden. En ELECTRONICA, si una regla
+        importa, vive en una directiva y en código, no en la esperanza de que el
+        LLM obedezca.
+  \item \textbf{Capa inteligente delgada, motor determinista grueso.} En un
+        chip, la inteligencia está en cómo se colocan los datos; en el repo, en
+        cómo se enrutan y validan las tareas. En ambos casos la parte
+        ``creativa'' es pequeña y está rodeada de contrato.
+  \item \textbf{Interfaz explícita y verificable.} Un kernel declara sus
+        operaciones y transferencias; un script declara su CLI, su JSON y su
+        código de salida. Lo que no tiene contrato no se puede comprobar.
+  \item \textbf{Trazabilidad como parte del diseño.} Sin observabilidad, el
+        determinismo es una afirmación sin evidencia. Los logs append-only y las
+        auditorías cumplen el papel del perfilador y el visualizador.
+  \item \textbf{Cuidado con la analogía.} Tenstorrent hace predecible el
+        \emph{movimiento de datos y el tiempo}; ELECTRONICA hace predecible el
+        \emph{resultado de scripts}. Un modelo de lenguaje no se vuelve
+        determinista por ponerlo en una arquitectura: se lo aísla en una capa que
+        no decide reglas.
+\end{enumerate}
+
+\section{\iconotexto{flag-checkered}{Conclusión}}
+
+\begin{cajaConcepto}
+Tenstorrent y ELECTRONICA llegan al mismo reflejo desde extremos opuestos: si
+algo importa, que sea explícito, medible y repetible. Tenstorrent lo baja al
+silicio con SRAM y NoC bajo control del software; ELECTRONICA lo baja al flujo
+con directivas, orquestación delgada y ejecución determinista. La diferencia es
+de dominio, no de filosofía: en un caso se controla el dato, en el otro se
+controla la decisión.
+\end{cajaConcepto}
+
+\section{\iconotexto{info-circle}{Nota de fuentes y vigencia}}
+
+\begin{cajaRecuerda}
+Documento elaborado el 24/12/2026 a partir de conocimiento general sobre
+Tenstorrent. En la sesión de redacción la búsqueda web devolvió HTTP 503 y el
+sitio oficial respondió HTTP 429, así que no se pudo verificar en línea el lema
+citado ni las especificaciones exactas de cada tarjeta. Para cifras de producto
+(número de núcleos, memoria, interfaces) debe consultarse la documentación
+oficial del fabricante. La expresión ``Arquitecto del Cómputo Determinista por
+Software'' se atribuye como lectura divulgada en español, no como cita textual
+confirmada del fabricante.
+\end{cajaRecuerda}
+
+\subsection{Referencias recomendadas}
+\begin{itemize}
+  \item Sitio oficial de Tenstorrent: \url{https://tenstorrent.com}
+  \item Documentación y código de TT-Metalium / TT-NN:
+        \url{https://github.com/tenstorrent/tt-metal}
+  \item Compilador TT-MLIR: \url{https://github.com/tenstorrent/tt-mlir}
+  \item Compilador TT-Forge: \url{https://github.com/tenstorrent/tt-forge}
+\end{itemize}
+
+\end{document}

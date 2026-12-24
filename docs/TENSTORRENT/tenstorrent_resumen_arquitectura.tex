@@ -1,0 +1,572 @@
+\documentclass[11pt,a4paper]{article}
+
+% ── Codificación, fuentes y lenguaje ───────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[default,scale=0.95]{sourcesanspro}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+
+% ── Geometría y espaciado ─────────────────────────────────────────────────────
+\usepackage[top=2.2cm, bottom=2.5cm, left=2.2cm, right=2.2cm, headheight=15pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.18}
+\usepackage{parskip}
+
+% ── Matemáticas y unidades ────────────────────────────────────────────────────
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{siunitx}
+
+% ── Circuitos ─────────────────────────────────────────────────────────────────
+\usepackage[european, straightvoltages]{circuitikz}
+
+% ── Tablas ────────────────────────────────────────────────────────────────────
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{needspace}
+\usepackage{colortbl}
+\usepackage{enumitem}
+
+% ── Colores, cajas e iconos ───────────────────────────────────────────────────
+\usepackage[dvipsnames]{xcolor}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins, breakable}
+\usepackage{fontawesome5}
+\usepackage{graphicx}
+
+% ── Listados de código (dark-mode infográfico) ────────────────────────────────
+%   Estilo base: fondo oscuro con números de línea. Los bloques lstlisting se
+%   envuelven automáticamente en una caja tcolorbox redondeada.
+\usepackage{listings}
+
+% ── Secciones con barra de color (infografía) ────────────────────────────────
+\usepackage{titlesec}
+\titleformat{\section}
+  {\normalfont\LARGE\bfseries\color{azulNoche}}
+  {\colorbox{cyanNeon}{\color{fondoOscuro}\thesection}}{0.7em}{}
+  [\vspace{2pt}\color{cyanNeon}\rule{\linewidth}{1.8pt}]
+\titlespacing*{\section}{0pt}{24pt}{10pt}
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsection}}{0.7em}{}
+  [\vspace{1pt}\color{grisLinea}\rule{\linewidth}{0.6pt}]
+\titlespacing*{\subsection}{0pt}{14pt}{6pt}
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\color{azulNoche}}
+  {\textcolor{cyanNeon}{\thesubsubsection}}{0.7em}{}
+\titlespacing*{\subsubsection}{0pt}{10pt}{4pt}
+
+% ── Cabeceras y pies de página ────────────────────────────────────────────────
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancyfoot[C]{%
+  \begin{minipage}{\linewidth}
+    \vspace{2pt}
+    \color{cyanNeon}\rule{\linewidth}{1.2pt}\\[2pt]
+    \centering\color{grisTexto}\footnotesize
+    Página \thepage\ de \pageref{LastPage}
+  \end{minipage}%
+}
+
+% ── Hiperenlaces ──────────────────────────────────────────────────────────────
+\usepackage[colorlinks=true, linkcolor=azulNoche, urlcolor=cyanNeon]{hyperref}
+\sloppy
+\emergencystretch 3em
+
+% ── Paleta de colores — tecnológico dark-mode ──────────────────────────────────
+\definecolor{fondoOscuro}{HTML}{0D1B2A}%             Dark navy — fondo banda título
+\definecolor{verdeTurquesa}{HTML}{004D40}%           Verde turquesa — bandas de marca
+\definecolor{azulNoche}{HTML}{1B3A6B}%               Midnight blue — secciones, marcos
+\definecolor{azulMedio}{HTML}{2A5298}%               Azul medio — variante de acento
+\definecolor{cyanNeon}{HTML}{00C8E0}%                Cyan eléctrico — acentos primarios
+\definecolor{verdeSignal}{HTML}{00B887}%             Verde señal — fortalezas, éxito
+\definecolor{naranjaVivo}{HTML}{FF7043}%             Naranja vivo — mejoras, advertencias
+\definecolor{rojoAlerta}{HTML}{E53935}%              Rojo alerta — errores
+\definecolor{grisPapel}{HTML}{F4F6FA}%               Fondo tarjetas claras
+\definecolor{grisLinea}{HTML}{C8D0E0}%               Bordes sutiles
+\definecolor{grisTexto}{HTML}{6B7A99}%               Texto secundario
+\definecolor{amarilloNota}{HTML}{FFB300}%            Notas / advertencias doradas
+\definecolor{codigoFondo}{HTML}{1E2D3D}%             Fondo del bloque de código
+\definecolor{codigoComentario}{HTML}{7A8FA6}%        Comentarios
+\definecolor{codigoCadena}{HTML}{FF9D5C}%            Cadenas / strings
+\definecolor{codigoKeyword}{HTML}{00C8E0}%           Palabras clave
+\definecolor{codigoNumero}{HTML}{00E5A0}%            Números
+
+% ── Banda de título: portada infográfica ──────────────────────────────────────
+%   Diseño en 2 capas: banda de color (por defecto fondo oscuro) + franja de
+%   acento cyan abajo. Uso: \bandaTitulo[color]{título}{subtítulo}.
+%   El icono se puede cambiar con \renewcommand{\iconoBanda}{...} (FontAwesome).
+\newcommand{\iconoBanda}{microchip}
+\newcommand{\bandaTitulo}[3][fondoOscuro]{%
+  \begin{tcolorbox}[
+    enhanced,
+    colback=#1, colframe=#1,
+    boxrule=0pt, arc=8pt, outer arc=8pt,
+    width=\linewidth,
+    top=18pt, bottom=6pt, left=14pt, right=14pt,
+    borderline south={3.5pt}{0pt}{cyanNeon},
+  ]
+    \begin{minipage}[c]{0.07\linewidth}
+      \centering
+      \textcolor{cyanNeon}{\fontsize{30}{30}\selectfont\faIcon{\iconoBanda}}
+    \end{minipage}%
+    \hspace{8pt}%
+    \begin{minipage}[c]{0.88\linewidth}
+      {\fontsize{20}{24}\selectfont\bfseries\color{white}#2}\par\vspace{5pt}%
+      \textcolor{cyanNeon!80!white}{\small\faIcon{angle-right}~#3}%
+    \end{minipage}
+    \vspace{4pt}
+  \end{tcolorbox}%
+  \vspace{8pt}%
+}
+
+% ── Tarjetas de datos (infografía) ────────────────────────────────────────────
+\tcbset{
+  tarjetaDato/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=grisPapel, colframe=azulNoche,
+    boxrule=1pt,
+    fonttitle=\bfseries\small, coltitle=white,
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={
+      colback=azulNoche, colframe=azulNoche,
+      arc=4pt, boxrule=0pt,
+    },
+    drop fuzzy shadow=azulNoche!30!white,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  tarjetaIcono/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=white, colframe=grisLinea, boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    borderline west={3pt}{0pt}{cyanNeon},
+    drop fuzzy shadow=azulNoche!25!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaTitulo/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulNoche!10!grisPapel, colframe=azulNoche,
+    boxrule=1pt,
+    fonttitle=\bfseries, coltitle=white,
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={
+      colback=azulNoche, colframe=azulNoche,
+      arc=4pt, boxrule=0pt,
+    },
+    drop fuzzy shadow=azulNoche!25!white,
+    top=8pt, bottom=8pt, left=10pt, right=10pt,
+  },
+  cajaContenido/.style={
+    enhanced, breakable,
+    arc=5pt, outer arc=5pt,
+    colback=grisPapel, colframe=grisLinea,
+    boxrule=0.8pt,
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaFortaleza/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=verdeSignal!8!white, colframe=verdeSignal,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{verdeSignal},
+    fonttitle=\bfseries\small, coltitle=verdeSignal!70!black,
+    drop fuzzy shadow=verdeSignal!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaMejora/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=naranjaVivo!8!white, colframe=naranjaVivo,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{naranjaVivo},
+    fonttitle=\bfseries\small, coltitle=naranjaVivo!80!black,
+    drop fuzzy shadow=naranjaVivo!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+  cajaRecomendacion/.style={
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=cyanNeon!6!white, colframe=cyanNeon!60!azulNoche,
+    boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small, coltitle=azulNoche,
+    drop fuzzy shadow=azulNoche!20!white,
+    top=6pt, bottom=6pt, left=10pt, right=10pt,
+  },
+}
+
+% ── Ícono + texto (encabezados de sección y elementos) ────────────────────────
+\newcommand{\iconotexto}[2]{\textcolor{cyanNeon}{\faIcon{#1}}~#2}
+
+% ── Listados de código: estilo dark + auto-envoltura ─────────────────────────
+\lstdefinestyle{estiloCodigo}{
+    backgroundcolor=\color{codigoFondo},
+    basicstyle=\ttfamily\small\color{white},
+    commentstyle=\color{codigoComentario}\itshape,
+    stringstyle=\color{codigoCadena},
+    keywordstyle=\color{codigoKeyword}\bfseries,
+    numberstyle=\tiny\color{codigoComentario},
+    numbers=left,
+    numbersep=10pt,
+    showstringspaces=false,
+    breaklines=true,
+    breakatwhitespace=false,
+    tabsize=4,
+    frame=none,
+    captionpos=b,
+    aboveskip=6pt,
+    belowskip=4pt,
+    xleftmargin=14pt,
+    framexleftmargin=14pt,
+    literate=
+      {á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1
+      {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1
+      {ñ}{{\~n}}1 {Ñ}{{\~N}}1 {ü}{{\"u}}1 {Ü}{{\"U}}1
+      {¿}{{?`}}1 {¡}{{!`}}1
+}
+\lstdefinestyle{estiloPython}{
+    style=estiloCodigo,
+    language=Python,
+}
+\lstset{style=estiloCodigo}
+\BeforeBeginEnvironment{lstlisting}{%
+  \begin{tcolorbox}[
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=codigoFondo, colframe=azulNoche,
+    boxrule=1pt,
+    drop fuzzy shadow=azulNoche!25!white,
+    top=2pt, bottom=2pt, left=0pt, right=0pt,
+    colupper=white, coltext=white,
+  ]%
+}
+\AfterEndEnvironment{lstlisting}{\end{tcolorbox}}
+
+% ── Cajas de contenido temáticas ──────────────────────────────────────────────
+\newtcolorbox{cajaRecuerda}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulNoche!10!grisPapel,
+    colframe=azulNoche, boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{info-circle}~Recuerda},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=azulNoche, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!25!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaConcepto}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=verdeSignal!8!white,
+    colframe=verdeSignal, boxrule=1pt,
+    borderline west={4pt}{0pt}{verdeSignal},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{lightbulb}~Concepto clave},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=verdeSignal!80!black, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=verdeSignal!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaEjemplo}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=cyanNeon!5!white,
+    colframe=cyanNeon!70!azulNoche, boxrule=1pt,
+    borderline west={4pt}{0pt}{cyanNeon},
+    fonttitle=\bfseries\small\color{fondoOscuro},
+    title={\faIcon{code}~Ejemplo},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=cyanNeon, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaEjercicio}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=azulMedio!7!white,
+    colframe=azulMedio, boxrule=1pt,
+    borderline west={4pt}{0pt}{azulMedio},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{pencil-alt}~Ejercicio},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=azulMedio, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=azulNoche!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+\newtcolorbox{cajaReto}{
+    enhanced, breakable,
+    arc=6pt, outer arc=6pt,
+    colback=naranjaVivo!6!white,
+    colframe=naranjaVivo, boxrule=1pt,
+    borderline west={4pt}{0pt}{naranjaVivo},
+    fonttitle=\bfseries\small\color{white},
+    title={\faIcon{fire}~Reto},
+    attach boxed title to top left={yshift=-3mm, xshift=6mm},
+    boxed title style={colback=naranjaVivo, arc=4pt, boxrule=0pt},
+    drop fuzzy shadow=naranjaVivo!20!white,
+    left=10pt, right=10pt, top=8pt, bottom=8pt,
+}
+
+% ── Indicadores de dificultad ─────────────────────────────────────────────────
+\newcommand{\facil}{\textcolor{verdeSignal}{\faIcon{circle}\,\textbf{Fácil}}}
+\newcommand{\intermedio}{\textcolor{naranjaVivo}{\faIcon{circle}\,\textbf{Intermedio}}}
+\newcommand{\dificil}{\textcolor{rojoAlerta}{\faIcon{circle}\,\textbf{Difícil}}}
+
+% ─────────────────────────────────────────────────────────────────────────────
+
+\fancyhead[L]{\small\color{azulNoche}\textbf{ELECTRÓNICA} --- Tenstorrent: arquitectura y software}
+\fancyhead[R]{\small\color{grisTexto}24/12/2026}
+\renewcommand{\headrulewidth}{0pt}
+
+\begin{document}
+
+\renewcommand{\iconoBanda}{microchip}
+\bandaTitulo[fondoOscuro]{Tenstorrent: arquitectura, hardware y software para IA}{Núcleos Tensix, interconexión NoC explícita y pila open source TT-Metalium, TT-NN y TT-Forge}
+
+\begin{tcolorbox}[cajaTitulo, title=Resumen ejecutivo]
+\textbf{Tenstorrent} es una empresa canadiense fundada en 2016 en Toronto que
+diseña aceleradores de IA, núcleos RISC-V y su pila de software. Su propuesta
+técnica se apoya en núcleos \textbf{Tensix} con \textbf{SRAM local explícita} y
+una red de interconexión (\textbf{NoC}) cuyas rutas y transferencias forman parte
+del programa, en vez de relegarlas a cachés y planificadores ocultos.
+
+Su pila de software es \textbf{open source}: \textbf{TT-Metalium} para kernels de
+bajo nivel, \textbf{TT-NN} para operadores de redes neuronales y
+\textbf{TT-Forge/TT-MLIR} como compilador basado en MLIR. La empresa también
+licencia IP de CPU RISC-V (familia \textbf{Ascalon}). Desde 2023 su CEO es
+\textbf{Jim Keller}.
+\end{tcolorbox}
+
+\section{\iconotexto{building}{Empresa y contexto}}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.22\linewidth} X}
+\toprule
+\textbf{Aspecto} & \textbf{Detalle} \\
+\midrule
+\textbf{Fundación} & 2016, Toronto (Canadá) \\
+\textbf{Cofundadores} & Ljubisa Bajic, Milos Trajkovic e Ivan Hamer \\
+\textbf{Dirección} & Jim Keller es CEO desde 2023; arquitecto de chips con
+trayectoria en AMD, Apple y Tesla \\
+\textbf{Enfoque} & Aceleradores de IA para inferencia y entrenamiento, IP de
+CPU RISC-V y pila de software abierta \\
+\textbf{Diferencial} & Control explícito del movimiento de datos (SRAM y NoC) e
+ISA abierta RISC-V frente a alternativas propietarias \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+La empresa vende tanto tarjetas y sistemas para desarrollo y producción como
+licencias de sus núcleos RISC-V a terceros que fabrican sus propios chips.
+
+\section{\iconotexto{microchip}{Arquitectura Tensix}}
+
+\subsection{El núcleo Tensix}
+
+Cada núcleo \textbf{Tensix} integra varios bloques que trabajan juntos:
+
+\begin{itemize}
+  \item \textbf{Núcleos RISC-V de control} (conocidos en la documentación como
+        \emph{baby RISC-V}): ejecutan el código de control, preparan operandos,
+        lanzan operaciones y gestionan la sincronización.
+  \item \textbf{Motor matemático orientado a matrices y tensores}: realiza las
+        operaciones intensivas (multiplicaciones matriciales, operaciones
+        vectoriales y funciones de activación) sobre \emph{tiles} de datos.
+  \item \textbf{SRAM local}: memoria de trabajo de baja latencia que el programa
+        gestiona de forma explícita. Los datos se traen a la SRAM, se procesan y
+        se devuelven según un plan de movimiento decidido por software.
+  \item \textbf{Motor de movimiento de datos}: traslada bloques entre la SRAM
+        local, la memoria externa y otros núcleos a través de la NoC.
+\end{itemize}
+
+\begin{cajaConcepto}
+La idea central de Tensix es que \textbf{la memoria y la comunicación son parte
+del programa}. En lugar de una caché que decida qué conservar, el software
+declara qué dato vive en qué SRAM y qué ruta toma por la NoC.
+\end{cajaConcepto}
+
+\subsection{Red de interconexión (NoC) y escalado}
+
+\begin{itemize}
+  \item Los núcleos se comunican por una \textbf{red en malla} integrada en el
+        chip, con encaminamiento configurable y operaciones de \textbf{multidifusión}
+        (un mismo dato puede llegar a varios núcleos).
+  \item Las transferencias y los búferes circulares se planifican desde el
+        software, lo que favorece un comportamiento predecible y medible.
+  \item En generaciones con \textbf{Ethernet integrado} (Wormhole y posteriores),
+        varios chips pueden conectarse directamente para escalar el cómputo sin
+        depender solo de los enlaces del host.
+\end{itemize}
+
+\section{\iconotexto{layer-group}{Generaciones de aceleradores}}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.17\linewidth} >{\raggedright\arraybackslash}p{0.24\linewidth} X}
+\toprule
+\textbf{Generación} & \textbf{Posición} & \textbf{Rasgos distintivos} \\
+\midrule
+\textbf{Grayskull} & Primera generación & Plataforma inicial de desarrollo con
+núcleos Tensix y SRAM explícita; sirvió para madurar la pila de software. \\
+\textbf{Wormhole} & Segunda generación & Añade conectividad \textbf{Ethernet}
+integrada para escalar entre chips; orientada a inferencia y a sistemas
+multi-chip. \\
+\textbf{Blackhole} & Tercera generación & Mayor densidad de núcleos Tensix,
+memoria externa de mayor capacidad y ancho de banda, y conectividad para
+escalado. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{cajaRecuerda}
+Las cifras concretas (cantidad de núcleos, capacidad y tipo de memoria, número
+de puertos Ethernet y variantes de tarjeta) cambian entre modelos y revisiones.
+Para un dato de compra o diseño hay que consultar la ficha oficial del producto.
+\end{cajaRecuerda}
+
+\subsection{IP de CPU RISC-V: Ascalon}
+
+Tenstorrent también diseña núcleos de CPU RISC-V de alto rendimiento para
+licenciar. La familia \textbf{Ascalon} es su propuesta de núcleo de aplicación
+(orientado a sistemas operativos y cargas generales), en contraste con los
+pequeños RISC-V de control dentro de Tensix. La apuesta por RISC-V es
+transversal: evita ataduras a una ISA propietaria y permite a terceros integrar
+CPU y aceleradores en un mismo sistema.
+
+\section{\iconotexto{code}{Pila de software}}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.20\linewidth} >{\raggedright\arraybackslash}p{0.20\linewidth} X}
+\toprule
+\textbf{Componente} & \textbf{Nivel} & \textbf{Qué aporta} \\
+\midrule
+\textbf{TT-Metalium} & Bajo nivel (C++) & API de kernels para programar
+directamente los núcleos Tensix, la SRAM y la NoC; control explícito de búferes
+y transferencias. \\
+\textbf{TT-NN} & Alto nivel & Biblioteca de operadores de redes neuronales
+(C++ y Python) que se ejecuta sobre los aceleradores; cubre desde operaciones
+básicas hasta bloques de transformadores. \\
+\textbf{TT-Forge / TT-MLIR} & Compilador & Pila basada en \textbf{MLIR} que
+compila grafos de cómputo hacia el hardware Tensix; TT-Forge integra la
+experiencia con marcos como PyTorch. \\
+\textbf{Herramientas} & Soporte & Utilidades de gestión, sondeo y flasheo de
+dispositivos, topologías multi-chip y visualización de ejecuciones, publicadas
+como código abierto. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Gran parte de esta pila está disponible en GitHub bajo el proyecto
+\path{tenstorrent}. Una pila anterior, \textbf{TT-BUDA}, quedó en desuso a medida
+que TT-Metalium/TT-NN/TT-MLIR se consolidaron como el camino recomendado.
+
+\section{\iconotexto{exchange-alt}{Modelo de programación conceptual}}
+
+El flujo típico de una aplicación tiene tres niveles: el host prepara los datos
+y lanza el trabajo; la pila de compilación o TT-NN traduce las operaciones a
+kernels de Tensix; el dispositivo mueve los datos por la NoC y los procesa.
+
+\begin{lstlisting}[language=Python]
+# Esquema conceptual; no es una API literal de Tenstorrent
+datos = mover_a_sram(entrada)          # el software decide la colocacion
+parcial = tensix_matmul(datos, pesos)  # motor matematico del nucleo Tensix
+resultado = mover_a_host(parcial)      # la ruta por la NoC esta planificada
+\end{lstlisting}
+
+\begin{cajaEjemplo}
+Dos formas de trabajar:
+\begin{itemize}
+  \item \textbf{TT-Metalium:} escribir kernels propios y controlar a mano cada
+        búfer, cada sincronización y cada transferencia. Máximo control y máxima
+        responsabilidad sobre el rendimiento.
+  \item \textbf{TT-NN / TT-Forge:} partir de operadores o de un modelo de
+        PyTorch y dejar que la pila compile y coloque el trabajo en los núcleos.
+        Más productividad, con menos control fino sobre cada ruta.
+\end{itemize}
+\end{cajaEjemplo}
+
+\section{\iconotexto{lightbulb}{Por qué importa}}
+
+\begin{itemize}
+  \item \textbf{Determinismo y previsibilidad:} al no haber caché oculta ni
+        planificación hardware opaca, el comportamiento depende del plan de
+        software; esto facilita medir, reproducir y depurar.
+  \item \textbf{Alternativa abierta:} ISA RISC-V y pila de software open source
+        reducen la dependencia de un único proveedor y permiten inspeccionar el
+        stack completo.
+  \item \textbf{Eficiencia para IA:} los motores matriciales y la NoC están
+        pensados para cargas de inferencia y entrenamiento de modelos, con
+        escalado multi-chip por Ethernet.
+  \item \textbf{Matiz:} el determinismo es un objetivo de diseño, no una garantía
+        absoluta: el host, la memoria externa, el escalado multi-chip y las
+        condiciones de operación introducen variabilidad que el software debe
+        gestionar.
+\end{itemize}
+
+\section{\iconotexto{book}{Glosario}}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.20\linewidth} X}
+\toprule
+\textbf{Término} & \textbf{Significado} \\
+\midrule
+\textbf{Tensix} & Núcleo de cómputo de Tenstorrent con RISC-V de control, motor
+matemático y SRAM local. \\
+\textbf{NoC} & \emph{Network-on-Chip}: red interna que conecta núcleos y
+memorias con rutas explicitables. \\
+\textbf{SRAM} & Memoria estática local de baja latencia; en Tensix la gestiona
+el software. \\
+\textbf{Tile} & Bloque de datos (por ejemplo, una submatriz) que se mueve y se
+procesa como unidad. \\
+\textbf{TT-Metalium} & API de bajo nivel para kernels sobre Tensix. \\
+\textbf{TT-NN} & Biblioteca de operadores de redes neuronales para Tenstorrent. \\
+\textbf{TT-Forge / TT-MLIR} & Compilador basado en MLIR para bajar grafos al
+hardware. \\
+\textbf{RISC-V} & Conjunto de instrucciones abierto usado en los núcleos de
+control y en la IP Ascalon. \\
+\textbf{Ascalon} & Familia de núcleos de CPU RISC-V de alto rendimiento de
+Tenstorrent. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{\iconotexto{info-circle}{Nota de fuentes y vigencia}}
+
+\begin{cajaRecuerda}
+Documento elaborado el 24/12/2026 a partir de conocimiento general sobre
+Tenstorrent. Durante la sesión de redacción la búsqueda web respondió HTTP 503 y
+el sitio oficial HTTP 429, por lo que no se pudo contrastar en línea esta
+versión. Los nombres de generaciones y componentes corresponden a la información
+pública conocida; las especificaciones numéricas deben verificarse en la
+documentación oficial antes de usarse en una decisión técnica o de compra.
+\end{cajaRecuerda}
+
+\subsection{Referencias recomendadas}
+\begin{itemize}
+  \item Sitio oficial: \url{https://tenstorrent.com}
+  \item TT-Metalium y TT-NN: \url{https://github.com/tenstorrent/tt-metal}
+  \item TT-MLIR: \url{https://github.com/tenstorrent/tt-mlir}
+  \item TT-Forge: \url{https://github.com/tenstorrent/tt-forge}
+\end{itemize}
+
+\end{document}
