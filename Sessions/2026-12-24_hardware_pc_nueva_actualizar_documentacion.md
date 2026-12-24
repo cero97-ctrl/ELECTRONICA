@@ -147,18 +147,47 @@ RAM, SSD 512 GB, sin GPU dedicada).
   **no** auto-reparada (cosmética, `-a` no la toca por diseño). Desmontado →
   fsck → remontado sin incidentes. **Datos re-verificados después de la
   reparación**: sha256 del `.gpg` y del tar plano en el pendrive, ambos coinciden.
-- **El tar plano con credenciales SIGUE en el pendrive** (junto a la copia de
-  home verificada). Borrarlo no se ejecutó: la opción elegida lo marcaba como
-  «opcional» y la borratura es irreversible en ese soporte. Pendiente de
-  confirmación explícita.
+- ~~**El tar plano con credenciales SIGUE en el pendrive**~~ → **resuelto en la
+  continuación 5** (borrado del pendrive + cifrado de la copia de home).
+
+### Continuación 5 (2026-12-24): tar plano con credenciales destruido
+- **Contexto (qué exponía el tar):** el interno
+  `RESPALDO_OPENCODE/opencode_credenciales.tar.gz` (1,1 MB) contiene
+  `home/.ssh/id_ed25519` (clave privada SSH), `repo/.env` (OPENROUTER, GOOGLE,
+  GITHUB, TELEGRAM, HF tokens), `home/.local/share/opencode/auth.json` y
+  `home/.config/gh/`. Pendrive portátil + vfat sin cifrar = pérdida del
+  soporte ⇒ compromiso total. Su propósito (transporte de la migración) ya
+  estaba cumplido desde el 2026-12-21.
+- **Decisiones del usuario (5.7):** 1) borrar el tar del pendrive; 2) cifrar la
+  copia de home con GPG y borrar el plano.
+- **Ejecutado (todo-o-nada, verificación antes de borrar):**
+  1.sha256 de la copia de home re-verificado contra su manifest ✓.
+  2. Cifrado con los MISMOS parámetros que `respaldar_datos_privados.py`
+     (`--symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512
+     --s2k-count 65011712`, passphrase `~/.respaldo_privado.pass`) →
+     `~/electronica_transfer_2026-12-19.tar.gz.gpg` (109 MB, modo 0600) +
+     manifest `.sha256` propio.
+  3. **Round-trip verificado ANTES de borrar**: descifrar → sha256
+     `34e6f1bed8190cce05ecedcee3712ebd0f0ea95f4e9c5780d36fa78607312266` =
+     idéntico al original.
+  4. Borrado del tar plano y su `.sha256` en home.
+  5. `shred -u -n 1 -z` del tar en el pendrive (sobrescritura + cero + unlink;
+     en vfat no hay garantía forense de borrado, pero cubre el modelo de
+     amenaza) y borrado de su `.sha256`.
+- **Estado final:** pendrive `MIGRACION` = SOLO `RESPALDO_PRIVADO_ELECTRONICA/`
+  (`.gpg` AES-256 + README + SHA256SUMS; sha256 re-verificado ✓). Home =
+  `electronica_transfer_2026-12-19.tar.gz.gpg` cifrado (0600, manifest
+  verificado ✓). **Cero credenciales en texto plano** fuera de las vivas
+  (`~/.ssh/id_ed25519`, `.env`, `auth.json` — que son las de trabajo).
+- **Restaurar el tar cifrado de home** (si alguna vez hace falta):
+  `gpg --batch --pinentry-mode loopback --passphrase-file ~/.respaldo_privado.pass --decrypt ~/electronica_transfer_2026-12-19.tar.gz.gpg | tar -xOf - RESPALDO_OPENCODE/...`
 
 ## Pendientes
 - FreeCAD vía MCP: listo para retomar (instalar flatpak GUI + configurar
   `freecad-mcp` por `uvx`), sin fecha fijada (decisión 5.2: "para después").
-- **Respaldos en disco externo (heredado de 2026-12-21):** el `.gpg` cifrado
-  está copiado y verificado en el pendrive y el fsck quedó ejecutado y
-  re-verificado (continuación 3). Falta: (a) decidir si se borra del pendrive el
-  tar plano con credenciales (copia de home verificada), y (b) decidir si el
+- **Respaldos en disco externo (heredado de 2026-12-21): CERRADO** (continuaciones
+  3 y 5): respaldo cifrado en pendrive y home, fsck ejecutado, tar plano con
+  credenciales destruido en ambos soportes. Queda a decisión del usuario: si el
   pendrive vfat basta como «disco externo» o se quiere LUKS de verdad. El
   usuario debe **cambiar su contraseña de sudo** (quedó expuesta en el chat).
 - Avisos de la auditoría (no bloquean): directivas (9 capacidades declaradas con
