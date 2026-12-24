@@ -28,6 +28,9 @@ RAM, SSD 512 GB, sin GPU dedicada).
    nueva, 2) FreeCAD se deja para después, 3) verificar por SSH que el gateway de
    Telegram ya está detenido en la laptop vieja (`ZETA`), 4) dejar `AGENTS_ES.md`
    intacto.
+6. (Continuación 6, 2026-12-24) El pendrive vfat `MIGRACION` **basta** como
+   «disco externo» de respaldos: no se quiere LUKS. Con esto el pendiente
+   heredado del 2026-12-21 queda cerrado del todo.
 
 ## Actividades
 - **Revisión inicial (grep):** 42 coincidencias de hardware viejo; separadas
@@ -185,11 +188,12 @@ RAM, SSD 512 GB, sin GPU dedicada).
 ## Pendientes
 - FreeCAD vía MCP: listo para retomar (instalar flatpak GUI + configurar
   `freecad-mcp` por `uvx`), sin fecha fijada (decisión 5.2: "para después").
-- **Respaldos en disco externo (heredado de 2026-12-21): CERRADO** (continuaciones
-  3 y 5): respaldo cifrado en pendrive y home, fsck ejecutado, tar plano con
-  credenciales destruido en ambos soportes. Queda a decisión del usuario: si el
-  pendrive vfat basta como «disco externo» o se quiere LUKS de verdad. El
-  usuario debe **cambiar su contraseña de sudo** (quedó expuesta en el chat).
+- **Respaldos en disco externo (heredado de 2026-12-21): CERRADO del todo**
+  (continuaciones 3, 5 y decisión 6): respaldo cifrado en pendrive y home, fsck
+  ejecutado, tar plano con credenciales destruido en ambos soportes, y el
+  usuario decidió que el pendrive vfat basta (sin LUKS). Salvo una cosa que
+  depende del usuario: **cambiar su contraseña de sudo** (quedó expuesta en el
+  chat; dijo que lo haría más tarde).
 - Avisos de la auditoría (no bloquean): directivas (9 capacidades declaradas con
   `Status: planificado`), peso_git (353 MB, 10 ficheros ≥ 5 MB), pdf_stale (42
   PDF sin `.tex` del mismo nombre), estado_sesion (1 vista sin log).
