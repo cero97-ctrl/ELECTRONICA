@@ -346,6 +346,13 @@
 \begin{document}
 \bandaTitulo[fondoOscuro]{DeepSeek Harness en ELECTRONICA}{Evaluación de características del harness dsh y su posible incorporación al espacio de trabajo}
 
+\begin{cajaRecuerda}
+\textbf{Nota de estado (2026-12-24):} evaluación fechada; la mención al
+``límite estricto de 4\,GB del workspace'' corresponde a la laptop previa
+(Celeron N4020). La máquina actual es el HP EliteDesk 805 G6 ($\sim$16\,GB RAM)
+y el presupuesto se mide con \texttt{flujo\_auditar\_sistema.py}.
+\end{cajaRecuerda}
+
 \vspace{6pt}
 
 \begin{tcolorbox}[tarjetaDato, title={\faIcon{clipboard-list}~Resumen ejecutivo}]
@@ -473,7 +480,8 @@ directivas YAML que ``componen'' scripts deterministas.
 \begin{cajaRecuerda}
 \begin{itemize}[leftmargin=*,topsep=2pt,itemsep=1pt]
   \item Mantener \textbf{dos harness} (opencode + dsh) duplica mantenimiento y consumo de RAM
-        (límite estricto de 4 GB del workspace).
+        (antes con límite estricto de 4\,GB; hoy la RAM se mide con
+        \texttt{flujo\_auditar\_sistema.py}, $\sim$16\,GB).
   \item La Web UI requiere ejecutar un servicio Node en :3080 de forma persistente; choca con
         el enfoque CLI-first y de scripts deterministas.
   \item Emigrar el orquestador a Cordis rompería la arquitectura de 3 capas validada y todo el

@@ -21,4 +21,4 @@ Edge cases:
   - error: "URL inválida o inalcanzable."
     recovery: "Notificar al usuario y abortar ejecución."
   - error: "Contenido insuficiente o no procesable (SPA que requiere JavaScript)."
-    recovery: "Indicar que la página requiere renderizado JS; evaluar Playwright/undetected-chromedriver solo si el presupuesto de RAM lo permite (límite 4GB), cerrando el navegador inmediatamente tras extraer el DOM."
+    recovery: "Indicar que la página requiere renderizado JS; evaluar Playwright/undetected-chromedriver solo si el presupuesto de RAM medido (flujo_auditar_sistema.py) lo permite, cerrando el navegador inmediatamente tras extraer el DOM."

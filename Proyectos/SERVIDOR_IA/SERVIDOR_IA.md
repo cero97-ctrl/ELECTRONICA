@@ -2,7 +2,7 @@
 
 > **Estado:** documento de diseño corregido, listo para implementación por fases.
 > **Fecha de revisión:** 2026-11-20.
-> **Alcance:** propuesta para una universidad venezolana. **No** está pensada para ejecutarse en la máquina de este workspace (Celeron N4020, 3,6 GB RAM): la regla del repositorio es que el entrenamiento de modelos va siempre a Google Colab con TensorFlow.
+> **Alcance:** propuesta para una universidad venezolana. **No** está pensada para ejecutarse en la máquina de este workspace (hoy HP EliteDesk 805 G6, ~16 GB RAM; históricamente se citaba la laptop previa con Celeron N4020 y 3,6 GB RAM): la regla del repositorio es que el entrenamiento de modelos va siempre a Google Colab con TensorFlow.
 
 ---
 

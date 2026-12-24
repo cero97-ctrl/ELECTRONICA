@@ -111,7 +111,7 @@ if html_obtenido:
 ## Asistente
 Cuando te enfrentas a escudos como Cloudflare, Datadome o Akamai, los encabezados ya no son suficientes. Estos sistemas no solo leen el texto de la petición, sino que analizan la **huella TLS** (cómo se encripta la conexión a nivel de red) y ejecutan rutinas complejas de JavaScript para buscar propiedades que solo un motor de renderizado real posee.
 
-Para superar estas barreras en la capa de ejecución de tus agentes, existen herramientas especializadas en Python. Al operar en un entorno GNU/Linux con 4GB de RAM, el consumo de memoria dictará qué estrategia es la más viable para tus scripts, ya que la emulación de navegadores es un proceso pesado.
+Para superar estas barreras en la capa de ejecución de tus agentes, existen herramientas especializadas en Python. Al operar en un entorno GNU/Linux, el consumo de memoria (medido por la auditoría del sistema) dictará qué estrategia es la más viable para tus scripts, ya que la emulación de navegadores es un proceso pesado.
 
 Aquí tienes las mejores opciones ordenadas de menor a mayor consumo de recursos:
 

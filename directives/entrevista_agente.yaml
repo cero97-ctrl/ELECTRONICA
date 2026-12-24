@@ -97,7 +97,8 @@ steps:
         titulo: "Requisitos no funcionales"
         preguntas_tipicas: >
           ¿Presupuesto de costo LLM (tier flash/deepseek/glm/opus vía
-          enrutador)? ¿Límite de RAM (estricto: 4 GB)? ¿Latencia aceptable?
+          enrutador)? ¿Límite de RAM (sin tope fijo: se mide el disponible real
+          con flujo_auditar_sistema.py)? ¿Latencia aceptable?
           ¿Frecuencia de uso (diario/esporádico)?
         minimo_confirmar: "Tier de enrutamiento estimado y restricciones de recursos aceptadas."
       - id: fallos_reintentos_exito

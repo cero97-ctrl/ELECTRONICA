@@ -26,6 +26,7 @@
 \usepackage{tabularx}
 \usepackage{array}
 \usepackage{longtable}
+\usepackage{needspace}
 \usepackage{colortbl}
 \usepackage{enumitem}
 
@@ -80,25 +81,23 @@
 \emergencystretch 3em
 
 % ── Paleta de colores — tecnológico dark-mode ──────────────────────────────────
-\definecolor{fondoOscuro}{HTML}{0D1B2A}     % Dark navy — fondo banda título
-\definecolor{verdeTurquesa}{HTML}{004D40}    % Verde turquesa — bandas de marca
-\definecolor{azulNoche}{HTML}{1B3A6B}       % Midnight blue — secciones, marcos
-\definecolor{azulMedio}{HTML}{2A5298}       % Azul medio — variante de acento
-\definecolor{cyanNeon}{HTML}{00C8E0}        % Cyan eléctrico — acentos primarios
-\definecolor{verdeSignal}{HTML}{00B887}     % Verde señal — fortalezas, éxito
-\definecolor{naranjaVivo}{HTML}{FF7043}     % Naranja vivo — mejoras, advertencias
-\definecolor{rojoAlerta}{HTML}{E53935}      % Rojo alerta — errores
-\definecolor{grisPapel}{HTML}{F4F6FA}       % Fondo tarjetas claras
-\definecolor{grisLinea}{HTML}{C8D0E0}       % Bordes sutiles
-\definecolor{grisTexto}{HTML}{6B7A99}       % Texto secundario
-\definecolor{amarilloNota}{HTML}{FFB300}    % Notas / advertencias doradas
-
-% Colores específicos para bloques de código (dark-mode)
-\definecolor{codigoFondo}{HTML}{1E2D3D}      % Fondo del bloque de código
-\definecolor{codigoComentario}{HTML}{7A8FA6} % Comentarios
-\definecolor{codigoCadena}{HTML}{FF9D5C}     % Cadenas / strings
-\definecolor{codigoKeyword}{HTML}{00C8E0}    % Palabras clave
-\definecolor{codigoNumero}{HTML}{00E5A0}     % Números
+\definecolor{fondoOscuro}{HTML}{0D1B2A}%             Dark navy — fondo banda título
+\definecolor{verdeTurquesa}{HTML}{004D40}%           Verde turquesa — bandas de marca
+\definecolor{azulNoche}{HTML}{1B3A6B}%               Midnight blue — secciones, marcos
+\definecolor{azulMedio}{HTML}{2A5298}%               Azul medio — variante de acento
+\definecolor{cyanNeon}{HTML}{00C8E0}%                Cyan eléctrico — acentos primarios
+\definecolor{verdeSignal}{HTML}{00B887}%             Verde señal — fortalezas, éxito
+\definecolor{naranjaVivo}{HTML}{FF7043}%             Naranja vivo — mejoras, advertencias
+\definecolor{rojoAlerta}{HTML}{E53935}%              Rojo alerta — errores
+\definecolor{grisPapel}{HTML}{F4F6FA}%               Fondo tarjetas claras
+\definecolor{grisLinea}{HTML}{C8D0E0}%               Bordes sutiles
+\definecolor{grisTexto}{HTML}{6B7A99}%               Texto secundario
+\definecolor{amarilloNota}{HTML}{FFB300}%            Notas / advertencias doradas
+\definecolor{codigoFondo}{HTML}{1E2D3D}%             Fondo del bloque de código
+\definecolor{codigoComentario}{HTML}{7A8FA6}%        Comentarios
+\definecolor{codigoCadena}{HTML}{FF9D5C}%            Cadenas / strings
+\definecolor{codigoKeyword}{HTML}{00C8E0}%           Palabras clave
+\definecolor{codigoNumero}{HTML}{00E5A0}%            Números
 
 % ── Banda de título: portada infográfica ──────────────────────────────────────
 %   Diseño en 2 capas: banda de color (por defecto fondo oscuro) + franja de
@@ -249,6 +248,7 @@
     boxrule=1pt,
     drop fuzzy shadow=azulNoche!25!white,
     top=2pt, bottom=2pt, left=0pt, right=0pt,
+    colupper=white, coltext=white,
   ]%
 }
 \AfterEndEnvironment{lstlisting}{\end{tcolorbox}}
@@ -333,7 +333,7 @@
 
 % ── Cabeceras específicas del informe ──────────────────────────────────────────
 \fancyhead[L]{\small\color{azulNoche}\textbf{Reporte de Diagnóstico} --- Sistema}
-\fancyhead[R]{\small 26 de septiembre de 2026 a las 08:38}
+\fancyhead[R]{\small 24 de diciembre de 2026 a las 14:51}
 \renewcommand{\headrulewidth}{0pt}
 
 % ─────────────────────────────────────────────────────────────────────────────
@@ -355,13 +355,13 @@ A continuación se detallan las características principales del sistema operati
 \hline
 \textbf{Parámetro} & \textbf{Valor} \\ \hline
 Sistema Operativo & Linux \\
-Versión/Release & 6.8.0-142-generic \\
+Versión/Release & 7.0.0-56-generic \\
 Arquitectura & x86\_64 \\
-Nombre del Host (Hostname) & ZETA \\
+Nombre del Host (Hostname) & ALFA \\
 Versión de Python & 3.10.20 \\
 Entorno Conda Activo & elect\_env \\
 Codificación por Defecto & utf-8 \\
-Tiempo de Actividad (Uptime) & 0.3 horas \\ \hline
+Tiempo de Actividad (Uptime) & 0.4 horas \\ \hline
 \end{tabular}
 \caption{Características del software y sistema base.}
 \end{table}
@@ -371,34 +371,34 @@ Detalles del procesador, memoria RAM disponible y almacenamiento en disco.
 
 \subsection{Procesador (CPU)}
 \begin{itemize}
-    \item \textbf{Modelo:} Intel(R) Celeron(R) N4020 CPU @ 1.10GHz
-    \item \textbf{Núcleos (Cores):} 2 núcleos lógicos
+    \item \textbf{Modelo:} AMD Ryzen 5 PRO 4650GE with Radeon Graphics
+    \item \textbf{Núcleos (Cores):} 12 núcleos lógicos
 \end{itemize}
 
 \subsection{Memoria RAM}
 \begin{itemize}
-    \item \textbf{Memoria Total:} 3.63 GB
-    \item \textbf{Memoria Disponible:} 1.57 GB
-    \item \textbf{Porcentaje en Uso:} 56.9\%
+    \item \textbf{Memoria Total:} 14.93 GB
+    \item \textbf{Memoria Disponible:} 11.72 GB
+    \item \textbf{Porcentaje en Uso:} 21.5\%
 \end{itemize}
 
 \subsection{Almacenamiento (Disco Raíz)}
 \begin{itemize}
-    \item \textbf{Capacidad Total:} 233.18 GB
-    \item \textbf{Espacio Usado:} 204.02 GB
-    \item \textbf{Espacio Libre:} 17.25 GB
-    \item \textbf{Porcentaje en Uso:} 87.5\%
+    \item \textbf{Capacidad Total:} 467.89 GB
+    \item \textbf{Espacio Usado:} 21.5 GB
+    \item \textbf{Espacio Libre:} 422.55 GB
+    \item \textbf{Porcentaje en Uso:} 4.6\%
 \end{itemize}
 
 \subsection{Placa Base y BIOS}
 Datos leídos del firmware vía DMI (sin necesidad de privilegios elevados):
 \begin{itemize}
-  \item \textbf{Fabricante de la Placa}: LENOVO
-  \item \textbf{Modelo de la Placa}: LNVNB161216
-  \item \textbf{Versión de la Placa}: SDK0J40700 WIN
-  \item \textbf{Fabricante del BIOS}: LENOVO
-  \item \textbf{Versión del BIOS}: DVCN20WW
-  \item \textbf{Fecha del BIOS}: 05/25/2021
+  \item \textbf{Fabricante de la Placa}: HP
+  \item \textbf{Modelo de la Placa}: 872C
+  \item \textbf{Versión de la Placa}: KBC Version 09.08.23
+  \item \textbf{Fabricante del BIOS}: HP
+  \item \textbf{Versión del BIOS}: S29 Ver. 02.13.20
+  \item \textbf{Fecha del BIOS}: 09/08/2023
 \end{itemize}
 
 
@@ -409,7 +409,7 @@ Inventario de las unidades de almacenamiento, obtenido con \texttt{lsblk}. Una u
 \begin{tabular}{llll}
 \hline
 \textbf{Dispositivo} & \textbf{Modelo} & \textbf{Capacidad} & \textbf{Tipo / Transporte} \\ \hline
-nvme0n1 & SAMSUNG MZALQ256HAJD-000L2 & 238.5 GB & SSD/NVMe / nvme \\
+sda & KingFast & 476.9 GB & SSD/NVMe / sata \\
 \hline
 \end{tabular}
 \caption{Unidades de almacenamiento detectadas.}

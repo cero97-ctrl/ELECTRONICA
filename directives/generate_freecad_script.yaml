@@ -5,9 +5,11 @@
 # como fallo silencioso. Ver directives/auditar_repo.yaml (edge case
 # declaracion_honesta) y docs/MATENIMIENTO/como_evaluar_higiene.md seccion 3.
 #
-# APLAZADO POR DECISION DEL USUARIO el 2026-10-05: no es 'imposible', es que la
-# GUI de FreeCAD no cabe en la RAM de esta maquina. Ver abajo y
-# Sessions/2026-10-05_freecad_mcp_proyecto_aplazado.md.
+# LISTO PARA RETOMAR desde el 2026-12-24: la PC nueva (HP EliteDesk 805 G6,
+# ~16 GB RAM) elimina el bloqueo de RAM que motivo el aplazamiento del
+# 2026-10-05 (ver Sessions/2026-10-05_freecad_mcp_proyecto_aplazado.md). NO se ha
+# instalado todavia FreeCAD ni el MCP: falta flatpak + add-on/configuracion MCP.
+# La directiva sigue en Status: planificado y sin scripts en execution/.
 #
 # POR QUE NO ES IMPOSIBLE (verificado, no supuesto):
 #   - La arquitectura de docs/FreeCAD/guia-mcp-freecad.md es AGNOSTICA AL LLM:
@@ -17,16 +19,17 @@
 #     critica de la cadena.
 #   - freecad-mcp existe y esta vivo: v0.1.25, MIT, 17 tools, release 2026-09-24.
 #   - FreeCAD esta disponible en flathub (org.freecad.FreeCAD 1.1.4) y uvx/uv ya
-#     estan instalados en ~/.local/bin. Falta unicamente la memoria para la GUI.
+#     estan instalados en ~/.local/bin.
 #
-# POR QUE SE APLAZA (lo unico que bloquea):
-#   - 3,63 GB de RAM totales y ~787 MB disponibles (medido el 2026-10-05 con
-#     Chrome abierto; opencode 750 MB + Chrome ~1,5 GB, zram al 100%, 492 MB de
-#     swap ya en uso). FreeCAD GUI + OCC en X11 consume ~600 MB-1 GB.
+# POR QUE ESTUVO APLAZADO (ya no bloquea):
+#   - 3,63 GB de RAM totales y ~787 MB disponibles en la laptop previa (medido
+#     el 2026-10-05 con Chrome abierto; opencode 750 MB + Chrome ~1,5 GB, zram
+#     al 100%, 492 MB de swap ya en uso). FreeCAD GUI + OCC en X11 consume
+#     ~600 MB-1 GB. La PC actual tiene ~16 GB (14 Gi visibles), holgado.
 #   - La ruta del articulo EXIGE la GUI viva: get_view (screenshots) y
-#     execute_code corren en el hilo de la GUI. De ahi el bloqueo. Ojo: este dato
-#     es una fotografia y fluctua; el veredicto formal de RAM se obtiene con
-#     'python3 flujo_auditar_sistema.py', no leyendo este comentario.
+#     execute_code corren en el hilo de la GUI. Ojo: el veredicto formal de RAM
+#     se obtiene con 'python3 flujo_auditar_sistema.py', no leyendo este
+#     comentario.
 #
 # AVISO SOBRE LA FUENTE: docs/FreeCAD/guia-mcp-freecad.md NO es una
 # especificacion tecnica, es un resumen de un video de YouTube exportado por

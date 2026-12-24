@@ -430,8 +430,9 @@ Mito & Realidad en este workspace \\
 \midrule
 “Hace falta una GPU para desarrollar agentes” &
 No. La GPU hace falta para \emph{entrenar}. El hardware local
-(Celeron N4020, 2 núcleos, 3,63 GB de RAM, sin GPU) alcanza para inferencia,
-prototipos y validación. El entrenamiento va a Google Colab con TensorFlow. \\
+(HP EliteDesk 805 G6, Ryzen 5 PRO 4650GE, 6 núcleos / 12 hilos, $\sim$16 GB
+de RAM, sin GPU dedicada) alcanza para inferencia, prototipos y validación.
+El entrenamiento va a Google Colab con TensorFlow. \\
 “Hay que hacer fine-tuning del modelo” &
 Casi nunca. Un agente se mejora con mejores herramientas, validaciones y
 directivas, no reentrenando pesos. El cuello de botella es la capa 3. \\
@@ -739,8 +740,8 @@ capa 3.
 \section{Hardware, cómputo y seguridad}
 
 \iconotexto{microchip}{La restricción primero} Este equipo tiene
-\textbf{2 núcleos a 1,1 GHz, 3,63 GB de RAM y ninguna GPU}. Eso no impide
-desarrollar agentes, pero fija una política:
+\textbf{6 núcleos / 12 hilos, $\sim$16 GB de RAM y ninguna GPU dedicada}. Eso no
+impide desarrollar agentes, pero fija una política:
 
 \begin{itemize}[leftmargin=18pt, itemsep=2pt]
   \item \textbf{Entrenar, siempre en Google Colab con TensorFlow}. No es una
@@ -748,10 +749,11 @@ desarrollar agentes, pero fija una política:
         cualquier entrenamiento se ejecuta el canario
         \path{docs/COLAB/entorno_colab.ipynb} (Drive montado, TF y GPU
         computando de verdad).
-  \item \textbf{En local}: inferencia, prototipos y validación, con límite
-        estricto de 4 GB de RAM por proceso.
-  \item Los modelos pesados de diseño 3D con GUI quedan aplazados por RAM, no
-        por software: hay alternativas headless compatibles con las tres capas.
+  \item \textbf{En local}: inferencia, prototipos y validación, con el
+        presupuesto de RAM medido por la auditoría (sin tope estático de 4\,GB).
+  \item Los modelos pesados de diseño 3D con GUI (FreeCAD vía MCP) ya no están
+        bloqueados por RAM: listos para retomar, con alternativas headless
+        compatibles con las tres capas.
 \end{itemize}
 
 \subsection{Secretos y publicación}

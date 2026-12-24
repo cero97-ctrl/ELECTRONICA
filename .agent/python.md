@@ -464,7 +464,7 @@ El 403 es un bloqueo intencional: los sistemas anti-bot (Cloudflare, Akamai, Dat
 - **Nunca declarar `br` en `Accept-Encoding` si no está instalado `brotli`/`brotlicffi`** — la respuesta llegará corrupta sin error visible.
 - Los headers `Sec-Fetch-*` deben ser **coherentes con el tipo de navegación**; para acceso directo a una URL usar `Site: none` + `Mode: navigate` + `Dest: document` + `User: ?1`.
 - Reintentar con backoff es más efectivo y más "cortés" (evita auto-causar rate limiting) que fallar al primer 403.
-- Si incluso con headers el sitio usa Cloudflare Turnstile o desafíos JS complejos, evaluar en orden de consumo de RAM: `curl_cffi` (suplantación TLS, ligero) → `cloudscraper` (desafíos JS medios) → Playwright/undetected-chromedriver (alto consumo, cerrar con `browser.quit()` inmediatamente) → API de scraping externa (ScraperAPI/ScrapingBee). **Límite estricto del workspace: 4 GB de RAM.**
+- Si incluso con headers el sitio usa Cloudflare Turnstile o desafíos JS complejos, evaluar en orden de consumo de RAM: `curl_cffi` (suplantación TLS, ligero) → `cloudscraper` (desafíos JS medios) → Playwright/undetected-chromedriver (alto consumo, cerrar con `browser.quit()` inmediatamente) → API de scraping externa (ScraperAPI/ScrapingBee). **El presupuesto de RAM no es una constante: se mide con `flujo_auditar_sistema.py`** (sin tope estático de 4 GB desde 2026-12-24).
 - Código de salida 2 de `scrape_single_site.py` = acceso denegado persistente; código 3 = SPA/contenido insuficiente.
 
 > **Archivos afectados:**

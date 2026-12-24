@@ -430,7 +430,7 @@ python3 flujo_auditar_repo.py --dimension texto --solo disco   # restringe a las
 
 ## 8. Rendimiento: medir antes de prometer
 
-Mediana de 3 corridas en esta maquina (Celeron N4020, 2 nucleos):
+Mediana de 3 corridas en la laptop previa (Celeron N4020, 2 nucleos; 2026-09-27):
 
 | Modo | Tiempo |
 | --- | --- |

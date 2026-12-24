@@ -344,6 +344,16 @@
 
 \bandaTitulo[fondoOscuro]{Plan de migración de ELECTRONICA\\a una PC nueva}{Qué viaja, qué se reinstala, qué se verifica y qué se decide antes y después de la mudanza}
 
+\begin{cajaRecuerda}
+\textbf{Estado (2026-12-24):} plan ejecutado. La migración a la PC nueva
+(HP EliteDesk 805 G6, host \texttt{ALFA}) se completó el 2026-12-21 (ver
+\texttt{Sessions/2026-12-21\_verificacion\_entorno\_pc\_nueva.md}). Las
+referencias a la ``máquina actual'' y al Celeron N4020 describen el origen
+previo a la mudanza. Decisión del 2026-12-24: se eliminó el límite estático de
+4\,GB de RAM; el presupuesto de memoria se mide con
+\texttt{flujo\_auditar\_sistema.py}.
+\end{cajaRecuerda}
+
 \begin{tcolorbox}[tarjetaDato, title={\faIcon{clipboard-list}~Resumen ejecutivo}]
 La parte fácil de mudar ELECTRONICA es el repositorio: ya está en GitHub. La parte
 que rompe la continuidad es todo lo demás, y está medido: \textbf{2,5 GB} de árbol
@@ -578,8 +588,9 @@ de estas las puede resolver un script:
         soporte CUDA o ROCm, la regla \textbf{sigue vigente}. Si la tiene, hay que
         medirla con el canario antes de cambiar nada.
   \item \textbf{¿Se mantiene el límite de 4 GB por proceso?}
-        Era una restricción de la máquina actual. Con más RAM puede subir, pero
-        solo tras medir y con el número escrito en \path{AGENTS.md}.
+        Era una restricción de la laptop previa. \textbf{Decisión (2026-12-24):
+        se eliminó el tope estático}; la memoria real disponible la miden
+        \texttt{flujo\_auditar\_sistema.py} y \texttt{execution/env\_diagnostic.py}.
 \end{enumerate}
 
 \begin{tcolorbox}[cajaMejora, colbacktitle=naranjaVivo!85!black, coltitle=white, title={\faIcon{exclamation-triangle}~Cambiar de usuario cuesta más de lo que parece}]
@@ -729,9 +740,9 @@ Colab & canario \path{docs/COLAB/entorno_colab.ipynb} & GPU computa de verdad \\
 \end{table}
 
 \begin{cajaRecuerda}
-La auditoría de repo tarda unos 140 s en la máquina actual y \texttt{disco}
-representa cerca del 64\,\% del tiempo. En la máquina nueva el número cambiará;
-lo comparable es el desglose por dimensión, no el total.
+La auditoría de repo tardaba unos 140 s en la laptop previa (Celeron N4020) y
+\texttt{disco} representaba cerca del 64\,\% del tiempo. En la máquina nueva el
+número cambiará; lo comparable es el desglose por dimensión, no el total.
 \end{cajaRecuerda}
 
 % ─────────────────────────────────────────────────────────────────────────────
@@ -786,12 +797,15 @@ nuevo cambia los límites físicos, no las reglas del proyecto.
 \toprule
 Restricción & Veredicto \\
 \midrule
-Entrenar solo en Colab & \textbf{Se revisa}. Solo se relaja si hay GPU con
-soporte real y el canario lo demuestra. Sin eso, sigue vigente. \\
-FreeCAD GUI aplazado & \textbf{Se puede levantar} si la RAM alcanza. La ruta
-headless sigue siendo la compatible con las tres capas. \\
-Límite de 4 GB por proceso & \textbf{Se puede subir}, con medición y dejando el
-número escrito en \path{AGENTS.md}. \\
+Entrenar solo en Colab & \textbf{Se mantiene} (decisión 2026-12-24): es
+política, no medición. Solo se cambiaría con una GPU local de soporte real y el
+canario demostrándolo. \\
+FreeCAD GUI aplazado & \textbf{Levantado} (2026-12-24): los 16\,GB de la PC
+nueva eliminan el bloqueo de RAM; listo para retomar (aún sin instalar FreeCAD
+ni el MCP). La ruta headless sigue siendo la compatible con las tres capas. \\
+Límite de 4 GB por proceso & \textbf{Eliminado} (2026-12-24): sin tope
+estático; la RAM real la miden \texttt{flujo\_auditar\_sistema.py} y
+\texttt{execution/env\_diagnostic.py}. \\
 Copiar \texttt{chroma\_db} & \textbf{Se puede}, aunque reconstruir es más limpio. \\
 Tres capas, enrutador determinista, retry budget 3 & \textbf{No se tocan}: son
 gobernanza, no hardware. \\
