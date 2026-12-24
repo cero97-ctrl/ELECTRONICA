@@ -128,15 +128,34 @@ RAM, SSD 512 GB, sin GPU dedicada).
   pero no se han resuelto: cada uno exige una decisión del usuario (peso_git:
   `git rm --cached` vs reescribir historia; pdf_stale: caso por caso).
 
+### Continuación 3 (2026-12-24): respaldo cifrado copiado al pendrive
+- **Decisión del usuario (5.6):** copiar el `.gpg` al pendrive (sin
+  reformatear) y ejecutar fsck. La passphrase **no** va al pendrive.
+- **Copiado y verificado:** `datos_privados_electronica.tar.gz.gpg` +
+  `README_RESTAURACION.md` + `SHA256SUMS` →
+  `/media/cero/MIGRACION/RESPALDO_PRIVADO_ELECTRONICA/`. `sha256sum -c` en el
+  propio pendrive: «La suma coincide». (vfat no preserva 0600; el cifrado vive
+  dentro del `.gpg`, no en el modo.) El README no contiene la passphrase, solo
+  la convención de ruta — revisado antes de copiar.
+- **fsck NO ejecutado:** `sudo` pide contraseña y el usuario no está en el
+  grupo `disk` (`/dev/sdb1` es `root:disk 660`; `fsck.vfat -n` sin sudo da
+  «Permission denied»). Pendiente de una línea del usuario en su terminal:
+  `udisksctl unmount -b /dev/sdb1 && sudo fsck.vfat -a /dev/sdb1 && udisksctl mount -b /dev/sdb1`.
+  Los datos están verificados por sha256 (pendrive y home), así que es higiene
+  de metadatos FAT, no riesgo de datos.
+- **El tar plano con credenciales SIGUE en el pendrive** (junto a la copia de
+  home verificada). Borrarlo no se ejecutó: la opción elegida lo marcaba como
+  «opcional» y la borratura es irreversible en ese soporte. Pendiente de
+  confirmación explícita.
+
 ## Pendientes
 - FreeCAD vía MCP: listo para retomar (instalar flatpak GUI + configurar
   `freecad-mcp` por `uvx`), sin fecha fijada (decisión 5.2: "para después").
-- **Respaldos en disco externo (heredado de 2026-12-21, revisado 2026-12-24):**
-  el respaldo cifrado GPG es válido pero vive en `~/RESPALDO_PRIVADO_ELECTRONICA`
-  (disco interno); el pendrive `MIGRACION` es vfat sin cifrar y trae el tar de
-  transferencia PLANO con credenciales. Falta decidir: copiar el `.gpg` al
-  pendrive (cifrado a nivel de fichero, sin passphrase en el pendrive),
-  reformatear el pendrive como LUKS, o aceptar el riesgo y cerrarlo.
+- **Respaldos en disco externo (heredado de 2026-12-21):** el `.gpg` cifrado ya
+  está copiado y verificado en el pendrive (continuación 3); falta (a) ejecutar
+  el fsck con la contraseña del usuario, (b) decidir si se borra del pendrive el
+  tar plano con credenciales (copia de home verificada), y (c) decidir si el
+  pendrive vfat basta como «disco externo» o se quiere LUKS de verdad.
 - Avisos de la auditoría (no bloquean): directivas (9 capacidades declaradas con
   `Status: planificado`), peso_git (353 MB, 10 ficheros ≥ 5 MB), pdf_stale (42
   PDF sin `.tex` del mismo nombre), estado_sesion (1 vista sin log).
