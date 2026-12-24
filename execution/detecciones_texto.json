@@ -20,7 +20,8 @@
     "安装在"
   ],
   "permitidas": [
-    "para cazar un"
+    "para cazar un",
+    "U+FF1B (`\uFF1B`)"
   ],
   "_permitidas_nota": [
     "Cada entrada es una exencion INDEPENDIENTE: si una linea contiene alguno de",
@@ -29,6 +30,15 @@
     "Vigente: 'para cazar un' -> Sessions/2026-09-26_capacidad_hardware_pc_ml.md",
     "menciona un caracter CJK (\\u6838) como ejemplo didactico de la propia",
     "corrupcion. No es un error.",
+    "",
+    "Vigente: 'U+FF1B (`\\uFF1B`)' -> Sessions/2026-11-25_diagnostico_entorno.md",
+    "cita el punto y coma de ancho completo (U+FF1B) que corrigio aquel dia; la",
+    "linea ya nombra el codepoint y el literal va entre backticks como muestra.",
+    "Es documentacion de la correccion, no corrupcion. Se exencia la cita, no el",
+    "caracter: cualquier otro U+FF1B en prosa sigue siendo un hallazgo. Los 49",
+    "literales reales de los fuentes privados de cuestionarios (gitignored,",
+    "llegaron por tar de transferencia el 2026-12-21) se corrigieron a ';'",
+    "el mismo dia, igual que los 13 del 2026-11-25.",
     "",
     "Hubo cuatro exenciones mas para directives/verificar_texto_corrupto.yaml,",
     "que citaba las cadenas corrompidas tal cual. Se eliminaron en vez de",

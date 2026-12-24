@@ -14,6 +14,21 @@ miraba: los 39 MB que borraría el catálogo de disco no eran ni el 0,6 % de la 
 Por eso este documento existe: para que la evidencia sea reproducible y la decisión
 auditable, no para repetirla a mano.
 
+## Estado en la PC nueva (2026-12-24)
+
+La migración del 2026-12-21 dejó esta máquina con **un solo entorno**: `elect_env`
+(lo fija `.opencode/plugins/conda-env.js`; `~/anaconda3` es symlink de `~/miniconda3`).
+Los otros 13 o ya se habían eliminado el 2026-09-28 (los 12 fríos) o nunca se
+migraron (`IA`, `agro_env`, `bio_env` eran de la laptop previa). Las tablas de abajo
+describen **la laptop previa** y quedan como referencia histórica.
+
+El workspace heredado `~/MEGA/VS_CODE_WORKSPACE` tampoco existe aquí:
+`execution/auditar_envs_conda.py` lo resuelve con `workspace_por_defecto()`, que
+respeta la ruta heredada si existe (para no cambiar la medición en la máquina vieja)
+y si no cae a la raíz del repo. Antes de ese arreglo la dimensión `entornos` salía
+`no_verificado` en cada pasada de `flujo_auditar_repo.py` («no existe el workspace»)
+y no medía nada en silencio.
+
 ## Criterio de retención (el que se aplicó)
 
 Un entorno se considera **frío** si se cumplen las dos condiciones:

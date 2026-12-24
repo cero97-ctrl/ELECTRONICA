@@ -450,6 +450,21 @@ def probar_politica_congelada() -> None:
               == list(AEC.PROTEGIDOS_POR_POLITICA))
 
 
+def probar_workspace_por_defecto() -> None:
+    """El workspace heredado (~/MEGA/...) puede no existir en la PC nueva.
+
+    Si no existe, la raiz del repo es la unica donde buscar referencias; caer
+    en `no_verificado` por una ruta de la maquina vieja deja la dimension a
+    ciegas sin que nada del repo haya cambiado.
+    """
+    with tempfile.TemporaryDirectory() as td:
+        existe = Path(td)
+        comprobar("workspace heredado existente se respeta",
+                  AEC.workspace_por_defecto(existe) == existe)
+        comprobar("workspace heredado ausente cae a la raiz del repo",
+                  AEC.workspace_por_defecto(existe / "no_existe") == AEC.RAIZ)
+
+
 def probar_contrato_cli() -> None:
     py = sys.executable
     script = str(RAIZ / "execution" / "auditar_envs_conda.py")
@@ -484,6 +499,8 @@ def main() -> int:
     print("== veredicto: la politica gana a la medicion ==")
     probar_veredicto()
     probar_politica_congelada()
+    print("== workspace heredado ausente en la PC nueva ==")
+    probar_workspace_por_defecto()
     print("== contrato de salida ==")
     probar_contrato_cli()
 

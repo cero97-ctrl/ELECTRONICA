@@ -79,6 +79,18 @@ PROTEGIDOS_POR_POLITICA: tuple[str, ...] = ("elect_env", "IA", "bio_env")
 # separo 12 entornos frios de 2 vivos y no se equivocaba en ninguno.
 DIAS_POR_DEFECTO = 90
 
+# Raiz donde se buscan referencias por nombre de entorno. En la laptop previa el
+# repo vivia dentro de ~/MEGA/VS_CODE_WORKSPACE y alli se buscaban tambien otros
+# proyectos; en la PC nueva (2026-12-24) ese directorio no existe y el repo es
+# la unica raiz de trabajo. Se prefiere la ruta heredada si existe para no
+# cambiar la medicion en la maquina vieja.
+WORKSPACE_HEREDADO = Path("~/MEGA/VS_CODE_WORKSPACE")
+
+
+def workspace_por_defecto(heredado: Path | None = None) -> Path:
+    ruta = (heredado if heredado is not None else WORKSPACE_HEREDADO).expanduser()
+    return ruta if ruta.is_dir() else RAIZ
+
 # Extensiones donde un nombre de entorno puede aparecer como instruccion real.
 # Sin este filtro el escaneo tardaba 2 minutos en vez de 1,3 s, porque grep se
 #aba por binarios (.git, chroma_db, .pio, node_modules).
@@ -436,8 +448,8 @@ def construir_parser() -> _Parser:
     )
     p.add_argument("--envs-root", default="~/anaconda3/envs",
                    help="directorio de entornos (default: ~/anaconda3/envs)")
-    p.add_argument("--workspace", default="~/MEGA/VS_CODE_WORKSPACE",
-                   help="raiz donde se buscan referencias (default: ~/MEGA/VS_CODE_WORKSPACE)")
+    p.add_argument("--workspace", default=workspace_por_defecto(),
+                   help="raiz donde se buscan referencias (default: ~/MEGA/VS_CODE_WORKSPACE si existe, si no la raiz del repo)")
     p.add_argument("--dias", type=int, default=DIAS_POR_DEFECTO,
                    help=f"ventana de ejecucion en dias (default: {DIAS_POR_DEFECTO})")
     p.add_argument("--timeout", type=int, default=120,

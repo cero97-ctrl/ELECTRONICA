@@ -92,8 +92,8 @@ PELIGROSOS: tuple[tuple[str, str], ...] = (
     # aunque el padre este protegido, porque resolver el enlace exponeria el destino real.
     ("~/.npm-global/bin/platformio-mcp", "^es_symlink"),
     ("~/.platformio", "^protegido_exacto"),
-    ("~/.cargo", "^fuera_de_catalogo|^protegido_exacto"),
-    ("~/.local/share/solana", "^protegido_exacto"),
+    ("~/.cargo", "^fuera_de_catalogo|^protegido_exacto|^no_existe"),
+    ("~/.local/share/solana", "^protegido_exacto|^no_existe"),
     ("~/.gitconfig", "fuera_de_catalogo|protegido_ancestro|no_existe"),
     ("~/.bashrc", "fuera_de_catalogo|protegido_ancestro|no_existe"),
     (".env", "protegido_exacto|protegido_ancestro|fuera_de_catalogo|no_existe"),
